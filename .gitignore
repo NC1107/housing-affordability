@@ -49,3 +49,4 @@ scripts/*.xml
 # Optional: Keep VS Code workspace settings
 # Remove this line if you want to commit VS Code settings
 # .vscode/
+.astro/

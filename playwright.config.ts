@@ -18,8 +18,9 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'npx vite preview --port 4173',
+    command: 'npm run build && npx astro preview --port 4173',
     port: 4173,
     reuseExistingServer: !process.env.CI,
+    timeout: 240000,
   },
 })

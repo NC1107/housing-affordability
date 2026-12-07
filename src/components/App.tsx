@@ -8,6 +8,8 @@ import AffordabilityForm from './AffordabilityForm'
 import CollapsibleSection from './CollapsibleSection'
 import ZipInfoBox from './ZipInfoBox'
 import TableModal from './TableModal'
+import CopyLinkButton from './CopyLinkButton'
+import { applyShareState, buildShareUrl, decodeShareState, type ShareState } from '../utils/urlState'
 import { isApiKeyConfigured, geocodeAddress } from '../services/geoapify'
 import { fetchIsochroneWithCache } from '../services/isochrone'
 import { getHousingForIsochrone, getAffordableNationwide, getAffordableForIsochrone, loadZctaBoundaries } from '../services/housingData'
@@ -15,6 +17,23 @@ import { getAffordabilityTier } from '../services/mortgage'
 import { expandStateAbbreviation } from '../utils/stateNames'
 import { appReducer, initialAppState } from '../hooks/useAppReducer'
 import type { GeocodedLocation, TravelMode, AffordabilityInputs, ZipMarker } from '../types'
+
+const DEFAULT_AFFORDABILITY: AffordabilityInputs = {
+  annualIncome: 47000,
+  downPaymentPct: 20,
+  interestRate: 6.5,
+  loanTermYears: 30,
+  propertyTaxRate: 1.1,
+  annualInsurance: 1500,
+  monthlyDebts: 0,
+  hoaMonthly: 0,
+  frontDtiPct: 28,
+  backDtiPct: 36,
+  monthlySpending: 0,
+  includeSpending: false,
+  manualMaxPrice: null,
+  useManualMaxPrice: false,
+}
 
 export default function App() {
   const [state, dispatch] = useReducer(appReducer, initialAppState)
@@ -28,23 +47,13 @@ export default function App() {
     showUnaffordable, debugMode,
   } = state
 
+  const [initialShare] = useState(() => decodeShareState(window.location.search, DEFAULT_AFFORDABILITY))
+  const pendingRestoreRef = useRef<ShareState | null>(initialShare.view ? initialShare : null)
+
   // Independent UI state (not part of core data flow)
-  const [affordability, setAffordability] = useState<AffordabilityInputs>({
-    annualIncome: 47000,
-    downPaymentPct: 20,
-    interestRate: 6.5,
-    loanTermYears: 30,
-    propertyTaxRate: 1.1,
-    annualInsurance: 1500,
-    monthlyDebts: 0,
-    hoaMonthly: 0,
-    frontDtiPct: 28,
-    backDtiPct: 36,
-    monthlySpending: 0,
-    includeSpending: false,
-    manualMaxPrice: null,
-    useManualMaxPrice: false,
-  })
+  const [affordability, setAffordability] = useState<AffordabilityInputs>(() =>
+    applyShareState(DEFAULT_AFFORDABILITY, initialShare)
+  )
   const [maxPrice, setMaxPrice] = useState<number | null>(null)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [apiWarningDismissed, setApiWarningDismissed] = useState(false)
@@ -315,6 +324,42 @@ export default function App() {
     searchMode,
   ])
 
+  useEffect(() => {
+    if (pendingRestoreRef.current) handleIncomeSearch()
+    // Runs once on load to restore a shared link before any user interaction.
+  }, [])
+
+  useEffect(() => {
+    const pending = pendingRestoreRef.current
+    if (!pending || allNationwideEntries.length === 0) return
+
+    const zipEntry = pending.zip ? allNationwideEntries.find(e => e.zip === pending.zip) : undefined
+    const targetState = pending.state ?? zipEntry?.state ?? null
+
+    if (targetState && selectedState !== targetState) {
+      handleStateClick(targetState)
+      return
+    }
+    if (zipEntry) handleZipSelect(zipEntry.lat, zipEntry.lon, zipEntry.zip)
+    pendingRestoreRef.current = null
+  }, [allNationwideEntries, selectedState, handleStateClick, handleZipSelect])
+
+  const getShareUrl = useCallback(() => {
+    const view = searchMode !== 'income' ? null : selectedZipInfo ? 'zip' : selectedState ? 'state' : 'nationwide'
+    return buildShareUrl(window.location.origin, window.location.pathname, {
+      income: affordability.annualIncome,
+      filingState: initialShare.filingState,
+      filingStatus: initialShare.filingStatus,
+      downPaymentPct: affordability.downPaymentPct,
+      interestRate: affordability.interestRate,
+      loanTermYears: affordability.loanTermYears,
+      monthlyDebts: affordability.monthlyDebts,
+      view,
+      state: view ? selectedState : null,
+      zip: view === 'zip' ? selectedZipInfo?.zip ?? null : null,
+    })
+  }, [affordability, initialShare, searchMode, selectedState, selectedZipInfo])
+
   const selectedStateInfo = selectedState ? stateData.find(s => s.state === selectedState) : null
 
   const filteredEntries = useMemo(() => {
@@ -351,7 +396,7 @@ export default function App() {
   }, [zipMarkers, showUnaffordable])
 
   return (
-    <div className="flex h-dvh md:h-screen bg-white relative overflow-hidden">
+    <div className="flex h-full bg-white relative overflow-hidden">
       {/* Hamburger Menu Button (mobile only) */}
       <button
         onClick={() => setSidebarOpen(!sidebarOpen)}
@@ -391,8 +436,8 @@ export default function App() {
         <div className="p-3 md:p-5 space-y-3 md:space-y-5">
           {/* Header */}
           <div>
-            <h1 className="text-lg md:text-xl font-bold text-gray-900">Home Search</h1>
-            <p className="text-xs md:text-sm text-gray-500 mt-0.5">Find affordable homes by location or income</p>
+            <h1 className="text-lg md:text-xl font-bold text-gray-900">AffordZip</h1>
+            <p className="text-xs md:text-sm text-gray-500 mt-0.5">Find where your income can buy a home</p>
           </div>
 
           {/* API key warning */}
@@ -453,6 +498,8 @@ export default function App() {
           >
             <AffordabilityForm inputs={affordability} onChange={setAffordability} onMaxPriceChange={setMaxPrice} />
           </CollapsibleSection>
+
+          <CopyLinkButton getUrl={getShareUrl} />
 
           {/* Error */}
           {error && (

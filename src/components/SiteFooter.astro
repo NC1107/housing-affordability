@@ -1,0 +1,37 @@
+---
+import { FOOTER_LINKS, SITE } from '../data/site'
+
+interface Props {
+  compact?: boolean
+}
+
+const { compact = false } = Astro.props
+---
+
+<footer
+  class:list={[
+    'border-t border-gray-200 bg-white text-gray-600',
+    compact ? 'px-3 py-1.5 text-[11px] leading-4' : 'px-4 py-8 text-sm',
+  ]}
+>
+  <div
+    class:list={[
+      compact
+        ? 'flex flex-col gap-x-4 gap-y-0.5 md:flex-row md:items-center md:justify-between'
+        : 'mx-auto max-w-3xl space-y-3',
+    ]}
+  >
+    <p class="font-medium text-gray-700">{SITE.disclaimer}</p>
+    <nav aria-label="Site" class:list={['flex flex-wrap gap-x-4 gap-y-0.5']}>
+      {FOOTER_LINKS.map((link) => (
+        <a href={link.href} class="underline-offset-2 hover:underline hover:text-gray-900">{link.label}</a>
+      ))}
+    </nav>
+    {!compact && (
+      <p class="text-gray-500">
+        &copy; {new Date().getUTCFullYear()} {SITE.name}.
+        Map data &copy; <a class="underline" href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.
+      </p>
+    )}
+  </div>
+</footer>

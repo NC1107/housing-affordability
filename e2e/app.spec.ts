@@ -3,8 +3,8 @@ import { test, expect } from 'playwright/test'
 test.describe('App loads and renders', () => {
   test('shows header and search bar', async ({ page }) => {
     await page.goto('/')
-    await expect(page.locator('h1')).toHaveText('Home Search')
-    await expect(page.locator('text=Find affordable homes by location or income')).toBeVisible()
+    await expect(page.locator('h1')).toHaveText('AffordZip')
+    await expect(page.locator('text=Find where your income can buy a home')).toBeVisible()
   })
 
   test('shows map container', async ({ page }) => {

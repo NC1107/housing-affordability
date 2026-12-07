@@ -1,0 +1,39 @@
+---
+import PageLayout from '../layouts/PageLayout.astro'
+---
+
+<PageLayout
+  title="About"
+  description="AffordZip is built by Nick, a software developer. Learn why it exists, how to get in touch and how corrections are handled."
+  path="/about"
+>
+  <h1>About AffordZip</h1>
+  <p class="lede">AffordZip shows which ZIP codes your income can buy a home in.</p>
+
+  <h2>Who makes it</h2>
+  <p>
+    I am Nick, a software developer, and I build and maintain AffordZip on my own.
+    Most home search tools start with a listing and a price.
+    I wanted one that starts with your income and debts, so you can see where your budget works before you fall for a house you cannot afford.
+  </p>
+
+  <h2>What it is not</h2>
+  <p>
+    AffordZip is not a lender, a mortgage broker, a real estate agent or an advisor.
+    It gives estimates from public data.
+    Read the <a href="/methodology">methodology</a> to see exactly how, and the <a href="/terms">terms</a> for the full disclaimer.
+  </p>
+
+  <h2>Contact</h2>
+  <p>
+    Email <a href="mailto:contact@affordzip.com">contact@affordzip.com</a> for questions, feedback or press.
+  </p>
+
+  <h2>Corrections policy</h2>
+  <ul>
+    <li>If you find a wrong number, a broken formula or unclear wording, write to the address above.</li>
+    <li>I check reports against the original public data and the formulas on the methodology page.</li>
+    <li>Confirmed errors are fixed as soon as practical, and a material change to the method is noted on the methodology page.</li>
+    <li>Problems in the underlying Census or FHFA data are reported as published, with the source named, and may take until the next release to disappear.</li>
+  </ul>
+</PageLayout>

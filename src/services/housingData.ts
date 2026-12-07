@@ -1,6 +1,6 @@
 import pointsWithinPolygon from '@turf/points-within-polygon'
 import { featureCollection, point } from '@turf/helpers'
-import type { HousingDataEntry, HousingStats, DataMeta, AffordabilityInputs, StateAffordability } from '../types'
+import type { HpiLevel, HousingDataEntry, HousingStats, DataMeta, AffordabilityInputs, StateAffordability } from '../types'
 import { getAffordabilityTier } from './mortgage'
 import { STATE_ABBREVIATIONS } from '../utils/stateNames'
 
@@ -11,7 +11,7 @@ interface ZipRecord {
   medianRent: number | null
   medianHouseholdIncome?: number | null
   appreciation5yr?: number | null
-  hpiAdjusted?: boolean
+  hpiLevel?: HpiLevel
   fmr?: {
     br0: number | null
     br1: number | null
@@ -156,7 +156,7 @@ export async function getHousingForIsochrone(
         medianRent: data?.medianRent ?? null,
         medianHouseholdIncome: data?.medianHouseholdIncome,
         appreciation5yr: data?.appreciation5yr,
-        hpiAdjusted: data?.hpiAdjusted,
+        hpiLevel: data?.hpiLevel,
         fmr: data?.fmr,
       }
     })
@@ -233,7 +233,7 @@ export async function getAffordableNationwide(
       medianRent: data.medianRent,
       medianHouseholdIncome: data.medianHouseholdIncome,
       appreciation5yr: data.appreciation5yr,
-      hpiAdjusted: data.hpiAdjusted,
+      hpiLevel: data.hpiLevel,
       fmr: data.fmr,
     }
 

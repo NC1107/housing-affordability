@@ -4,6 +4,8 @@ export interface GeocodedLocation {
   displayName: string
 }
 
+export type HpiLevel = 'zip5' | 'zip3' | 'county' | 'state'
+
 export interface HousingDataEntry {
   zip: string
   name?: string
@@ -14,7 +16,7 @@ export interface HousingDataEntry {
   medianRent: number | null
   medianHouseholdIncome?: number | null
   appreciation5yr?: number | null  // 5-year home value appreciation percentage
-  hpiAdjusted?: boolean  // true when medianHomeValue was brought forward from the ACS vintage with the FHFA HPI
+  hpiLevel?: HpiLevel  // finest FHFA HPI geography used to bring medianHomeValue forward; absent means unadjusted
   fmr?: {
     br0: number | null
     br1: number | null

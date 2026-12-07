@@ -6,6 +6,7 @@ import {
   buildHousingRecords,
   buildHpiSeries,
   buildPlacements,
+  selectHpi,
   cleanPlaceName,
   mergeAcsFields,
   parseAcsApiResponse,
@@ -95,7 +96,7 @@ describe('buildHpiSeries', () => {
       ['01001', 2025, '', '.'],
       ['1002', 2025, '', 150],
     ]
-    const { series, latestYear } = buildHpiSeries(rows, { zip: 0, year: 1, hpi: 3 })
+    const { series, latestYear } = buildHpiSeries(rows, { key: 0, year: 1, hpi: 3 })
     expect(latestYear).toBe(2025)
     expect(series.get('01001')).toEqual({ 2024: 300 })
     expect(series.get('01002')).toEqual({ 2025: 150 })
@@ -117,7 +118,7 @@ describe('buildPlacements', () => {
   ].join('\n')
 
   it('picks the state and place covering the most land', () => {
-    expect(buildPlacements(county, place).get('10001')).toEqual({ state: 'NY', name: 'New York, NY' })
+    expect(buildPlacements(county, place).get('10001')).toEqual({ state: 'NY', countyFips: '36061', name: 'New York, NY' })
   })
 
   it('strips legal suffixes from place names', () => {
@@ -127,18 +128,45 @@ describe('buildPlacements', () => {
   })
 })
 
+describe('selectHpi', () => {
+  const index = {
+    zip5: new Map([['10001', { 2020: 1, 2025: 2 }]]),
+    zip3: new Map([['100', { 2020: 1, 2022: 1, 2025: 2 }]]),
+    county: new Map([['36061', { 2020: 1, 2022: 1, 2025: 3 }]]),
+    state: new Map([['NY', { 2020: 1, 2022: 1, 2025: 4 }]]),
+  }
+  const years = [2022, 2020, 2025]
+
+  it('skips levels that lack a required year and falls through the chain', () => {
+    const keys = { zip5: '10001', zip3: '100', county: '36061', state: 'NY' }
+    expect(selectHpi(index, keys, years)?.level).toBe('zip3')
+    expect(selectHpi(index, { ...keys, zip3: '999' }, years)?.level).toBe('county')
+    expect(selectHpi(index, { ...keys, zip3: '999', county: undefined }, years)?.level).toBe('state')
+    expect(selectHpi(index, { zip5: '1', zip3: '2', county: undefined, state: 'ZZ' }, years)).toBeNull()
+  })
+})
+
 describe('buildHousingRecords', () => {
   const acs = new Map([
     ['10001', { medianHomeValue: 500000, medianRent: 3000, medianHouseholdIncome: 100000 }],
-    ['20002', { medianHomeValue: 400000, medianRent: null, medianHouseholdIncome: null }],
+    ['10002', { medianHomeValue: 400000, medianRent: null, medianHouseholdIncome: null }],
+    ['20002', { medianHomeValue: 300000, medianRent: null, medianHouseholdIncome: null }],
     ['30003', { medianHomeValue: null, medianRent: null, medianHouseholdIncome: null }],
   ])
-  const hpi = new Map([['10001', { 2020: 100, 2022: 125, 2025: 150 }]])
-  const placements = new Map([['10001', { state: 'NY', name: 'New York, NY' }]])
+  const hpi = {
+    zip5: new Map([['10001', { 2020: 100, 2022: 125, 2025: 150 }]]),
+    zip3: new Map([['100', { 2020: 100, 2022: 100, 2025: 110 }]]),
+    county: new Map(),
+    state: new Map(),
+  }
+  const placements = new Map([
+    ['10001', { state: 'NY', countyFips: '36061', name: 'New York, NY' }],
+    ['10002', { state: 'NY', countyFips: '36061' }],
+  ])
 
-  it('adjusts where HPI exists, leaves the rest unadjusted, drops empty ZIPs', () => {
-    const { records, hpiAdjustedCount } = buildHousingRecords({ acs, hpi, placements, acsVintage: 2024, hpiYear: 2025 })
-    expect(Object.keys(records)).toEqual(['10001', '20002'])
+  it('uses the finest HPI level available, leaves the rest unadjusted, drops empty ZIPs', () => {
+    const records = buildHousingRecords({ acs, hpi, placements, acsVintage: 2024, hpiYear: 2025 })
+    expect(Object.keys(records)).toEqual(['10001', '10002', '20002'])
     expect(records['10001']).toEqual({
       state: 'NY',
       name: 'New York, NY',
@@ -146,10 +174,12 @@ describe('buildHousingRecords', () => {
       medianRent: 3000,
       medianHouseholdIncome: 100000,
       appreciation5yr: 50,
-      hpiAdjusted: true,
+      hpiLevel: 'zip5',
     })
-    expect(records['20002'].medianHomeValue).toBe(400000)
-    expect(records['20002'].hpiAdjusted).toBeUndefined()
-    expect(hpiAdjustedCount).toBe(1)
+    expect(records['10002'].medianHomeValue).toBe(440000)
+    expect(records['10002'].appreciation5yr).toBe(10)
+    expect(records['10002'].hpiLevel).toBe('zip3')
+    expect(records['20002'].medianHomeValue).toBe(300000)
+    expect(records['20002'].hpiLevel).toBeUndefined()
   })
 })

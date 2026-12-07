@@ -14,8 +14,15 @@ export interface HpiSeries {
 
 export interface Placement {
   state: string
+  countyFips: string
   name?: string
 }
+
+export type HpiLevel = 'zip5' | 'zip3' | 'county' | 'state'
+
+export const HPI_LEVELS: readonly HpiLevel[] = ['zip5', 'zip3', 'county', 'state']
+
+export type HpiIndex = Record<HpiLevel, Map<string, HpiSeries>>
 
 export const ACS_WINDOW_YEARS = 5
 export const APPRECIATION_YEARS = 5
@@ -43,6 +50,21 @@ export function parseAcsNumber(raw: string | number | null | undefined): number 
 export function normalizeZip(raw: string): string | null {
   const digits = raw.trim()
   return /^\d{1,5}$/.test(digits) ? digits.padStart(5, '0') : null
+}
+
+export function normalizeZip3(raw: string): string | null {
+  const digits = raw.trim()
+  return /^\d{1,3}$/.test(digits) ? digits.padStart(3, '0') : null
+}
+
+export function normalizeCountyFips(raw: string): string | null {
+  const digits = raw.trim()
+  return /^\d{4,5}$/.test(digits) ? digits.padStart(5, '0') : null
+}
+
+export function normalizeStateAbbr(raw: string): string | null {
+  const abbr = raw.trim().toUpperCase()
+  return /^[A-Z]{2}$/.test(abbr) ? abbr : null
 }
 
 /** Years the 5-year ACS covers, e.g. vintage 2024 -> 2020-2024. */
@@ -109,23 +131,24 @@ export function mergeAcsFields(
 }
 
 /**
- * Builds per-ZIP HPI series from rows of [zip, year, ..., hpi] where the HPI
- * column index is given. Non-numeric cells (the file uses "." for gaps) are skipped.
+ * Builds per-geography HPI series from rows where the key, year and HPI column
+ * indexes are given. Non-numeric cells (the file uses "." for gaps) are skipped.
  */
 export function buildHpiSeries(
   rows: Array<Array<unknown>>,
-  columns: { zip: number; year: number; hpi: number },
+  columns: { key: number; year: number; hpi: number },
+  normalizeKey: (raw: string) => string | null = normalizeZip,
 ): { series: Map<string, HpiSeries>; latestYear: number | null } {
   const series = new Map<string, HpiSeries>()
   let latestYear: number | null = null
   for (const row of rows) {
-    const zip = normalizeZip(String(row[columns.zip] ?? ''))
+    const key = normalizeKey(String(row[columns.key] ?? ''))
     const year = Number(row[columns.year])
     const hpi = Number(row[columns.hpi])
-    if (!zip || !Number.isInteger(year) || !Number.isFinite(hpi) || hpi <= 0) continue
-    const existing = series.get(zip) ?? {}
+    if (!key || !Number.isInteger(year) || !Number.isFinite(hpi) || hpi <= 0) continue
+    const existing = series.get(key) ?? {}
     existing[year] = hpi
-    series.set(zip, existing)
+    series.set(key, existing)
     if (latestYear === null || year > latestYear) latestYear = year
   }
   return { series, latestYear }
@@ -154,6 +177,23 @@ export function appreciation5yr(hpi: HpiSeries | undefined, latestYear: number):
   const latest = hpi?.[latestYear]
   if (start === undefined || latest === undefined) return null
   return Math.round((latest / start - 1) * 1000) / 10
+}
+
+/**
+ * First level in the chain (ZIP5, ZIP3, county, state) whose index covers every
+ * year the adjustment and the appreciation figure need.
+ */
+export function selectHpi(
+  index: HpiIndex,
+  keys: Record<HpiLevel, string | undefined>,
+  years: number[],
+): { level: HpiLevel; series: HpiSeries } | null {
+  for (const level of HPI_LEVELS) {
+    const key = keys[level]
+    const series = key === undefined ? undefined : index[level].get(key)
+    if (series && years.every((year) => series[year] !== undefined)) return { level, series }
+  }
+  return null
 }
 
 interface RelationshipRow {
@@ -224,6 +264,7 @@ export function buildPlacements(countyText: string, placeText: string): Map<stri
     const placeState = place ? STATE_ABBR_BY_FIPS[place.geoid.slice(0, 2)] : undefined
     placements.set(zip, {
       state,
+      countyFips: county.geoid,
       ...(place && placeState ? { name: `${cleanPlaceName(place.name)}, ${placeState}` } : {}),
     })
   }
@@ -237,47 +278,42 @@ export interface HousingRecord {
   medianRent: number | null
   medianHouseholdIncome?: number
   appreciation5yr?: number
-  hpiAdjusted?: true
-}
-
-export interface BuildResult {
-  records: Record<string, HousingRecord>
-  hpiAdjustedCount: number
+  hpiLevel?: HpiLevel
 }
 
 export interface BuildInput {
   acs: Map<string, AcsRecord>
-  hpi: Map<string, HpiSeries>
+  hpi: HpiIndex
   placements: Map<string, Placement>
   acsVintage: number
   hpiYear: number
 }
 
 /** Combines the sources into per-ZIP records with sorted keys so output is byte-stable. */
-export function buildHousingRecords(input: BuildInput): BuildResult {
+export function buildHousingRecords(input: BuildInput): Record<string, HousingRecord> {
   const { acs, hpi, placements, acsVintage, hpiYear } = input
   const { midpoint } = acsWindow(acsVintage)
+  const requiredYears = [midpoint, hpiYear - APPRECIATION_YEARS, hpiYear]
   const records: Record<string, HousingRecord> = {}
-  let hpiAdjustedCount = 0
 
   for (const zip of [...acs.keys()].sort()) {
     const values = acs.get(zip)!
     if (values.medianHomeValue === null && values.medianRent === null && values.medianHouseholdIncome === null) continue
 
-    const series = hpi.get(zip)
-    let homeValue = values.medianHomeValue
-    let adjusted = false
-    if (homeValue !== null) {
-      const next = adjustHomeValue(homeValue, series, midpoint, hpiYear)
-      if (next !== null) {
-        homeValue = roundTo(next, 100)
-        adjusted = true
-        hpiAdjustedCount++
-      }
-    }
-
     const placement = placements.get(zip)
-    const appreciation = appreciation5yr(series, hpiYear)
+    const selected = selectHpi(
+      hpi,
+      { zip5: zip, zip3: zip.slice(0, 3), county: placement?.countyFips, state: placement?.state },
+      requiredYears,
+    )
+
+    let homeValue = values.medianHomeValue
+    if (homeValue !== null && selected) {
+      const next = adjustHomeValue(homeValue, selected.series, midpoint, hpiYear)
+      if (next !== null) homeValue = roundTo(next, 100)
+    }
+    const appreciation = selected ? appreciation5yr(selected.series, hpiYear) : null
+
     records[zip] = {
       ...(placement ? { state: placement.state } : {}),
       ...(placement?.name ? { name: placement.name } : {}),
@@ -285,8 +321,8 @@ export function buildHousingRecords(input: BuildInput): BuildResult {
       medianRent: values.medianRent,
       ...(values.medianHouseholdIncome !== null ? { medianHouseholdIncome: values.medianHouseholdIncome } : {}),
       ...(appreciation !== null ? { appreciation5yr: appreciation } : {}),
-      ...(adjusted ? { hpiAdjusted: true as const } : {}),
+      ...(selected ? { hpiLevel: selected.level } : {}),
     }
   }
-  return { records, hpiAdjustedCount }
+  return records
 }

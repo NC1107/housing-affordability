@@ -20,10 +20,17 @@ import {
   buildHousingRecords,
   buildHpiSeries,
   buildPlacements,
+  HPI_LEVELS,
   mergeAcsFields,
+  normalizeCountyFips,
+  normalizeStateAbbr,
+  normalizeZip,
+  normalizeZip3,
   parseAcsApiResponse,
   parseAcsBulkTable,
   type AcsField,
+  type HpiIndex,
+  type HpiLevel,
 } from './lib/housing-data'
 
 const OUT_DIR = join(import.meta.dirname, '..', 'public', 'data')
@@ -37,8 +44,6 @@ const ACS_TABLES: Record<AcsField, string> = {
   medianRent: 'b25064',
   medianHouseholdIncome: 'b19013',
 }
-
-const FHFA_HPI_URL = 'https://www.fhfa.gov/hpi/download/annual/hpi_at_zip5.xlsx'
 
 // Census 2020 ZCTA relationship files supply each ZIP's state and place name
 const REL_BASE = 'https://www2.census.gov/geo/docs/maps-data/data/rel2020/zcta520'
@@ -150,19 +155,45 @@ async function fetchAcs(vintage: number) {
   return mergeAcsFields(fields)
 }
 
-async function fetchHpi() {
-  const buffer = await fetchBuffer(FHFA_HPI_URL, 'FHFA annual ZIP5 HPI (~40 MB)')
-  const sheet = XLSX.read(buffer, { type: 'buffer' }).Sheets['ZIP5']
-  if (!sheet) throw new Error('FHFA workbook has no ZIP5 sheet')
+interface HpiFile {
+  url: string
+  label: string
+  keyHeader: string
+  normalizeKey: (raw: string) => string | null
+}
+
+const HPI_FILES: Record<HpiLevel, HpiFile> = {
+  zip5: { url: 'https://www.fhfa.gov/hpi/download/annual/hpi_at_zip5.xlsx', label: 'five-digit ZIP', keyHeader: 'Five-Digit ZIP Code', normalizeKey: normalizeZip },
+  zip3: { url: 'https://www.fhfa.gov/hpi/download/annual/hpi_at_zip3.xlsx', label: 'three-digit ZIP', keyHeader: 'Three-Digit ZIP Code', normalizeKey: normalizeZip3 },
+  county: { url: 'https://www.fhfa.gov/hpi/download/annual/hpi_at_county.xlsx', label: 'county', keyHeader: 'FIPS code', normalizeKey: normalizeCountyFips },
+  state: { url: 'https://www.fhfa.gov/hpi/download/annual/hpi_at_state.xlsx', label: 'state', keyHeader: 'Abbreviation', normalizeKey: normalizeStateAbbr },
+}
+
+async function fetchHpiLevel(file: HpiFile) {
+  const buffer = await fetchBuffer(file.url, `FHFA annual ${file.label} HPI`)
+  const workbook = XLSX.read(buffer, { type: 'buffer' })
+  const sheet = workbook.Sheets[workbook.SheetNames[0]]
   const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, blankrows: false })
-  const headerIndex = rows.findIndex((r) => r[0] === 'Five-Digit ZIP Code')
-  if (headerIndex < 0) throw new Error('FHFA workbook header row not found')
+  const headerIndex = rows.findIndex((r) => r.includes(file.keyHeader))
+  if (headerIndex < 0) throw new Error(`FHFA ${file.label} workbook header row not found`)
   const header = rows[headerIndex] as string[]
-  const columns = { zip: 0, year: header.indexOf('Year'), hpi: header.indexOf('HPI') }
-  if (columns.year < 0 || columns.hpi < 0) throw new Error('FHFA workbook is missing Year or HPI columns')
-  const { series, latestYear } = buildHpiSeries(rows.slice(headerIndex + 1), columns)
-  if (latestYear === null) throw new Error('FHFA workbook contained no HPI rows')
+  const columns = { key: header.indexOf(file.keyHeader), year: header.indexOf('Year'), hpi: header.indexOf('HPI') }
+  if (columns.year < 0 || columns.hpi < 0) throw new Error(`FHFA ${file.label} workbook is missing Year or HPI columns`)
+  const { series, latestYear } = buildHpiSeries(rows.slice(headerIndex + 1), columns, file.normalizeKey)
+  if (latestYear === null) throw new Error(`FHFA ${file.label} workbook contained no HPI rows`)
   return { series, latestYear }
+}
+
+async function fetchHpi(): Promise<{ index: HpiIndex; latestYear: number }> {
+  const loaded = {} as HpiIndex
+  let latestYear = Infinity
+  for (const level of HPI_LEVELS) {
+    const result = await fetchHpiLevel(HPI_FILES[level])
+    loaded[level] = result.series
+    latestYear = Math.min(latestYear, result.latestYear)
+    console.log(`  ${level}: ${result.series.size} geographies, latest year ${result.latestYear}`)
+  }
+  return { index: loaded, latestYear }
 }
 
 function parseGazetteerText(text: string) {
@@ -238,8 +269,7 @@ async function main() {
   console.log(`  Parsed ${acs.size} ZCTAs`)
 
   // --- 2. FHFA ZIP5 house price index ---
-  const { series: hpi, latestYear: hpiYear } = await fetchHpi()
-  console.log(`  Parsed HPI for ${hpi.size} ZIPs, latest year ${hpiYear}`)
+  const { index: hpi, latestYear: hpiYear } = await fetchHpi()
 
   // --- 3. State and place per ZIP ---
   const placements = buildPlacements(
@@ -248,7 +278,7 @@ async function main() {
   )
 
   // --- 4. Merge into housing-data.json ---
-  const { records, hpiAdjustedCount } = buildHousingRecords({ acs, hpi, placements, acsVintage, hpiYear })
+  const records = buildHousingRecords({ acs, hpi, placements, acsVintage, hpiYear })
   const zips = Object.keys(records)
   const values = Object.values(records)
   console.log('\nCoverage')
@@ -256,7 +286,11 @@ async function main() {
   logCoverage('with home value', values.filter((r) => r.medianHomeValue !== null).length, zips.length)
   logCoverage('with rent', values.filter((r) => r.medianRent !== null).length, zips.length)
   logCoverage('with household income', values.filter((r) => r.medianHouseholdIncome !== undefined).length, zips.length)
-  logCoverage('home value HPI-adjusted', hpiAdjustedCount, values.filter((r) => r.medianHomeValue !== null).length)
+  const withValue = values.filter((r) => r.medianHomeValue !== null)
+  for (const level of HPI_LEVELS) {
+    logCoverage(`home value adjusted at ${level}`, withValue.filter((r) => r.hpiLevel === level).length, withValue.length)
+  }
+  logCoverage('home value unadjusted', withValue.filter((r) => r.hpiLevel === undefined).length, withValue.length)
   logCoverage('with 5-year appreciation', values.filter((r) => r.appreciation5yr !== undefined).length, zips.length)
   logCoverage('with state', values.filter((r) => r.state).length, zips.length)
   logCoverage('with place name', values.filter((r) => r.name).length, zips.length)
@@ -274,7 +308,7 @@ async function main() {
           license: 'Public domain (U.S. Government work)',
         },
         {
-          name: `FHFA House Price Index, annual five-digit ZIP, through ${hpiYear}`,
+          name: `FHFA House Price Index, annual ZIP5 with ZIP3, county and state fallbacks, through ${hpiYear}`,
           url: 'https://www.fhfa.gov/data/hpi/datasets',
           license: 'Public domain (U.S. Government work)',
         },

@@ -1,0 +1,282 @@
+import { describe, it, expect } from 'vitest'
+import { estimateTakeHome, STATE_CODES, STATE_TAX_RULES } from '..'
+import type { FilingStatus, StateCode } from '..'
+
+function estimate(
+  grossIncome: number,
+  filingStatus: FilingStatus = 'single',
+  state: StateCode = 'TX',
+  preTaxDeductions?: number
+) {
+  return estimateTakeHome({ grossIncome, filingStatus, state, preTaxDeductions })
+}
+
+describe('zero and invalid income', () => {
+  it('returns all zeros for zero income', () => {
+    expect(estimate(0, 'single', 'CA')).toEqual({
+      federal: 0,
+      socialSecurity: 0,
+      medicare: 0,
+      additionalMedicare: 0,
+      state: 0,
+      local: 0,
+      totalTax: 0,
+      takeHomeAnnual: 0,
+      takeHomeMonthly: 0,
+      effectiveRate: 0,
+    })
+  })
+
+  it('treats negative income as zero', () => {
+    expect(estimate(-5000).takeHomeAnnual).toBe(0)
+  })
+
+  it('rejects non-finite income', () => {
+    expect(() => estimate(Number.NaN)).toThrow(RangeError)
+    expect(() => estimate(Infinity)).toThrow(RangeError)
+  })
+})
+
+describe('federal income tax 2026', () => {
+  it('single: no tax at the $16,100 standard deduction', () => {
+    expect(estimate(16_100).federal).toBe(0)
+  })
+
+  it('single: $28,500 gross is exactly the top of the 10% bracket (12,400 x 10% = 1,240)', () => {
+    expect(estimate(28_500).federal).toBe(1_240)
+  })
+
+  it('single: one dollar past the 10% bracket is taxed at 12%', () => {
+    expect(estimate(28_501).federal).toBe(1_240.12)
+  })
+
+  it('single $75,000: 1,240 + 4,560 + 1,870 = 7,670', () => {
+    expect(estimate(75_000).federal).toBe(7_670)
+  })
+
+  it('married_joint $150,000: taxable 117,800 = 2,480 + 9,120 + 3,740 = 15,340', () => {
+    expect(estimate(150_000, 'married_joint').federal).toBe(15_340)
+  })
+
+  it('head_of_household $100,000: taxable 75,850 = 1,770 + 5,970 + 1,848 = 9,588', () => {
+    expect(estimate(100_000, 'head_of_household').federal).toBe(9_588)
+  })
+
+  it('single at the top of the 35% bracket matches cumulative 192,979.25', () => {
+    expect(estimate(656_700).federal).toBe(192_979.25)
+  })
+
+  it('single in the 37% bracket: $756,700 adds 37% of the extra 100,000', () => {
+    expect(estimate(756_700).federal).toBe(229_979.25)
+  })
+
+  it('head_of_household at the 37% threshold matches Rev. Proc. 2025-32 base of 191,171', () => {
+    expect(estimate(664_750, 'head_of_household').federal).toBe(191_171)
+  })
+
+  it('married_joint standard deduction is 32,200', () => {
+    expect(estimate(32_200, 'married_joint').federal).toBe(0)
+    expect(estimate(32_300, 'married_joint').federal).toBe(10)
+  })
+
+  it('head_of_household standard deduction is 24,150', () => {
+    expect(estimate(24_150, 'head_of_household').federal).toBe(0)
+  })
+
+  it('single $300,000: 68,134.25 across all seven brackets', () => {
+    expect(estimate(300_000).federal).toBe(68_134.25)
+  })
+})
+
+describe('FICA 2026', () => {
+  it('single $75,000: SS 4,650 and Medicare 1,087.50', () => {
+    const result = estimate(75_000)
+    expect(result.socialSecurity).toBe(4_650)
+    expect(result.medicare).toBe(1_087.5)
+    expect(result.additionalMedicare).toBe(0)
+  })
+
+  it('caps Social Security at 6.2% of the 184,500 wage base (11,439)', () => {
+    expect(estimate(184_500).socialSecurity).toBe(11_439)
+    expect(estimate(1_000_000).socialSecurity).toBe(11_439)
+  })
+
+  it('single $300,000: Medicare 4,350 and additional 0.9% x 100,000 = 900', () => {
+    const result = estimate(300_000)
+    expect(result.medicare).toBe(4_350)
+    expect(result.additionalMedicare).toBe(900)
+  })
+
+  it('has no additional Medicare at exactly the single threshold of 200,000', () => {
+    expect(estimate(200_000).additionalMedicare).toBe(0)
+  })
+
+  it('married_joint uses the 250,000 threshold: $260,000 gives 90', () => {
+    expect(estimate(260_000, 'married_joint').additionalMedicare).toBe(90)
+    expect(estimate(250_000, 'married_joint').additionalMedicare).toBe(0)
+  })
+
+  it('head_of_household uses the 200,000 threshold', () => {
+    expect(estimate(210_000, 'head_of_household').additionalMedicare).toBe(90)
+  })
+
+  it('FICA ignores pre-tax retirement deductions', () => {
+    const result = estimate(100_000, 'single', 'TX', 20_000)
+    expect(result.socialSecurity).toBe(6_200)
+    expect(result.medicare).toBe(1_450)
+  })
+})
+
+describe('pre-tax deductions', () => {
+  it('reduce federal tax: $75,000 with 5,000 deferred taxes 53,900 = 1,240 + 4,560 + 770 = 6,570', () => {
+    expect(estimate(75_000, 'single', 'TX', 5_000).federal).toBe(6_570)
+  })
+
+  it('come out of take-home pay', () => {
+    const withDeduction = estimate(75_000, 'single', 'TX', 5_000)
+    expect(withDeduction.takeHomeAnnual).toBe(75_000 - 5_000 - withDeduction.totalTax)
+  })
+
+  it('cannot exceed gross income', () => {
+    const result = estimate(10_000, 'single', 'TX', 50_000)
+    expect(result.federal).toBe(0)
+    expect(result.takeHomeAnnual).toBe(0 - result.totalTax)
+  })
+
+  it('reduce state tax too: Georgia $75,000 with 5,000 deferred is 58,000 x 5.19% = 3,010.20', () => {
+    expect(estimate(75_000, 'single', 'GA', 5_000).state).toBe(3_010.2)
+  })
+})
+
+describe('state income tax', () => {
+  it('no-tax state: Texas charges nothing', () => {
+    expect(estimate(250_000, 'single', 'TX').state).toBe(0)
+  })
+
+  it('no-tax state: Washington does not tax wages', () => {
+    expect(estimate(250_000, 'single', 'WA').state).toBe(0)
+  })
+
+  it('flat-tax state: Georgia single $75,000 = (75,000 - 12,000) x 5.19% = 3,269.70', () => {
+    expect(estimate(75_000, 'single', 'GA').state).toBe(3_269.7)
+  })
+
+  it('flat-tax state: Pennsylvania single $75,000 = 3.07% of everything = 2,302.50', () => {
+    expect(estimate(75_000, 'single', 'PA').state).toBe(2_302.5)
+  })
+
+  it('flat-tax state: Colorado single $75,000 = (75,000 - 16,100) x 4.4% = 2,591.60', () => {
+    expect(estimate(75_000, 'single', 'CO').state).toBe(2_591.6)
+  })
+
+  it('flat-tax state with exemption: Illinois single $75,000 = (75,000 - 2,925) x 4.95%', () => {
+    expect(estimate(75_000, 'single', 'IL').state).toBe(3_567.71)
+  })
+
+  it('flat tax above a zero bracket: Idaho single $75,000 = (58,900 - 4,811) x 5.3%', () => {
+    expect(estimate(75_000, 'single', 'ID').state).toBe(2_866.72)
+  })
+
+  it('progressive: California 2025 single $75,000 taxable 69,294 = 110.79 + 303.70 + 607.52 + 965.40 + 940.16 = 2,927.57', () => {
+    expect(estimate(75_000, 'single', 'CA').state).toBe(2_927.57)
+  })
+
+  it('progressive: New York single $100,000 taxable 92,000 = 331.50 + 140.80 + 113.30 + 3,604.50 + 669.65 = 4,859.75', () => {
+    expect(estimate(100_000, 'single', 'NY').state).toBe(4_859.75)
+  })
+
+  it('progressive: Minnesota married_joint $120,000 taxable 89,400 = 2,605.45 + 2,767.60 = 5,373.05', () => {
+    expect(estimate(120_000, 'married_joint', 'MN').state).toBe(5_373.05)
+  })
+
+  it('progressive: Virginia single $60,000 taxable 50,320 = 60 + 60 + 600 + 1,915.90 = 2,635.90', () => {
+    expect(estimate(60_000, 'single', 'VA').state).toBe(2_635.9)
+  })
+
+  it('Connecticut exemption is gone at $100,000: 200 + 1,800 + 2,750 = 4,750', () => {
+    expect(estimate(100_000, 'single', 'CT').state).toBe(4_750)
+  })
+
+  it('Connecticut exemption partly phases out: $37,500 leaves 7,500, tax on 30,000 = 200 + 900 = 1,100', () => {
+    expect(estimate(37_500, 'single', 'CT').state).toBe(1_100)
+  })
+
+  it('head_of_household uses the single schedule at the state level', () => {
+    expect(estimate(75_000, 'head_of_household', 'VA').state).toBe(
+      estimate(75_000, 'single', 'VA').state
+    )
+  })
+
+  it('married_joint uses the joint schedule at the state level: Georgia $75,000 = (75,000 - 24,000) x 5.19% = 2,646.90', () => {
+    expect(estimate(75_000, 'married_joint', 'GA').state).toBe(2_646.9)
+  })
+
+  it('is zero for incomes under the state deduction', () => {
+    expect(estimate(10_000, 'single', 'GA').state).toBe(0)
+  })
+})
+
+describe('totals', () => {
+  it('single $75,000 in Georgia sums every component', () => {
+    const result = estimate(75_000, 'single', 'GA')
+    expect(result.totalTax).toBe(7_670 + 4_650 + 1_087.5 + 0 + 3_269.7)
+    expect(result.takeHomeAnnual).toBe(75_000 - 16_677.2)
+    expect(result.takeHomeMonthly).toBe(Math.round((58_322.8 / 12) * 100) / 100)
+    expect(result.effectiveRate).toBeCloseTo(16_677.2 / 75_000, 10)
+    expect(result.local).toBe(0)
+  })
+
+  it('take-home never decreases when income rises', () => {
+    let previous = -1
+    for (let income = 0; income <= 400_000; income += 2_500) {
+      const { takeHomeAnnual } = estimate(income, 'single', 'NY')
+      expect(takeHomeAnnual).toBeGreaterThanOrEqual(previous)
+      previous = takeHomeAnnual
+    }
+  })
+
+  it('computes every state and filing status without error', () => {
+    const statuses: FilingStatus[] = ['single', 'married_joint', 'head_of_household']
+    for (const state of STATE_CODES) {
+      for (const status of statuses) {
+        for (const income of [0, 30_000, 90_000, 250_000, 2_000_000]) {
+          const result = estimate(income, status, state)
+          expect(Number.isFinite(result.takeHomeAnnual)).toBe(true)
+          expect(result.state).toBeGreaterThanOrEqual(0)
+          expect(result.effectiveRate).toBeLessThan(0.6)
+        }
+      }
+    }
+  })
+})
+
+describe('state data integrity', () => {
+  it('covers 50 states plus DC', () => {
+    expect(STATE_CODES).toHaveLength(51)
+    expect(Object.keys(STATE_TAX_RULES).sort()).toEqual([...STATE_CODES].sort())
+  })
+
+  it.each(STATE_CODES)('%s has a source URL, a tax year and ordered brackets', (code) => {
+    const rule = STATE_TAX_RULES[code]
+    expect(rule.source).toMatch(/^https:\/\//)
+    expect([2025, 2026]).toContain(rule.taxYear)
+    for (const brackets of [rule.brackets.single, rule.brackets.married]) {
+      if (brackets.length === 0) continue
+      expect(brackets[0].from).toBe(0)
+      brackets.forEach((bracket, i) => {
+        expect(bracket.ratePct).toBeGreaterThanOrEqual(0)
+        expect(bracket.ratePct).toBeLessThan(15)
+        if (i > 0) expect(bracket.from).toBeGreaterThan(brackets[i - 1].from)
+      })
+    }
+  })
+
+  it('marks only the states without published 2026 figures as taxYear 2025', () => {
+    const fallbacks = STATE_CODES.filter((code) => STATE_TAX_RULES[code].taxYear === 2025)
+    expect(fallbacks).toEqual(['CA', 'MA'])
+  })
+
+  it('contains no em dash characters', () => {
+    expect(JSON.stringify(STATE_TAX_RULES)).not.toContain('—')
+  })
+})

@@ -1,0 +1,30 @@
+---
+import BaseLayout from './BaseLayout.astro'
+import SiteFooter from '../components/SiteFooter.astro'
+import { SITE } from '../data/site'
+
+interface Props {
+  title: string
+  description: string
+  path: string
+}
+
+const { title, description, path } = Astro.props
+---
+
+<BaseLayout title={title} description={description} path={path}>
+  <div class="flex min-h-screen flex-col">
+    <header class="border-b border-gray-200 px-4">
+      <div class="mx-auto flex max-w-3xl items-center justify-between py-3">
+        <a href="/" class="text-lg font-bold text-gray-900">{SITE.name}</a>
+        <a href="/" class="text-sm font-medium text-blue-700 hover:text-blue-900">Open the map</a>
+      </div>
+    </header>
+    <main class="flex-1 px-4 py-10">
+      <article class="page-prose mx-auto max-w-3xl">
+        <slot />
+      </article>
+    </main>
+    <SiteFooter />
+  </div>
+</BaseLayout>

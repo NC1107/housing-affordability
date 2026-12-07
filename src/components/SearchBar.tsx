@@ -41,7 +41,7 @@ export default function SearchBar({ onSearch, onClear, disabled, incomeMode, onI
             value={value}
             onChange={(e) => setValue(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleSubmit()}
-            placeholder={incomeMode ? 'Enter work address (optional)' : 'Enter work address...'}
+            placeholder={incomeMode ? 'Work address (optional)' : 'Enter work address...'}
             disabled={disabled}
             className="w-full px-3 py-2 pr-8 border border-gray-300 rounded-lg text-sm
                        focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent

@@ -1,0 +1,65 @@
+---
+import PageLayout from '../layouts/PageLayout.astro'
+import { formatMetaDate, readDataMeta } from '../data/dataMeta'
+
+const lastUpdated = formatMetaDate(readDataMeta().fetchedAt)
+---
+
+<PageLayout
+  title="Data sources"
+  description="The public datasets behind AffordZip: Census ACS, FHFA house price index, Census Gazetteer, OpenStreetMap and OpenFreeMap."
+  path="/sources"
+>
+  <h1>Data sources</h1>
+  <p class="lede">AffordZip is built from public data and open map data.</p>
+  <p>
+    Housing data last updated:
+    <strong data-testid="data-last-updated">{lastUpdated ?? 'not available in this build'}</strong>.
+  </p>
+
+  <h2>Housing and income data</h2>
+  <ul>
+    <li>
+      <strong>U.S. Census Bureau, American Community Survey (ACS) 5-year estimates.</strong>
+      Median home value, median gross rent and median household income at the ZIP Code Tabulation Area level.
+      Public domain.
+      <a href="https://www.census.gov/programs-surveys/acs">census.gov/programs-surveys/acs</a>
+    </li>
+    <li>
+      <strong>Federal Housing Finance Agency (FHFA) House Price Index.</strong>
+      The annual ZIP5 index is used to bring older survey home values forward in time.
+      <a href="https://www.fhfa.gov/data/hpi">fhfa.gov/data/hpi</a>
+    </li>
+    <li>
+      <strong>U.S. Census Bureau Gazetteer files.</strong>
+      Latitude and longitude for ZIP Code Tabulation Areas, used to place ZIPs on the map.
+      <a href="https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html">census.gov gazetteer files</a>
+    </li>
+  </ul>
+
+  <h2>Map data</h2>
+  <ul>
+    <li>
+      <strong>OpenStreetMap contributors.</strong>
+      Map data &copy; OpenStreetMap contributors, available under the
+      <a href="https://opendatacommons.org/licenses/odbl/1-0/">Open Database License (ODbL)</a>.
+      <a href="https://www.openstreetmap.org/copyright">openstreetmap.org/copyright</a>
+    </li>
+    <li>
+      <strong>OpenFreeMap.</strong>
+      Free vector map tiles built from OpenStreetMap data.
+      <a href="https://openfreemap.org">openfreemap.org</a>
+    </li>
+  </ul>
+
+  <h2>How the data is used</h2>
+  <p>
+    Values are shown as published, then combined with your inputs in your browser.
+    The <a href="/methodology">methodology page</a> explains the formulas, the lag in survey data and what the numbers cannot tell you.
+  </p>
+
+  <h2>Report a data problem</h2>
+  <p>
+    Email <a href="mailto:contact@affordzip.com">contact@affordzip.com</a> with the ZIP code and what looks wrong.
+  </p>
+</PageLayout>

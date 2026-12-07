@@ -1,0 +1,26 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro'
+import SiteFooter from '../components/SiteFooter.astro'
+import App from '../components/App'
+import { SITE } from '../data/site'
+---
+
+<BaseLayout
+  title="AffordZip: find ZIP codes you can afford from your income"
+  description={SITE.description}
+  path="/"
+  toolPage
+>
+  <div class="flex h-dvh flex-col">
+    <div class="min-h-0 flex-1">
+      <App client:only="react" />
+    </div>
+    <SiteFooter compact />
+  </div>
+  <noscript>
+    <p style="padding: 1rem">
+      AffordZip is an interactive map and needs JavaScript.
+      Read <a href="/methodology">how the budget is computed</a>.
+    </p>
+  </noscript>
+</BaseLayout>

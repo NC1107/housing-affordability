@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "fetch-data": "tsx scripts/fetch-housing-data.ts",
     "build-zcta": "tsx scripts/build-zcta.ts",
+    "precompute-commute": "tsx scripts/commute/precompute.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test"

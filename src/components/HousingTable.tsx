@@ -17,11 +17,11 @@ const tierBgClass: Record<AffordabilityTier, string> = {
   unknown: '',
 }
 
-type SortKey = 'zip' | 'medianHomeValue' | 'medianRent' | 'landSharePct' | 'landValuePerAcre'
+type SortKey = 'zip' | 'medianHomeValue' | 'medianRent' | 'medianHouseholdIncome'
 type SortDir = 'asc' | 'desc'
 
 function formatCurrency(value: number | null): string {
-  return _formatCurrency(value, '—')
+  return _formatCurrency(value, '-')
 }
 
 export default function HousingTable({ entries, affordability, onZipClick, highlightedZip }: HousingTableProps) {
@@ -29,14 +29,8 @@ export default function HousingTable({ entries, affordability, onZipClick, highl
   const [sortDir, setSortDir] = useState<SortDir>('asc')
   const highlightedRowRef = useRef<HTMLTableRowElement>(null)
 
-  // Memoize data presence checks to avoid repeated .some() calls
-  const hasLandData = useMemo(
-    () => entries.some(e => e.landSharePct != null),
-    [entries]
-  )
-
-  const hasLandPerAcre = useMemo(
-    () => entries.some(e => e.landValuePerAcre != null),
+  const hasIncomeData = useMemo(
+    () => entries.some(e => e.medianHouseholdIncome != null),
     [entries]
   )
 
@@ -113,25 +107,15 @@ export default function HousingTable({ entries, affordability, onZipClick, highl
             >
               Rent{arrow('medianRent')}
             </th>
-            {hasLandData && (
+            {hasIncomeData && (
               <th
-                onClick={() => handleSort('landSharePct')}
-                aria-sort={sortKey === 'landSharePct' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                onClick={() => handleSort('medianHouseholdIncome')}
+                aria-sort={sortKey === 'medianHouseholdIncome' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
                 scope="col"
+                title="Median household income"
                 className="text-right px-3 py-2 text-gray-600 font-medium cursor-pointer hover:text-gray-900 hidden md:table-cell"
               >
-                Land %{arrow('landSharePct')}
-              </th>
-            )}
-            {hasLandPerAcre && (
-              <th
-                onClick={() => handleSort('landValuePerAcre')}
-                aria-sort={sortKey === 'landValuePerAcre' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
-                scope="col"
-                title="Median cost per acre of land (excluding improvements)"
-                className="text-right px-3 py-2 text-gray-600 font-medium cursor-pointer hover:text-gray-900 hidden md:table-cell"
-              >
-                $/Acre{arrow('landValuePerAcre')}
+                Income{arrow('medianHouseholdIncome')}
               </th>
             )}
           </tr>
@@ -169,14 +153,9 @@ export default function HousingTable({ entries, affordability, onZipClick, highl
               <td className="text-right px-3 py-2 text-gray-700">
                 {formatCurrency(entry.medianRent)}
               </td>
-              {hasLandData && (
+              {hasIncomeData && (
                 <td className="text-right px-3 py-2 text-gray-700 hidden md:table-cell">
-                  {entry.landSharePct != null ? `${entry.landSharePct.toFixed(1)}%` : '—'}
-                </td>
-              )}
-              {hasLandPerAcre && (
-                <td className="text-right px-3 py-2 text-gray-700 hidden md:table-cell">
-                  {entry.landValuePerAcre != null ? formatCurrency(entry.landValuePerAcre) : '—'}
+                  {formatCurrency(entry.medianHouseholdIncome ?? null)}
                 </td>
               )}
             </tr>

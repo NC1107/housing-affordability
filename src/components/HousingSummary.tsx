@@ -1,6 +1,6 @@
 import type { HousingStats, AffordabilityInputs } from '../types'
 import { getAffordabilityTier, getEffectiveMaxPrice } from '../services/mortgage'
-import { formatCurrency } from '../utils/format'
+import { formatCurrency, formatAttribution } from '../utils/format'
 
 interface HousingSummaryProps {
   stats: HousingStats | null
@@ -78,42 +78,6 @@ export default function HousingSummary({
     })
   }
 
-  // Median land share card
-  const landShares = stats.entries
-    .map(e => e.landSharePct)
-    .filter((v): v is number => v != null)
-  if (landShares.length > 0) {
-    const sortedLand = [...landShares].sort((a, b) => a - b)
-    const midL = Math.floor(sortedLand.length / 2)
-    const medianLand = sortedLand.length % 2
-      ? sortedLand[midL]
-      : (sortedLand[midL - 1] + sortedLand[midL]) / 2
-    cards.push({
-      label: 'Median Land Share',
-      value: `${medianLand.toFixed(1)}%`,
-      sub: `${landShares.length} ZIPs with data`,
-      highlight: 'border-amber-200 bg-amber-50',
-    })
-  }
-
-  // Median land $/acre card
-  const landPerAcreValues = stats.entries
-    .map(e => e.landValuePerAcre)
-    .filter((v): v is number => v != null)
-  if (landPerAcreValues.length > 0) {
-    const sortedAcre = [...landPerAcreValues].sort((a, b) => a - b)
-    const midA = Math.floor(sortedAcre.length / 2)
-    const medianAcre = sortedAcre.length % 2
-      ? sortedAcre[midA]
-      : (sortedAcre[midA - 1] + sortedAcre[midA]) / 2
-    cards.push({
-      label: 'Median Land $/Acre',
-      value: formatCurrency(medianAcre),
-      sub: 'Median land cost per acre (rural areas typically lower)',
-      highlight: 'border-amber-200 bg-amber-50',
-    })
-  }
-
   // 5-year home value appreciation card
   const appreciationValues = stats.entries
     .map(e => e.appreciation5yr)
@@ -134,7 +98,6 @@ export default function HousingSummary({
   }
 
   const meta = stats.meta
-  const dataDate = meta?.zhviDate ?? meta?.zoriDate
 
   return (
     <div>
@@ -150,9 +113,9 @@ export default function HousingSummary({
           </div>
         ))}
       </div>
-      {dataDate && (
+      {meta?.acsVintage && (
         <div className="text-xs text-gray-500 mt-2">
-          Data: Zillow ({new Date(dataDate + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}) {meta?.aeiYear && `· AEI (${meta.aeiYear})`}
+          {formatAttribution(meta)}
         </div>
       )}
     </div>

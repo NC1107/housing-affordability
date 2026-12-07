@@ -1,109 +1,168 @@
 /**
- * Downloads Zillow ZHVI (home values) and ZORI (rents) CSVs,
- * AEI Land Price Indicators, Census ZCTA centroids, and US state
- * boundaries, and outputs:
- *   public/data/housing-data.json
- *   public/data/zip-centroids.json
+ * Builds the public-domain housing dataset and static map layers:
+ *   public/data/housing-data.json  (Census ACS 5-year + FHFA ZIP5 HPI)
+ *   public/data/zip-centroids.json (Census ZCTA Gazetteer)
  *   public/data/us-states.json
  *
  * Usage: npm run fetch-data
+ * Optional: CENSUS_API_KEY switches the ACS download from the keyless
+ * table-based summary files to the Census Data API.
  */
-import { parse } from 'csv-parse/sync'
 import { writeFileSync, mkdirSync, existsSync } from 'fs'
 import { join } from 'path'
 import AdmZip from 'adm-zip'
+import { feature } from 'topojson-client'
+import type { GeometryCollection, Topology } from 'topojson-specification'
 import * as XLSX from 'xlsx'
+import {
+  ACS_VARIABLES,
+  acsWindow,
+  buildHousingRecords,
+  buildHpiSeries,
+  buildPlacements,
+  mergeAcsFields,
+  parseAcsApiResponse,
+  parseAcsBulkTable,
+  type AcsField,
+} from './lib/housing-data'
 
 const OUT_DIR = join(import.meta.dirname, '..', 'public', 'data')
 
-// Zillow CSV URLs (ZIP-level, all homes, smoothed & seasonally adjusted)
-const ZHVI_URL = 'https://files.zillowstatic.com/research/public_csvs/zhvi/Zip_zhvi_uc_sfrcondo_tier_0.33_0.67_sm_sa_month.csv'
-const ZORI_URL = 'https://files.zillowstatic.com/research/public_csvs/zori/Zip_zori_uc_sfrcondomfr_sm_sa_month.csv'
+const CENSUS_API_KEY = process.env.CENSUS_API_KEY
+const ACS_API_URL = (vintage: number) => `https://api.census.gov/data/${vintage}/acs/acs5`
+const ACS_BULK_URL = (vintage: number, table: string) =>
+  `https://www2.census.gov/programs-surveys/acs/summary_file/${vintage}/table-based-SF/data/5YRData/acsdt5y${vintage}-${table}.dat`
+const ACS_TABLES: Record<AcsField, string> = {
+  medianHomeValue: 'b25077',
+  medianRent: 'b25064',
+  medianHouseholdIncome: 'b19013',
+}
+
+const FHFA_HPI_URL = 'https://www.fhfa.gov/hpi/download/annual/hpi_at_zip5.xlsx'
+
+// Census 2020 ZCTA relationship files supply each ZIP's state and place name
+const REL_BASE = 'https://www2.census.gov/geo/docs/maps-data/data/rel2020/zcta520'
+const REL_COUNTY_URL = `${REL_BASE}/tab20_zcta520_county20_natl.txt`
+const REL_PLACE_URL = `${REL_BASE}/tab20_zcta520_place20_natl.txt`
 
 // Census Bureau ZCTA Gazetteer (tab-delimited inside a ZIP archive, has lat/lon centroids)
 const GAZETTEER_URL = 'https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2023_Gazetteer/2023_Gaz_zcta_national.zip'
 const GAZETTEER_FALLBACK = 'https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2020_Gazetteer/2020_Gaz_zcta_national.zip'
 
-// AEI Land Price Indicators (ZIP-level land share data)
-const AEI_LAND_URL = 'https://www.aei.org/wp-content/uploads/2025/08/AEI_adjusted-Land-Data-2024.xlsx'
-
-// US state boundaries GeoJSON (20m resolution — lightweight, ~1.2 MB)
+// US state boundaries GeoJSON (20m resolution - lightweight, ~1.2 MB)
 const US_STATES_URL = 'https://cdn.jsdelivr.net/npm/us-atlas@3/states-10m.json'
+
+const MAX_ATTEMPTS = 4
+const MIN_ZCTA_COUNT = 30000
+const USER_AGENT = 'affordzip-data-pipeline'
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+class NonRetryableError extends Error {}
+
+async function fetchWithRetry(url: string, label: string, init: RequestInit = {}): Promise<Response> {
+  let lastError: Error | undefined
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    try {
+      const res = await fetch(url, {
+        ...init,
+        redirect: 'follow',
+        headers: { 'User-Agent': USER_AGENT, ...init.headers },
+      })
+      if (res.ok) return res
+      lastError = new Error(`${label}: HTTP ${res.status} ${res.statusText} (${url})`)
+      const retryable = res.status === 429 || res.status >= 500
+      if (!retryable) throw new NonRetryableError(lastError.message)
+    } catch (err) {
+      if (err instanceof NonRetryableError) throw err
+      lastError = err as Error
+    }
+    if (attempt < MAX_ATTEMPTS) {
+      const delay = 1000 * 2 ** (attempt - 1)
+      console.warn(`  ${label} failed (${lastError?.message}); retry ${attempt}/${MAX_ATTEMPTS - 1} in ${delay} ms`)
+      await sleep(delay)
+    }
+  }
+  throw new Error(`Giving up on ${label} after ${MAX_ATTEMPTS} attempts: ${lastError?.message}`)
+}
 
 async function fetchText(url: string, label: string): Promise<string> {
   console.log(`Downloading ${label}...`)
-  const res = await fetch(url)
-  if (!res.ok) throw new Error(`Failed to download ${label}: ${res.status} ${res.statusText}`)
-  return await res.text()
+  return (await fetchWithRetry(url, label)).text()
 }
 
 async function fetchJson(url: string, label: string): Promise<unknown> {
   console.log(`Downloading ${label}...`)
-  const res = await fetch(url)
-  if (!res.ok) throw new Error(`Failed to download ${label}: ${res.status} ${res.statusText}`)
-  return await res.json()
+  return (await fetchWithRetry(url, label)).json()
 }
 
 async function fetchBuffer(url: string, label: string): Promise<Buffer> {
   console.log(`Downloading ${label}...`)
-  const res = await fetch(url)
-  if (!res.ok) throw new Error(`Failed to download ${label}: ${res.status} ${res.statusText}`)
-  const arrayBuf = await res.arrayBuffer()
-  return Buffer.from(arrayBuf)
+  return Buffer.from(await (await fetchWithRetry(url, label)).arrayBuffer())
 }
 
-function getLatestValue(row: Record<string, string>): number | null {
-  const dateKeys = Object.keys(row).filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k))
-  for (let i = dateKeys.length - 1; i >= 0; i--) {
-    const val = row[dateKeys[i]]
-    if (val && val.trim() !== '') {
-      const num = parseFloat(val)
-      return isNaN(num) ? null : num
-    }
-  }
-  return null
+function censusApiUrl(vintage: number, query: string): string {
+  return `${ACS_API_URL(vintage)}?${query}&key=${CENSUS_API_KEY}`
 }
 
-function getLatestDateColumn(rows: Record<string, string>[]): string | null {
-  if (!rows.length) return null
-  const dateKeys = Object.keys(rows[0]).filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k))
-  return dateKeys.length ? dateKeys[dateKeys.length - 1] : null
+async function acsVintageExists(vintage: number): Promise<boolean> {
+  try {
+    if (CENSUS_API_KEY) {
+      await fetchWithRetry(censusApiUrl(vintage, 'get=B25077_001E&for=state:01'), `ACS ${vintage} probe`)
+    } else {
+      const res = await fetchWithRetry(ACS_BULK_URL(vintage, ACS_TABLES.medianHomeValue), `ACS ${vintage} probe`, {
+        headers: { Range: 'bytes=0-63' },
+      })
+      // The Census CDN answers unknown paths with an HTML 200 page, so check the file header too
+      return (await res.text()).startsWith('GEO_ID')
+    }
+    return true
+  } catch {
+    return false
+  }
 }
 
-/**
- * Calculate 5-year home value appreciation percentage
- * Returns null if insufficient data
- */
-function calculate5YearAppreciation(row: Record<string, string>): number | null {
-  const dateKeys = Object.keys(row).filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort()
-  if (dateKeys.length < 60) return null  // Need at least 60 months of data
-
-  // Get most recent non-null value
-  let currentValue: number | null = null
-  for (let i = dateKeys.length - 1; i >= 0 && currentValue === null; i--) {
-    const val = row[dateKeys[i]]
-    if (val && val.trim() !== '') {
-      const num = parseFloat(val)
-      if (!isNaN(num)) currentValue = num
-    }
+async function findLatestAcsVintage(): Promise<number> {
+  const thisYear = new Date().getFullYear()
+  for (let vintage = thisYear; vintage >= thisYear - 4; vintage--) {
+    if (await acsVintageExists(vintage)) return vintage
   }
-  if (currentValue === null) return null
+  throw new Error('Could not find an available ACS 5-year vintage')
+}
 
-  // Get value from ~60 months ago (going back from the last non-null value)
-  const startIndex = Math.max(0, dateKeys.length - 60)
-  let oldValue: number | null = null
-  for (let i = startIndex; i < dateKeys.length && oldValue === null; i++) {
-    const val = row[dateKeys[i]]
-    if (val && val.trim() !== '') {
-      const num = parseFloat(val)
-      if (!isNaN(num)) oldValue = num
-    }
+async function fetchAcs(vintage: number) {
+  if (CENSUS_API_KEY) {
+    const variables = Object.values(ACS_VARIABLES).join(',')
+    const rows = await fetchJson(
+      censusApiUrl(vintage, `get=${variables}&for=zip%20code%20tabulation%20area:*`),
+      `ACS ${vintage} 5-year via Census API`,
+    )
+    return mergeAcsFields(parseAcsApiResponse(rows))
   }
-  if (oldValue === null || oldValue === 0) return null
+  const fields = new Map<AcsField, Map<string, number | null>>()
+  for (const field of Object.keys(ACS_TABLES) as AcsField[]) {
+    const table = ACS_TABLES[field].toUpperCase()
+    const text = await fetchText(ACS_BULK_URL(vintage, ACS_TABLES[field]), `ACS ${vintage} 5-year table ${table}`)
+    const values = parseAcsBulkTable(text)
+    if (values.size < MIN_ZCTA_COUNT) throw new Error(`ACS table ${table} has only ${values.size} ZCTA rows; expected at least ${MIN_ZCTA_COUNT}`)
+    fields.set(field, values)
+  }
+  return mergeAcsFields(fields)
+}
 
-  // Calculate percentage change
-  const pctChange = ((currentValue - oldValue) / oldValue) * 100
-  return Math.round(pctChange * 10) / 10  // Round to 1 decimal place
+async function fetchHpi() {
+  const buffer = await fetchBuffer(FHFA_HPI_URL, 'FHFA annual ZIP5 HPI (~40 MB)')
+  const sheet = XLSX.read(buffer, { type: 'buffer' }).Sheets['ZIP5']
+  if (!sheet) throw new Error('FHFA workbook has no ZIP5 sheet')
+  const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, blankrows: false })
+  const headerIndex = rows.findIndex((r) => r[0] === 'Five-Digit ZIP Code')
+  if (headerIndex < 0) throw new Error('FHFA workbook header row not found')
+  const header = rows[headerIndex] as string[]
+  const columns = { zip: 0, year: header.indexOf('Year'), hpi: header.indexOf('HPI') }
+  if (columns.year < 0 || columns.hpi < 0) throw new Error('FHFA workbook is missing Year or HPI columns')
+  const { series, latestYear } = buildHpiSeries(rows.slice(headerIndex + 1), columns)
+  if (latestYear === null) throw new Error('FHFA workbook contained no HPI rows')
+  return { series, latestYear }
 }
 
 function parseGazetteerText(text: string) {
@@ -162,181 +221,77 @@ const STATE_FIPS: Record<string, { abbr: string; name: string }> = {
   '56': { abbr: 'WY', name: 'Wyoming' }, '72': { abbr: 'PR', name: 'Puerto Rico' },
 }
 
+function logCoverage(label: string, count: number, total: number) {
+  console.log(`  ${label}: ${count}/${total}`)
+}
+
 async function main() {
   if (!existsSync(OUT_DIR)) {
     mkdirSync(OUT_DIR, { recursive: true })
   }
 
-  // --- 1. Fetch Zillow ZHVI (home values) ---
-  // Track state+city per zip from ZHVI rows
-  let zhviMap: Record<string, number | null> = {}
-  let appreciationMap: Record<string, number | null> = {}  // 5-year appreciation %
-  const zipStateMap: Record<string, string> = {}   // zip → "NY"
-  const zipNameMap: Record<string, string> = {}     // zip → "New York, NY"
-  let zhviDate: string | null = null
-  try {
-    const zhviCsv = await fetchText(ZHVI_URL, 'Zillow ZHVI (home values)')
-    const zhviRows = parse(zhviCsv, { columns: true, skip_empty_lines: true }) as Record<string, string>[]
-    console.log(`  Parsed ${zhviRows.length} ZHVI rows`)
-    zhviDate = getLatestDateColumn(zhviRows)
-    if (zhviDate) console.log(`  Latest ZHVI data: ${zhviDate}`)
+  // --- 1. Census ACS 5-year ---
+  const acsVintage = await findLatestAcsVintage()
+  const window = acsWindow(acsVintage)
+  console.log(`Latest ACS 5-year vintage: ${acsVintage} (${window.start}-${window.end})`)
+  const acs = await fetchAcs(acsVintage)
+  console.log(`  Parsed ${acs.size} ZCTAs`)
 
-    for (const row of zhviRows) {
-      const zip = (row['RegionName'] || '').padStart(5, '0')
-      if (zip.length === 5) {
-        zhviMap[zip] = getLatestValue(row)
-        appreciationMap[zip] = calculate5YearAppreciation(row)
-        // Capture state and city info
-        const state = row['State'] || ''
-        const city = row['City'] || ''
-        if (state) {
-          zipStateMap[zip] = state.toUpperCase()
-          if (city) {
-            zipNameMap[zip] = `${city}, ${state.toUpperCase()}`
-          }
-        }
-      }
-    }
-    console.log(`  Captured state info for ${Object.keys(zipStateMap).length} ZIPs`)
-  } catch (err) {
-    console.warn('  Warning: Could not fetch ZHVI data:', (err as Error).message)
-    console.warn('  Zillow may have changed their CSV URLs. Check https://www.zillow.com/research/data/')
-  }
+  // --- 2. FHFA ZIP5 house price index ---
+  const { series: hpi, latestYear: hpiYear } = await fetchHpi()
+  console.log(`  Parsed HPI for ${hpi.size} ZIPs, latest year ${hpiYear}`)
 
-  // --- 2. Fetch Zillow ZORI (rents) ---
-  let zoriMap: Record<string, number | null> = {}
-  let zoriDate: string | null = null
-  try {
-    const zoriCsv = await fetchText(ZORI_URL, 'Zillow ZORI (rents)')
-    const zoriRows = parse(zoriCsv, { columns: true, skip_empty_lines: true }) as Record<string, string>[]
-    console.log(`  Parsed ${zoriRows.length} ZORI rows`)
-    zoriDate = getLatestDateColumn(zoriRows)
-    if (zoriDate) console.log(`  Latest ZORI data: ${zoriDate}`)
-
-    for (const row of zoriRows) {
-      const zip = (row['RegionName'] || '').padStart(5, '0')
-      if (zip.length === 5) {
-        zoriMap[zip] = getLatestValue(row)
-        // Also capture state from ZORI for ZIPs not in ZHVI
-        if (!zipStateMap[zip]) {
-          const state = row['State'] || ''
-          const city = row['City'] || ''
-          if (state) {
-            zipStateMap[zip] = state.toUpperCase()
-            if (city) {
-              zipNameMap[zip] = `${city}, ${state.toUpperCase()}`
-            }
-          }
-        }
-      }
-    }
-  } catch (err) {
-    console.warn('  Warning: Could not fetch ZORI data:', (err as Error).message)
-  }
-
-  // --- 3. Fetch AEI Land Price Indicators (XLSX) ---
-  let zipLandMap: Record<string, number> = {}
-  let zipLandPerAcreMap: Record<string, number> = {}
-  let aeiYear: string | null = null
-  try {
-    const aeiPath = join(import.meta.dirname, 'aei-data.xlsx')
-    let aeiBuffer: Buffer
-
-    // Use cached file if it exists (32+ MB download)
-    if (existsSync(aeiPath)) {
-      console.log('Using cached AEI Land Data XLSX...')
-      const { readFileSync } = await import('fs')
-      aeiBuffer = readFileSync(aeiPath)
-    } else {
-      console.log('Downloading AEI Land Data XLSX (~32 MB)...')
-      const res = await fetch(AEI_LAND_URL)
-      if (!res.ok) throw new Error(`Failed: ${res.status} ${res.statusText}`)
-      aeiBuffer = Buffer.from(await res.arrayBuffer())
-      writeFileSync(aeiPath, aeiBuffer)
-      console.log(`  Cached to ${aeiPath}`)
-    }
-
-    const workbook = XLSX.read(aeiBuffer, { type: 'buffer' })
-    const sheet = workbook.Sheets['ZIPCode']
-    if (!sheet) throw new Error('ZIPCode sheet not found in AEI workbook')
-
-    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet)
-    console.log(`  Parsed ${rows.length} AEI ZIP rows`)
-
-    // Find the latest year in the data
-    const years = [...new Set(rows.map(r => Number(r['Year'])))].sort((a, b) => b - a)
-    const latestYear = years[0]
-    aeiYear = String(latestYear)
-    console.log(`  Latest AEI year: ${latestYear}`)
-
-    // Filter to latest year and extract land share + land value per acre by ZIP
-    for (const row of rows) {
-      if (Number(row['Year']) !== latestYear) continue
-      const zip = String(row['ZIP Code'] || '').padStart(5, '0')
-      if (zip.length !== 5) continue
-
-      const landShare = row['Land Share of Property Value']
-      if (typeof landShare === 'number' && !isNaN(landShare)) {
-        // landShare is 0-1 decimal, convert to percentage (0-100)
-        zipLandMap[zip] = Math.round(landShare * 1000) / 10 // e.g. 0.357 → 35.7
-      }
-
-      const landPerAcre = row['Land Value (Per Acre, As-Is)']
-      if (typeof landPerAcre === 'number' && !isNaN(landPerAcre) && landPerAcre > 0) {
-        zipLandPerAcreMap[zip] = Math.round(landPerAcre)
-      }
-    }
-    console.log(`  Land share data for ${Object.keys(zipLandMap).length} ZIPs`)
-    console.log(`  Land $/acre data for ${Object.keys(zipLandPerAcreMap).length} ZIPs`)
-  } catch (err) {
-    console.warn('  Warning: Could not fetch AEI land data:', (err as Error).message)
-    console.warn('  Land share data will not be available.')
-  }
+  // --- 3. State and place per ZIP ---
+  const placements = buildPlacements(
+    await fetchText(REL_COUNTY_URL, 'Census ZCTA-county relationship file'),
+    await fetchText(REL_PLACE_URL, 'Census ZCTA-place relationship file'),
+  )
 
   // --- 4. Merge into housing-data.json ---
-  const allZips = new Set([...Object.keys(zhviMap), ...Object.keys(zoriMap)])
-  const zipData: Record<string, { state?: string; name?: string; medianHomeValue: number | null; medianRent: number | null; landSharePct?: number | null; landValuePerAcre?: number | null; appreciation5yr?: number | null }> = {}
-
-  let landMatchCount = 0
-  let acreMatchCount = 0
-  let appreciationCount = 0
-  for (const zip of allZips) {
-    const landShare = zipLandMap[zip]
-    const landPerAcre = zipLandPerAcreMap[zip]
-    const appreciation = appreciationMap[zip]
-    zipData[zip] = {
-      ...(zipStateMap[zip] ? { state: zipStateMap[zip] } : {}),
-      ...(zipNameMap[zip] ? { name: zipNameMap[zip] } : {}),
-      medianHomeValue: zhviMap[zip] ?? null,
-      medianRent: zoriMap[zip] ?? null,
-      ...(landShare !== undefined ? { landSharePct: landShare } : {}),
-      ...(landPerAcre !== undefined ? { landValuePerAcre: landPerAcre } : {}),
-      ...(appreciation !== null && appreciation !== undefined ? { appreciation5yr: appreciation } : {}),
-    }
-    if (landShare !== undefined) landMatchCount++
-    if (landPerAcre !== undefined) acreMatchCount++
-    if (appreciation !== null && appreciation !== undefined) appreciationCount++
-  }
-  console.log(`  Matched AEI land share for ${landMatchCount}/${allZips.size} ZIPs`)
-  console.log(`  Matched AEI $/acre for ${acreMatchCount}/${allZips.size} ZIPs`)
-  console.log(`  Calculated 5-year appreciation for ${appreciationCount}/${allZips.size} ZIPs`)
+  const { records, hpiAdjustedCount } = buildHousingRecords({ acs, hpi, placements, acsVintage, hpiYear })
+  const zips = Object.keys(records)
+  const values = Object.values(records)
+  console.log('\nCoverage')
+  logCoverage('ZIPs written', zips.length, acs.size)
+  logCoverage('with home value', values.filter((r) => r.medianHomeValue !== null).length, zips.length)
+  logCoverage('with rent', values.filter((r) => r.medianRent !== null).length, zips.length)
+  logCoverage('with household income', values.filter((r) => r.medianHouseholdIncome !== undefined).length, zips.length)
+  logCoverage('home value HPI-adjusted', hpiAdjustedCount, values.filter((r) => r.medianHomeValue !== null).length)
+  logCoverage('with 5-year appreciation', values.filter((r) => r.appreciation5yr !== undefined).length, zips.length)
+  logCoverage('with state', values.filter((r) => r.state).length, zips.length)
+  logCoverage('with place name', values.filter((r) => r.name).length, zips.length)
 
   const housingData = {
     _meta: {
-      zhviDate,
-      zoriDate,
-      aeiYear,
+      acsVintage,
+      acsMidpointYear: window.midpoint,
+      hpiYear,
       fetchedAt: new Date().toISOString().split('T')[0],
+      sources: [
+        {
+          name: `U.S. Census Bureau, American Community Survey 5-year estimates ${window.start}-${window.end}`,
+          url: 'https://www.census.gov/programs-surveys/acs',
+          license: 'Public domain (U.S. Government work)',
+        },
+        {
+          name: `FHFA House Price Index, annual five-digit ZIP, through ${hpiYear}`,
+          url: 'https://www.fhfa.gov/data/hpi/datasets',
+          license: 'Public domain (U.S. Government work)',
+        },
+        {
+          name: 'U.S. Census Bureau, 2020 ZCTA relationship files and Gazetteer',
+          url: 'https://www.census.gov/geographies/reference-files.html',
+          license: 'Public domain (U.S. Government work)',
+        },
+      ],
     },
-    ...zipData,
+    ...records,
   }
 
   const housingPath = join(OUT_DIR, 'housing-data.json')
-  writeFileSync(housingPath, JSON.stringify(housingData))
-  console.log(`\nWrote ${Object.keys(zipData).length} ZIP codes to ${housingPath}`)
-  const housingSize = (Buffer.byteLength(JSON.stringify(housingData)) / 1024 / 1024).toFixed(1)
-  console.log(`  File size: ~${housingSize} MB`)
-  console.log(`  ZIPs with state info: ${Object.values(zipData).filter(d => d.state).length}`)
+  const serialized = JSON.stringify(housingData)
+  writeFileSync(housingPath, serialized)
+  console.log(`\nWrote ${zips.length} ZIP codes to ${housingPath} (~${(Buffer.byteLength(serialized) / 1024 / 1024).toFixed(1)} MB)`)
 
   // --- 5. Fetch Census Gazetteer ZCTA centroids (ZIP archive) ---
   let centroidFeatures: ReturnType<typeof parseGazetteerText> = []
@@ -375,71 +330,24 @@ async function main() {
     console.log(`  File size: ~${centroidSize} MB`)
   }
 
-  // --- 6. Fetch US state boundaries (TopoJSON → convert to GeoJSON) ---
+  // --- 6. Fetch US state boundaries (TopoJSON, converted to GeoJSON) ---
   try {
-    const topoData = await fetchJson(US_STATES_URL, 'US state boundaries (TopoJSON)') as {
-      type: string
-      objects: { states: { type: string; geometries: Array<{ type: string; arcs: unknown; properties: { name: string }; id: string }> } }
-      arcs: number[][][]
-      transform?: { scale: [number, number]; translate: [number, number] }
-    }
-
-    // We need to convert TopoJSON to GeoJSON. Import topojson-client.
-    // Since we may not have it installed, let's do a simple inline conversion
-    // Actually, let's use a simpler approach — fetch a pre-made GeoJSON
-    // Try an alternative GeoJSON source
-    console.log('  Converting TopoJSON to GeoJSON...')
-
-    // Use dynamic import of topojson-client
-    let feature: (topology: unknown, object: unknown) => GeoJSON.FeatureCollection
-    try {
-      const topojson = await import('topojson-client')
-      feature = topojson.feature as typeof feature
-    } catch {
-      // topojson-client not installed, try alternative GeoJSON source
-      console.log('  topojson-client not available, fetching pre-made GeoJSON...')
-      const geoRes = await fetch('https://raw.githubusercontent.com/PublicaMundi/MappingAPI/master/data/geojson/us-states.json')
-      if (!geoRes.ok) throw new Error('Failed to fetch US states GeoJSON')
-      const geoJson = await geoRes.json() as GeoJSON.FeatureCollection
-      // Add STUSPS (state abbreviation) from the name field
-      // This GeoJSON has properties.name (full name) and properties.density
-      // We need to add the abbreviation
-      const nameToAbbr: Record<string, string> = {}
-      for (const info of Object.values(STATE_FIPS)) {
-        nameToAbbr[info.name] = info.abbr
-      }
-      for (const feat of geoJson.features) {
-        const name = (feat.properties as Record<string, string>).name
-        const abbr = nameToAbbr[name]
-        if (abbr) {
-          ;(feat.properties as Record<string, string>).STUSPS = abbr
-        }
-      }
-      const statesPath = join(OUT_DIR, 'us-states.json')
-      writeFileSync(statesPath, JSON.stringify(geoJson))
-      const statesSize = (Buffer.byteLength(JSON.stringify(geoJson)) / 1024 / 1024).toFixed(1)
-      console.log(`Wrote ${geoJson.features.length} state boundaries to ${statesPath}`)
-      console.log(`  File size: ~${statesSize} MB`)
-      console.log('\nDone! Housing data is ready in public/data/')
-      return
-    }
-
-    const geoJson = feature(topoData, topoData.objects.states)
-    // Add state abbreviation from FIPS
+    const topology = await fetchJson(US_STATES_URL, 'US state boundaries (TopoJSON)') as Topology<{ states: GeometryCollection }>
+    const geoJson = feature(topology, topology.objects.states)
     for (const feat of geoJson.features) {
-      const fipsId = String(feat.id).padStart(2, '0')
-      const stateInfo = STATE_FIPS[fipsId]
+      const stateInfo = STATE_FIPS[String(feat.id).padStart(2, '0')]
       if (stateInfo) {
-        ;(feat.properties as Record<string, string>).STUSPS = stateInfo.abbr
-        ;(feat.properties as Record<string, string>).NAME = stateInfo.name
+        const props = (feat.properties ?? {}) as Record<string, string>
+        props.STUSPS = stateInfo.abbr
+        props.NAME = stateInfo.name
+        feat.properties = props
       }
     }
 
     const statesPath = join(OUT_DIR, 'us-states.json')
-    writeFileSync(statesPath, JSON.stringify(geoJson))
-    const statesSize = (Buffer.byteLength(JSON.stringify(geoJson)) / 1024 / 1024).toFixed(1)
-    console.log(`Wrote ${geoJson.features.length} state boundaries to ${statesPath}`)
-    console.log(`  File size: ~${statesSize} MB`)
+    const statesJson = JSON.stringify(geoJson)
+    writeFileSync(statesPath, statesJson)
+    console.log(`Wrote ${geoJson.features.length} state boundaries to ${statesPath} (~${(Buffer.byteLength(statesJson) / 1024 / 1024).toFixed(1)} MB)`)
   } catch (err) {
     console.warn('  Warning: Could not fetch US state boundaries:', (err as Error).message)
     console.warn('  Choropleth map will not be available.')
@@ -448,4 +356,7 @@ async function main() {
   console.log('\nDone! Housing data is ready in public/data/')
 }
 
-main().catch(console.error)
+main().catch((err) => {
+  console.error(err)
+  process.exit(1)
+})

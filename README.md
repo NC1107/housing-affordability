@@ -40,11 +40,11 @@ Find affordable homes nationwide based on your income and commute preferences.
 - Advanced settings for monthly debts, HOA fees, and discretionary spending
 
 **Housing Data**
-- 7.5MB bundled static data - no database required
-- Median home values by ZIP (Zillow ZHVI)
-- Median market rent by ZIP (Zillow ZORI)
+- Bundled static data - no database required
+- Median home values by ZIP (Census ACS, brought forward with the FHFA House Price Index)
+- Median gross rent and median household income by ZIP (Census ACS 5-year)
 - ZIP code boundaries (ZCTA) for all 50 states
-- Updated monthly from Zillow data
+- Built only from public-domain U.S. government data
 
 **Mobile Responsive**
 - Optimized for phone and tablet access
@@ -90,8 +90,9 @@ Find affordable homes nationwide based on your income and commute preferences.
 
 | Source | Data | Updated |
 |--------|------|---------|
-| Zillow ZHVI | Median home values by ZIP | Monthly |
-| Zillow ZORI | Median market rent by ZIP | Monthly |
+| Census ACS 5-year | Median home value, gross rent, household income by ZIP | Annual |
+| FHFA House Price Index | Annual ZIP5 index used to adjust ACS home values to the latest year | Annual |
+| Census ZCTA relationship files | State and place name per ZIP | Decennial |
 | Census Gazetteer | ZIP code centroids (lat/lon) | Decennial |
 | Census TIGER/Line | ZIP (ZCTA) boundaries GeoJSON | Annual |
 
@@ -113,14 +114,15 @@ GitHub Actions automatically builds and deploys on push to `main` branch.
 
 ## Updating Housing Data
 
-Refresh housing data with latest Zillow numbers:
+Refresh housing data with the latest Census and FHFA releases:
 
 ```bash
 npm run fetch-data
 ```
 
 This downloads and processes:
-- Latest Zillow ZHVI (home values) and ZORI (rents) CSV files
+- Latest Census ACS 5-year tables B25077, B25064 and B19013 for every ZCTA (set `CENSUS_API_KEY` to use the Census Data API instead of the keyless summary files)
+- FHFA annual five-digit ZIP house price index, used to scale ACS home values from the survey midpoint year to the latest index year
 - Census ZIP code centroids
 - Generates optimized JSON bundles in `public/data/`
 
@@ -156,6 +158,7 @@ Contributions are welcome. By submitting a pull request you agree that your chan
 
 ## Data Credits
 
-- [Zillow Research](https://www.zillow.com/research/data/) - ZHVI/ZORI housing data
+- [US Census Bureau ACS](https://www.census.gov/programs-surveys/acs) - median home value, rent and household income
+- [FHFA House Price Index](https://www.fhfa.gov/data/hpi/datasets) - ZIP-level price trends
 - [US Census Bureau](https://www.census.gov/geographies/mapping-files.html) - ZIP boundaries and centroids
 - [Geoapify](https://www.geoapify.com/) - Geocoding and isochrone generation

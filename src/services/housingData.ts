@@ -9,8 +9,9 @@ interface ZipRecord {
   state?: string
   medianHomeValue: number | null
   medianRent: number | null
-  landSharePct?: number | null
-  landValuePerAcre?: number | null
+  medianHouseholdIncome?: number | null
+  appreciation5yr?: number | null
+  hpiAdjusted?: boolean
   fmr?: {
     br0: number | null
     br1: number | null
@@ -153,8 +154,9 @@ export async function getHousingForIsochrone(
         lon,
         medianHomeValue: data?.medianHomeValue ?? null,
         medianRent: data?.medianRent ?? null,
-        landSharePct: data?.landSharePct,
-        landValuePerAcre: data?.landValuePerAcre,
+        medianHouseholdIncome: data?.medianHouseholdIncome,
+        appreciation5yr: data?.appreciation5yr,
+        hpiAdjusted: data?.hpiAdjusted,
         fmr: data?.fmr,
       }
     })
@@ -229,8 +231,9 @@ export async function getAffordableNationwide(
       lon: coords.lon,
       medianHomeValue: data.medianHomeValue,
       medianRent: data.medianRent,
-      landSharePct: data.landSharePct,
-      landValuePerAcre: data.landValuePerAcre,
+      medianHouseholdIncome: data.medianHouseholdIncome,
+      appreciation5yr: data.appreciation5yr,
+      hpiAdjusted: data.hpiAdjusted,
       fmr: data.fmr,
     }
 

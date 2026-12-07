@@ -135,16 +135,8 @@ export default function ZipInfoBox({ entry, affordability, onClose }: ZipInfoBox
         <DataRow label="Median Home Value" value={formatCurrency(entry.medianHomeValue)} />
         <DataRow label="Median Rent" value={formatCurrency(entry.medianRent)} suffix="/mo" />
 
-        {entry.landSharePct != null && (
-          <DataRow label="Land Share" value={`${entry.landSharePct.toFixed(1)}%`} />
-        )}
-
-        {entry.landValuePerAcre != null && (
-          <DataRow
-            label="Land Value per Acre"
-            value={formatCurrency(entry.landValuePerAcre)}
-            tooltip="Median cost per acre of land in this ZIP code"
-          />
+        {entry.medianHouseholdIncome != null && (
+          <DataRow label="Median Household Income" value={formatCurrency(entry.medianHouseholdIncome)} />
         )}
 
         {/* FMR (Fair Market Rent) Data */}

@@ -12,9 +12,9 @@ export interface HousingDataEntry {
   lon: number
   medianHomeValue: number | null
   medianRent: number | null
-  landSharePct?: number | null
-  landValuePerAcre?: number | null
+  medianHouseholdIncome?: number | null
   appreciation5yr?: number | null  // 5-year home value appreciation percentage
+  hpiAdjusted?: boolean  // true when medianHomeValue was brought forward from the ACS vintage with the FHFA HPI
   fmr?: {
     br0: number | null
     br1: number | null
@@ -24,11 +24,18 @@ export interface HousingDataEntry {
   }
 }
 
+export interface DataSource {
+  name: string
+  url: string
+  license: string
+}
+
 export interface DataMeta {
-  zhviDate: string | null
-  zoriDate: string | null
-  aeiYear?: string | null
+  acsVintage: number | null  // last year of the ACS 5-year window, e.g. 2024 for 2020-2024
+  acsMidpointYear?: number | null
+  hpiYear: number | null
   fetchedAt: string | null
+  sources: DataSource[]
 }
 
 export interface HousingStats {
@@ -53,7 +60,7 @@ export interface AffordabilityInputs {
   // Advanced (optional overrides)
   propertyTaxRate: number  // default 1.1 (%)
   annualInsurance: number  // default 1500 ($)
-  monthlyDebts: number     // default 0 ($) — car, student loans, credit cards
+  monthlyDebts: number     // default 0 ($) - car, student loans, credit cards
   hoaMonthly: number       // default 0 ($)
   frontDtiPct: number      // default 28 (%)
   backDtiPct: number       // default 36 (%)

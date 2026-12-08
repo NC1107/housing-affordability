@@ -4,7 +4,7 @@
  *
  * Usage: VALHALLA_URL=http://localhost:8002 npm run precompute-commute [-- --force] [-- --only=100,941]
  */
-import { existsSync, mkdirSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { readHousingData } from '../../src/data/housingFile'
 import type { CommuteShard } from '../../src/shared/dataContract'
@@ -37,18 +37,27 @@ function loadCentroids(): Centroid[] {
 
 class UnconnectedError extends Error {}
 
+interface Snap {
+  radius: number
+  minRoadClass: string
+}
+
 // A centroid that snaps onto a service road (airport lanes, parking aisles) makes Valhalla's matrix return no times at all, while a single route still works, so snap to public roads only.
-function toLocation(c: Centroid) {
-  return { lat: c.lat, lon: c.lon, radius: 200, search_filter: { min_road_class: 'residential' } }
+const PUBLIC_ROAD_SNAP: Snap = { radius: 200, minRoadClass: 'residential' }
+// Rural centroids often sit off any road and snap to a dead-end lane, which makes a ZIP look unreachable from its neighbours, so a ZIP that comes back isolated is retried against through roads.
+const THROUGH_ROAD_SNAP: Snap = { radius: 2000, minRoadClass: 'tertiary' }
+
+function toLocation(c: Centroid, snap: Snap) {
+  return { lat: c.lat, lon: c.lon, radius: snap.radius, search_filter: { min_road_class: snap.minRoadClass } }
 }
 
 // Valhalla rejects the whole matrix with error 170 or 171 when any location sits on a road network island, so that is not worth retrying.
 const UNCONNECTED_CODES = new Set([170, 171])
 
-async function matrixToWork(homes: Centroid[], work: Centroid): Promise<(number | null)[]> {
+async function matrixToWork(homes: Centroid[], work: Centroid, snap: Snap): Promise<(number | null)[]> {
   const body = {
-    sources: homes.map(toLocation),
-    targets: [toLocation(work)],
+    sources: homes.map((h) => toLocation(h, snap)),
+    targets: [toLocation(work, snap)],
     costing: 'auto',
   }
   for (let attempt = 1; ; attempt++) {
@@ -73,22 +82,28 @@ async function matrixToWork(homes: Centroid[], work: Centroid): Promise<(number 
 }
 
 // Halving isolates the islanded homes, which count as unreachable, without losing the rest of the batch.
-async function reachableTimes(homes: Centroid[], work: Centroid): Promise<(number | null)[]> {
+async function reachableTimes(homes: Centroid[], work: Centroid, snap: Snap): Promise<(number | null)[]> {
   try {
-    return await matrixToWork(homes, work)
+    return await matrixToWork(homes, work, snap)
   } catch (err) {
     if (!(err instanceof UnconnectedError)) throw err
     if (homes.length === 1) return [null]
     const mid = Math.ceil(homes.length / 2)
-    return [...(await reachableTimes(homes.slice(0, mid), work)), ...(await reachableTimes(homes.slice(mid), work))]
+    return [...(await reachableTimes(homes.slice(0, mid), work, snap)), ...(await reachableTimes(homes.slice(mid), work, snap))]
   }
 }
 
 async function commuteForWorkZip(work: Centroid, all: Centroid[]): Promise<Record<string, number>> {
+  const reachable = await reachableWithin(work, all, PUBLIC_ROAD_SNAP)
+  if (Object.keys(reachable).length > 1 || candidateHomes(work, all, SEARCH_RADIUS_KM).length === 0) return reachable
+  return reachableWithin(work, all, THROUGH_ROAD_SNAP)
+}
+
+async function reachableWithin(work: Centroid, all: Centroid[], snap: Snap): Promise<Record<string, number>> {
   const homes = candidateHomes(work, all, SEARCH_RADIUS_KM)
   const reachable: Record<string, number> = {}
   for (const batch of chunk(homes, MAX_PAIRS)) {
-    const seconds = await reachableTimes(batch, work)
+    const seconds = await reachableTimes(batch, work, snap)
     batch.forEach((home, i) => {
       const s = seconds[i]
       if (s === null) return
@@ -109,7 +124,28 @@ async function runPool<T>(items: T[], limit: number, worker: (item: T) => Promis
   )
 }
 
+async function retryIsolated(centroids: Centroid[]) {
+  const byZip = new Map(centroids.map((c) => [c.zip, c]))
+  let retried = 0
+  let fixed = 0
+  for (const file of [...new Set(centroids.map((c) => `${shardKey(c.zip)}.json`))].sort()) {
+    const outPath = join(OUT_DIR, file)
+    if (!existsSync(outPath)) continue
+    const shard: CommuteShard = JSON.parse(readFileSync(outPath, 'utf8'))
+    const isolated = Object.keys(shard).filter((zip) => Object.keys(shard[zip]).length <= 1 && byZip.has(zip))
+    if (isolated.length === 0) continue
+    await runPool(isolated, CONCURRENCY, async (zip) => {
+      shard[zip] = await commuteForWorkZip(byZip.get(zip)!, centroids)
+      retried++
+      if (Object.keys(shard[zip]).length > 1) fixed++
+    })
+    writeFileSync(outPath, JSON.stringify(shard))
+    console.log(`${file}: retried ${isolated.length} (${fixed}/${retried} reconnected so far)`)
+  }
+}
+
 async function main() {
+  if (process.argv.includes('--retry-isolated')) return retryIsolated(loadCentroids())
   const force = process.argv.includes('--force')
   const onlyArg = process.argv.find((a) => a.startsWith('--only='))
   const only = onlyArg ? new Set(onlyArg.slice('--only='.length).split(',')) : null

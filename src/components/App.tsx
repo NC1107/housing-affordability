@@ -19,7 +19,11 @@ import { describeTaxStateSource, resolveTaxState } from '../services/taxState'
 import { computeStanding, shouldShowOnboarding } from '../services/onboarding'
 import type { OnboardingAction, OnboardingResult } from './onboarding/Onboarding'
 import type { AppProps } from './onboardingSlot'
-import { applyShareState, buildShareUrl, decodeShareState, describeShareContents, type ShareState } from '../utils/urlState'
+import { applyShareState, buildShareUrl, decodeShareState, describeShareContents, encodeShareState, type ShareState } from '../utils/urlState'
+import { isLocalIncomeTaxZip } from '../shared/dataContract'
+import { describeLocalIncomeTaxNote } from '../services/tax/localTax'
+import { standingLocalCosts } from './onboarding/standingLocal'
+import { saveSessionInputs } from '../utils/sessionInputs'
 import { escapeOwnedElsewhere } from '../utils/escapeOwner'
 import { readCapturedSearch, reloadOnShareLink } from '../utils/capturedSearch'
 import { useDataRetry } from '../hooks/useDataRetry'
@@ -28,7 +32,7 @@ import { formatCurrency, formatNumber } from '../utils/format'
 import { isTextEntry, trackInputModality } from '../utils/dom'
 import { stateName } from '../utils/stateNames'
 import { boundsOfPositions, type LngLatBounds } from '../utils/geometry'
-import { findWorkLocation, getLocalCostTables, housingStore, joinNames, requestNational, requestSearch, requestStates, requestTiers, stateKey } from '../services/housingData'
+import { findWorkLocation, housingStore, joinNames, requestNational, requestSearch, requestStates, requestTiers, stateKey } from '../services/housingData'
 import { computeAreaStats } from '../shared/housingStats'
 import { resolveLocalCosts } from '../services/localCosts'
 import { describeCommuteLookup, loadCommuteMeta, lookupCommuteTimes, reachableZips } from '../services/commute'
@@ -134,7 +138,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   const [snap, setSnap] = useState<Snap>('peek')
   const [sheetTab, setSheetTab] = useState<SheetTab>('you')
   const [drawerOpen, setDrawerOpen] = useState(false)
-  const [compareZips, setCompareZips] = useState<string[]>([])
+  const [compareZips, setCompareZips] = useState<string[]>(() => initialShare.compare ?? [])
   const [onboardingOpen, setOnboardingOpen] = useState(() => shouldShowOnboarding({ search: readCapturedSearch() }, safeLocalStorage()))
   const sheetRef = useRef<BottomSheetHandle>(null)
   const mainRef = useRef<HTMLElement>(null)
@@ -292,6 +296,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     [formInputs.residenceState, selectedState, workLocation, costTables],
   )
   const pinnedEntry = currentZip ? entryByZip.get(currentZip) ?? null : null
+  const localTaxNote = pinnedEntry && isLocalIncomeTaxZip(pinnedEntry.quality) ? describeLocalIncomeTaxNote(pinnedEntry.state) : null
   const listedEntries = useMemo(
     () => (pinnedEntry && !visibleEntries.includes(pinnedEntry) ? [pinnedEntry, ...visibleEntries] : visibleEntries),
     [pinnedEntry, visibleEntries],
@@ -548,9 +553,9 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     })
   }, [narrow])
 
-  const getShare = useCallback(() => {
+  const shareState = useMemo((): ShareState => {
     const view = !searched ? null : selectedZip ? 'zip' : selectedState ? 'state' : 'nationwide'
-    const shareState: ShareState = {
+    return {
       income: userInputs.annualIncome,
       filingState: userInputs.residenceState,
       filingStatus: userInputs.filingStatus,
@@ -566,6 +571,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       frontDtiPct: userInputs.frontDtiPct,
       backDtiPct: userInputs.backDtiPct,
       currentZip,
+      compare: compareZips,
       workZip: workLocation?.zip ?? null,
       commuteMinutes: work.minutes,
       propertyTaxRate: userInputs.propertyTaxRate,
@@ -578,11 +584,18 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       state: view ? selectedState : null,
       zip: view === 'zip' ? selectedZip : null,
     }
+  }, [userInputs, searched, selectedState, selectedZip, workLocation, work.minutes, currentZip, compareZips])
+
+  useEffect(() => {
+    saveSessionInputs(window.sessionStorage, encodeShareState({ ...shareState, compare: [] }))
+  }, [shareState])
+
+  const getShare = useCallback(() => {
     return {
       url: buildShareUrl(window.location.origin, window.location.pathname, shareState),
       summary: describeShareContents(shareState),
     }
-  }, [userInputs, searched, selectedState, selectedZip, workLocation, work.minutes, currentZip])
+  }, [shareState])
 
   const selectedStateName = selectedState ? stateName(selectedState) : null
   const selectedZipInfo = selectedZip ? entryByZip.get(selectedZip) ?? null : null
@@ -1014,7 +1027,8 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       const top = scored && names ? computeStanding(result.inputs, joinNames(scored, names), {
             commuteTimes: times,
             maxMinutes: result.commuteMinutes,
-            local: resolveLocalCosts({ state: result.inputs.residenceState ?? undefined }, getLocalCostTables()),
+            workZip: result.workZip,
+            local: standingLocalCosts(result.inputs, joinNames(scored, names), result.workZip),
           })?.areas[0] : undefined
       if (top) handleSearchPick({ zip: top.zip, state: top.state, name: top.name })
       else showAreaTab('zips')
@@ -1094,7 +1108,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
                 <>
                   <TabPanel idPrefix="sheet" id="you" active={sheetTab === 'you'} className="space-y-4 p-4">
                     {youPanel}
-                    <TakeHomeCard budget={budget} />
+                    <TakeHomeCard budget={budget} localTaxNote={localTaxNote} />
                   </TabPanel>
                   <TabPanel idPrefix="sheet" id="areas" active={sheetTab === 'areas'} className="p-4">
                     {snap === 'full' ? (
@@ -1145,7 +1159,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
             {youPanel}
           </div>
           <div className="relative shrink-0 border-t border-gray-200 bg-white p-3 before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-gradient-to-t before:from-white before:to-transparent">
-            <TakeHomeCard budget={budget} />
+            <TakeHomeCard budget={budget} localTaxNote={localTaxNote} />
           </div>
         </section>
         {mapNode}

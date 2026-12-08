@@ -1,6 +1,6 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import type { AffordabilityInputs, HousingDataEntry } from '../../types'
-import { isReliable, isTaxRateLowerBound, isTopCoded } from '../../shared/dataContract'
+import { isReliable, isRetirementCommunity, isTaxRateLowerBound, isTopCoded } from '../../shared/dataContract'
 import { calculateComfortablePrice, getAffordabilityTier, getRentTier } from '../../services/mortgage'
 import { compareRentVsBuy, type RentComparison } from '../../services/rentVsBuy'
 import { appreciationLabel, hpiNote, showsAppreciation } from '../../utils/hpiNote'
@@ -174,6 +174,11 @@ export default function ZipDetail({ entry, affordability, hasIncome, backLabel, 
         )}
         {driveMinutes != null && <DataRow label="Drive to work" value={driveMinutes === 0 ? 'Work ZIP' : `${driveMinutes} min`} info={<InfoTip term="drive-time-estimate" />} />}
         {entry.medianHouseholdIncome != null && <DataRow label="Median household income" value={formatCurrency(entry.medianHouseholdIncome)} />}
+        {isRetirementCommunity(entry.quality) && (
+          <div data-testid="age-restricted-note" className="text-sm text-gray-800">
+            Age-restricted (55+) community: much of the housing here is limited to older buyers, so these prices may not apply to you.
+          </div>
+        )}
         {lowConfidence && (
           <div className="flex items-center gap-1 text-sm text-gray-800">
             Low confidence

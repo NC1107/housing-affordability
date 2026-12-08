@@ -1,6 +1,7 @@
 ---
 import PageLayout from '../layouts/PageLayout.astro'
 import { ONBOARDING_STORAGE_KEY } from '../services/onboarding'
+import { SESSION_INPUTS_KEY } from '../utils/sessionInputs'
 import { THEME_STORAGE_KEY } from '../theme/theme'
 import { CASH_STEP, DEBT_STEP, INCOME_STEP, RENT_STEP } from '../utils/urlState'
 const dollars = (n: number) => `$${n.toLocaleString('en-US')}`
@@ -121,6 +122,10 @@ const dollars = (n: number) => `$${n.toLocaleString('en-US')}`
   </ul>
   <p>
     Neither is sent to a server, and neither contains anything you type into the calculator.
+  </p>
+  <p>
+    The calculator also keeps your current inputs in this tab's session storage under <code>{SESSION_INPUTS_KEY}</code>, so the links on the metro guides open the map with them.
+    It never leaves your browser and is cleared when you close the tab.
   </p>
 
   <h2>Children</h2>

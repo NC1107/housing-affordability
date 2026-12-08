@@ -77,7 +77,7 @@ function Segmented<T extends string | number>({ label, value, options, onChange 
   )
 }
 
-export function TakeHomeCard({ budget }: { budget: HousingBudget | null }) {
+export function TakeHomeCard({ budget, localTaxNote = null }: { budget: HousingBudget | null; localTaxNote?: string | null }) {
   const [open, setOpen] = useState(false)
   if (!budget) {
     return (
@@ -125,6 +125,7 @@ export function TakeHomeCard({ budget }: { budget: HousingBudget | null }) {
           ))}
         </dl>
       )}
+      {localTaxNote && <p data-testid="local-income-tax-note" className="mt-1 text-xs text-gray-700">{localTaxNote}</p>}
     </div>
   )
 }

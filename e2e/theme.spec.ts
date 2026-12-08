@@ -82,7 +82,7 @@ test.describe('Dark mode', () => {
       await page.getByLabel('Annual Income').blur()
       await page.getByLabel(/Work ZIP code/).fill('80202')
       await page.getByRole('button', { name: 'Dark theme' }).click()
-      const keys = await page.evaluate(() => Object.keys(localStorage).concat(Object.keys(sessionStorage)))
+      const keys = await page.evaluate(() => Object.keys(localStorage))
       expect(keys.sort()).toEqual(['affordzip-theme', 'affordzip:onboarding-done'])
       const dump = await page.evaluate(() => JSON.stringify(localStorage))
       expect(dump).not.toMatch(/91234|80202/)

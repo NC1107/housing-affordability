@@ -66,7 +66,8 @@ test.describe('Metro pages', () => {
   })
 
   test('map links keep the cash, debts, rent and work ZIP the visitor entered', async ({ page }) => {
-    await page.addInitScript(() => sessionStorage.setItem('affordzip:session-inputs', 'inc=78000&fst=OH&cash=25000&debt=350&rent=1400&work=43215&mins=30&cp=30&dp=20&cc=3&dti=43&rate=6.5&term=30'))
+    await page.goto('/?inc=78000&fst=OH&cash=25000&debt=350&rent=1400&work=43215&mins=30')
+    await expect(page.getByLabel(/Work ZIP code/)).toHaveValue('43215')
     await page.goto('/metro/denver-co')
     for (const link of await page.locator('a[data-tool-link]').all()) {
       const params = new URLSearchParams(new URL((await link.getAttribute('href'))!, 'http://localhost').hash.slice(1))

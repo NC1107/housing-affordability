@@ -98,10 +98,11 @@ test.describe('Landscape phone', () => {
     await expect(page.getByRole('region', { name: 'Area', exact: true })).toHaveCount(0)
     await handle(page).click()
     await expect(sheet(page)).toHaveAttribute('data-snap', 'half')
+    // The sheet animates to its snap height, so measure once it has settled.
+    await expect.poll(async () => (await sheet(page).boundingBox())!.height).toBeGreaterThan(240)
     const box = (await sheet(page).boundingBox())!
     expect(box.x + box.width).toBeCloseTo(844, 0)
     expect(box.width).toBeLessThan(420)
-    expect(box.height).toBeGreaterThan(240)
   })
 })
 

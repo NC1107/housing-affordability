@@ -108,6 +108,7 @@ export default function ZipDetail({ entry, affordability, hasIncome, backLabel, 
 
   return (
     <article aria-labelledby="zip-info-title" onKeyDown={onKeyDown} data-testid="zip-detail" className="space-y-3">
+      <div className="sticky top-0 z-10 -mx-4 -mt-4 space-y-1 border-b border-gray-100 bg-white px-4 pb-2 pt-4">
       <button
         type="button"
         onClick={onBack}
@@ -138,6 +139,7 @@ export default function ZipDetail({ entry, affordability, hasIncome, backLabel, 
           </svg>
         </a>
       </div>
+      </div>
 
       {hasIncome && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-900">
@@ -149,9 +151,20 @@ export default function ZipDetail({ entry, affordability, hasIncome, backLabel, 
         </div>
       )}
 
+      <div className="flex flex-wrap gap-2">
+        {onSetWorkZip && !isWorkZip && (
+          <button type="button" onClick={() => onSetWorkZip(entry.zip)} className="ctl rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-blue-700 hover:bg-gray-50">
+            Use as my work location
+          </button>
+        )}
+        <button type="button" aria-pressed={inCompare} onClick={onToggleCompare} className="ctl rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-blue-700 hover:bg-gray-50">
+          {inCompare ? 'Remove from compare' : 'Add to compare'}
+        </button>
+      </div>
+
       <div className="space-y-1.5">
-        <DataRow label="Median home value" value={formatBounded(entry.medianHomeValue, isTopCoded(entry.quality, 'value'))} info={note ? <InfoTip term="hpi" label="About this home value"><span data-testid="hpi-note">{note}</span></InfoTip> : undefined} />
-        <DataRow label="Median rent" value={formatBounded(entry.medianRent, isTopCoded(entry.quality, 'rent'))} suffix="/mo" />
+        <DataRow label="Median home value" value={formatBounded(entry.medianHomeValue, isTopCoded(entry.quality, 'value'), 'No data')} info={note ? <InfoTip term="hpi" label="About this home value"><span data-testid="hpi-note">{note}</span></InfoTip> : undefined} />
+        <DataRow label="Median rent" value={formatBounded(entry.medianRent, isTopCoded(entry.quality, 'rent'), 'No data')} suffix={entry.medianRent === null ? undefined : '/mo'} />
         {showsAppreciation(entry.hpiLevel) && entry.appreciation5yr != null && (
           <DataRow
             label={appreciationLabel(entry.hpiLevel)}
@@ -178,16 +191,6 @@ export default function ZipDetail({ entry, affordability, hasIncome, backLabel, 
       </div>
       <SponsorCard state={entry.state} zip={entry.zip} />
 
-      <div className="flex flex-wrap gap-2 border-t border-gray-200 pt-3">
-        {onSetWorkZip && !isWorkZip && (
-          <button type="button" onClick={() => onSetWorkZip(entry.zip)} className="ctl rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-blue-700 hover:bg-gray-50">
-            Use as my work location
-          </button>
-        )}
-        <button type="button" aria-pressed={inCompare} onClick={onToggleCompare} className="ctl rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-blue-700 hover:bg-gray-50">
-          {inCompare ? 'Remove from compare' : 'Add to compare'}
-        </button>
-      </div>
     </article>
   )
 }

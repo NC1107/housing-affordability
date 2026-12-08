@@ -58,6 +58,7 @@ const fullTitle = path === '/' ? title : `${title} | ${SITE.name}`
     <Analytics />
   </head>
   <body class={toolPage ? 'tool-page' : 'bg-white'}>
+    <a href="#main" class="skip-link">Skip to main content</a>
     <slot />
   </body>
 </html>

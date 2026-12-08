@@ -23,6 +23,7 @@ import { applyShareState, buildShareUrl, decodeShareState, describeShareContents
 import { escapeOwnedElsewhere } from '../utils/escapeOwner'
 import { readCapturedSearch, reloadOnShareLink } from '../utils/capturedSearch'
 import { useDataRetry } from '../hooks/useDataRetry'
+import { useToolScrollLock } from '../hooks/useToolScrollLock'
 import { formatCurrency, formatNumber } from '../utils/format'
 import { isTextEntry, trackInputModality } from '../utils/dom'
 import { stateName } from '../utils/stateNames'
@@ -105,6 +106,7 @@ const DATA_FAILED_VERDICT = {
   fit: 0,
 }
 const COMMUTE_META_RETRY_MS = [4000, 12000]
+const SHEET_SETTLE_MS = 350
 
 export default function App(props: AppProps) {
   return (
@@ -263,6 +265,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   }, [scopeEntries, scopeTiers, showUnaffordable, settledHasIncome])
 
   useEffect(() => reloadOnShareLink(), [])
+  useToolScrollLock(narrow)
   const retryData = useDataRetry(failed)
 
   useEffect(() => {
@@ -532,6 +535,19 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     setCompareZips((zips) => (zips.includes(zip) ? zips.filter((z) => z !== zip) : [...zips.slice(-(MAX_COMPARED - 1)), zip]))
   }, [])
 
+  const clearCompare = useCallback(() => setCompareZips([]), [])
+  const focusCurrentZip = useCallback(() => {
+    if (narrow) {
+      setSheetTab('you')
+      setSnap('full')
+    }
+    requestAnimationFrame(() => {
+      const field = document.getElementById('current-zip')
+      field?.focus({ preventScroll: true })
+      field?.scrollIntoView({ block: 'center' })
+    })
+  }, [narrow])
+
   const getShare = useCallback(() => {
     const view = !searched ? null : selectedZip ? 'zip' : selectedState ? 'state' : 'nationwide'
     const shareState: ShareState = {
@@ -740,6 +756,9 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     currentZip,
     tierByZip: compareTiers,
     onCompareRemove: toggleCompare,
+    onCompareClear: clearCompare,
+    onAddCurrentZip: focusCurrentZip,
+    commuteTimes: commuteActive ? commuteTimes : null,
     onZipClick: handleZipSelect,
     tab: areaTab,
     onTab: setAreaTab,
@@ -793,7 +812,8 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     { id: 'area', label: 'Area' },
     { id: 'results', label: 'Results' },
   ]
-  const currentStep: StepId = !hasIncome ? 'you' : selectedZip ? 'results' : 'area'
+  // Results is wherever the ZIP list or one ZIP's card is showing; Area is the summary of the place in view.
+  const currentStep: StepId = !hasIncome ? 'you' : selectedZip || areaTab !== 'summary' ? 'results' : 'area'
 
   function onStep(id: StepId) {
     if (id === 'you') {
@@ -801,7 +821,8 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       document.getElementById('annual-income')?.focus()
       return
     }
-    setAreaTab(id === 'area' ? 'summary' : 'zips')
+    if (id === 'area' && selectedZip) dispatch({ type: 'CLOSE_ZIP_INFO' })
+    if (id === 'area' || !selectedZip) setAreaTab(id === 'area' ? 'summary' : 'zips')
     if (medium) setDrawerOpen(true)
     requestAnimationFrame(() => areaHeadingRef.current?.focus({ preventScroll: true }))
   }
@@ -823,7 +844,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   // The camera frames what the sheet leaves visible; the full snap frames like half because the map is hidden behind it.
   const inset = useMemo(() => {
     if (!narrow) return { bottom: 0, right: medium && drawerOpen ? DRAWER_WIDTH_PX : 0 }
-    if (docked) return { bottom: 0, right: snap === 'peek' ? 0 : dockedSheetWidth }
+    if (docked) return snap === 'peek' ? { bottom: PEEK_INSET_PX, right: 0 } : { bottom: 0, right: dockedSheetWidth }
     const mainHeight = mainRef.current?.clientHeight ?? window.innerHeight
     return { bottom: snap === 'peek' ? PEEK_INSET_PX : Math.round(mainHeight / 2), right: 0 }
   }, [narrow, medium, docked, dockedSheetWidth, snap, drawerOpen])
@@ -834,16 +855,28 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     '--map-inset-bottom': narrow && snap === 'peek' ? 'calc(var(--sheet-peek) + env(safe-area-inset-bottom))' : '0px',
   } as React.CSSProperties
 
+  // Focusing a field while the sheet is still sliding up makes the browser scroll the document to it, so the page is told not to
+  // and the sheet's own scroller brings the field into view once it has its height.
+  const focusIncomeInSheet = useCallback(() => {
+    const income = document.getElementById('annual-income')
+    if (!income) return
+    income.focus({ preventScroll: true })
+    const scroller = document.querySelector<HTMLElement>('[data-testid="sheet-scroll"]')
+    if (!scroller) return
+    const reveal = () => {
+      const offset = income.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+      scroller.scrollTo({ top: scroller.scrollTop + offset - scroller.clientHeight / 3 })
+    }
+    reveal()
+    window.setTimeout(reveal, SHEET_SETTLE_MS)
+  }, [])
+
   const handleSnap = useCallback(
     (next: Snap) => {
       setSnap(next)
       if (!hasIncome && next !== 'peek') {
         setSheetTab('you')
-        requestAnimationFrame(() => {
-          const income = document.getElementById('annual-income')
-          income?.focus()
-          income?.scrollIntoView({ block: 'center' })
-        })
+        requestAnimationFrame(() => focusIncomeInSheet())
       }
     },
     [hasIncome],
@@ -897,7 +930,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
         onRetry={dataFailed ? retryData : undefined}
         reserveLegend={phoneLegend}
       />
-      <div className={phoneLegend ? 'absolute right-3 top-3 z-10' : 'absolute bottom-3 left-3 z-10'}>
+      <div className={phoneLegend ? 'absolute right-3 top-3 z-10' : `absolute left-3 z-10 ${medium ? 'bottom-10' : 'bottom-3'}`}>
         <MapLegend mode={legendMode} affordability={affordability} tenure={affordability.tenure} commuteActive={commuteActive} placement={phoneLegend ? 'below' : 'above'} />
       </div>
       {medium && !drawerOpen && (
@@ -907,7 +940,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
           aria-expanded={false}
           aria-controls="area-drawer"
           onClick={openDrawer}
-          className="ctl absolute bottom-3 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-2 rounded-full border border-gray-500 bg-white px-4 text-sm font-semibold text-gray-900 shadow-md hover:bg-gray-50"
+          className="ctl absolute bottom-10 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-2 rounded-full border border-gray-500 bg-white px-4 text-sm font-semibold text-gray-900 shadow-md hover:bg-gray-50"
         >
           Results
           {settledHasIncome && searched && <span className="font-normal text-gray-700">{formatNumber(verdict.fit)} fit</span>}
@@ -925,7 +958,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
           <div className="flex shrink-0 items-center justify-end border-b border-gray-200 px-4 py-1">
             <button type="button" onClick={closeDrawer} className="ctl rounded-lg px-3 text-sm font-medium text-blue-700 hover:bg-blue-50">Close</button>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto p-4">{areaContent}</div>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pb-8">{areaContent}</div>
         </div>
       )}
     </div>
@@ -1037,15 +1070,16 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
           <h1 className="shrink-0 text-lg font-bold leading-none text-gray-900"><a href="/" className="inline-flex min-h-6 items-center rounded pointer-coarse:min-h-11">AffordZip</a></h1>
           <div className="min-w-0 flex-1">{search}</div>
           <ThemeButton />
+          <ShareButton getShare={getShare} compact />
         </header>
-        <main ref={mainRef} className="relative flex min-h-0 flex-1 flex-col">
+        <main ref={mainRef} id="main" tabIndex={-1} className="relative flex min-h-0 flex-1 flex-col outline-none">
           {mapNode}
           <BottomSheet
             ref={sheetRef}
             snap={snap}
             onSnap={handleSnap}
             peekLine={peekLine}
-            action={hasIncome ? 'Show results panel' : 'Opens the income field'}
+            action={snap !== 'peek' ? 'Hide results panel' : hasIncome ? 'Show results panel' : 'Opens the income field'}
             label="Results panel"
             docked={docked}
             resetKey={`${selectedZip ?? ''}|${selectedState ?? ''}|${workLocation?.zip ?? ''}|${sheetTab}`}
@@ -1100,10 +1134,9 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       <TopBar
         steps={stepper}
         search={search}
-        share={<ShareButton getShare={getShare} compact={mode !== 'wide'} />}
-        compact={mode !== 'wide'}
+        share={<ShareButton getShare={getShare} />}
       />
-      <main className="flex min-h-0 flex-1">
+      <main id="main" tabIndex={-1} className="flex min-h-0 flex-1 outline-none">
         <section aria-labelledby="you-title" className="flex w-[var(--column-left)] shrink-0 flex-col border-r border-gray-200 bg-white">
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4">
             <h2 id="you-title" tabIndex={-1} className="text-base font-bold text-gray-900 outline-none">You</h2>
@@ -1115,8 +1148,8 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
         </section>
         {mapNode}
         {mode === 'wide' && (
-          <section aria-label="Area" className="w-[var(--column-right)] shrink-0 overflow-y-auto overscroll-contain border-l border-gray-200 bg-white p-4">
-            {areaContent}
+          <section aria-label="Area" className="flex w-[var(--column-right)] shrink-0 flex-col border-l border-gray-200 bg-white">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pb-8">{areaContent}</div>
           </section>
         )}
       </main>

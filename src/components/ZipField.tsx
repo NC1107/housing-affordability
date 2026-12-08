@@ -47,7 +47,7 @@ export default function ZipField({ id, label, hint, value, onCommit, tip = CURRE
   return (
     <div>
       <div className="mb-1 flex items-center gap-1">
-        <label htmlFor={id} className="text-sm font-medium text-gray-800">
+        <label htmlFor={id} className="text-xs font-medium text-gray-700">
           {label} <span className="font-normal text-gray-600">(optional)</span>
         </label>
         <InfoTip label={tip.label}>{tip.text}</InfoTip>

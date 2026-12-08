@@ -52,7 +52,7 @@ const DARK: MapPalette = {
   tierFill: { affordable: '#4aa8de', stretch: '#f6d04d', unaffordable: '#d04a76' },
   tierLine: { affordable: '#8fd0f5', stretch: '#ffe58a', unaffordable: '#ff8fb0' },
   noDataFill: '#9ca3af',
-  noDataLine: '#6b7280',
+  noDataLine: '#9aa4b5',
   stateNoDataFill: '#374151',
   reachLine: '#60a5fa',
   focusLine: '#f3f4f6',

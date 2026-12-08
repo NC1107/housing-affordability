@@ -100,7 +100,7 @@ test.describe('Keyboard and structure', () => {
 })
 
 test.describe('Top bar', () => {
-  for (const width of [768, 900, 1024, 1100, 1280]) {
+  for (const width of [960, 1024, 1100, 1280]) {
     test(`at ${width}px nothing overflows, wraps or overlaps`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 })
       await page.goto('/?inc=150000&view=state&state=CO')

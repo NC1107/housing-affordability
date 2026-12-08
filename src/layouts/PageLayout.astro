@@ -1,7 +1,7 @@
 ---
 import BaseLayout from './BaseLayout.astro'
 import SiteFooter from '../components/SiteFooter.astro'
-import ThemeToggle from '../components/ThemeToggle'
+import ThemeButton from '../components/ThemeButton'
 import { SITE } from '../data/site'
 
 interface Props {
@@ -21,18 +21,20 @@ const widthClass = rail ? 'max-w-[90rem]' : wide ? 'max-w-4xl' : 'max-w-3xl'
   <slot name="head" slot="head" />
   <div class="flex min-h-screen flex-col">
     <header class="border-b border-gray-200 px-4">
-      <div class:list={['mx-auto flex items-center justify-between gap-3 py-3', widthClass]}>
-        <a href="/" class="text-lg font-bold text-gray-900">{SITE.name}</a>
-        <nav aria-label="Primary" class="flex items-center gap-3 whitespace-nowrap text-sm font-medium sm:gap-4">
-          <a href="/metro" class="hidden text-gray-700 hover:text-gray-900 sm:inline">Metro guides</a>
-          <a href="/" class="text-blue-700 hover:text-blue-900">Open <span class="hidden sm:inline">the </span>map</a>
-          <ThemeToggle client:only="react">
-            <div slot="fallback" class="h-8 w-[5.75rem]" aria-hidden="true"></div>
-          </ThemeToggle>
+      <div class:list={['mx-auto flex items-center justify-between gap-3 py-1.5', widthClass]}>
+        <a href="/" class="inline-flex min-h-11 items-center text-lg font-bold text-gray-900">{SITE.name}</a>
+        <nav aria-label="Primary" class="flex items-center gap-1 whitespace-nowrap text-sm font-medium sm:gap-2">
+          <a href="/metro" class="nav-link hidden sm:inline-flex">Metro guides</a>
+          <a href="/glossary" class="nav-link hidden md:inline-flex">Glossary</a>
+          <a href="/methodology" class="nav-link hidden md:inline-flex">Methodology</a>
+          <a href="/" class="nav-link inline-flex !text-blue-700 hover:!text-blue-900"><span class="sm:hidden">Open map</span><span class="hidden sm:inline">Open the map</span></a>
+          <ThemeButton client:only="react">
+            <div slot="fallback" class="size-9 pointer-coarse:size-11" aria-hidden="true"></div>
+          </ThemeButton>
         </nav>
       </div>
     </header>
-    <main class="flex-1 px-4 py-10">
+    <main id="main" tabindex="-1" class="flex-1 px-4 py-10 outline-none">
       {rail ? (
         <div class="mx-auto max-w-[90rem] lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-12">
           <article class="page-prose rail-prose min-w-0">

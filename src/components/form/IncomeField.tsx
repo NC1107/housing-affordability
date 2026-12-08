@@ -38,7 +38,7 @@ export default function IncomeField({ value, onCommit }: IncomeFieldProps) {
           id="annual-income"
           type="text"
           inputMode="numeric"
-          placeholder="100,000"
+          placeholder="e.g. 100,000"
           aria-describedby={error ? errorId : undefined}
           {...inputProps}
           className={`${FIELD_CLASS} pl-7 ${error ? 'border-red-500' : ''}`}

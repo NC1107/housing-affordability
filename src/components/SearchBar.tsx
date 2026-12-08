@@ -39,7 +39,7 @@ export default function SearchBar({ workLocation, onWorkZipSubmit, onWorkZipClea
   return (
     <div>
       <div className="mb-1 flex items-center gap-1">
-        <label htmlFor="work-zip" className="text-sm font-medium text-gray-800">
+        <label htmlFor="work-zip" className="text-xs font-medium text-gray-700">
           Work ZIP code <span className="font-normal text-gray-600">(optional)</span>
         </label>
         <InfoTip label="About the work ZIP">

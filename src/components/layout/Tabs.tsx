@@ -38,7 +38,7 @@ export function TabList<T extends string>({ tabs, selected, onSelect, label, idP
   }
 
   return (
-    <div role="tablist" aria-label={label} onKeyDown={onKeyDown} className="flex border-b border-gray-200">
+    <div role="tablist" aria-label={label} onKeyDown={onKeyDown} className="flex overflow-x-auto border-b border-gray-200">
       {tabs.map((tab) => {
         const active = tab.id === selected
         return (
@@ -55,7 +55,7 @@ export function TabList<T extends string>({ tabs, selected, onSelect, label, idP
             aria-controls={panelId(idPrefix, tab.id)}
             tabIndex={active ? 0 : -1}
             onClick={() => onSelect(tab.id)}
-            className={`ctl -mb-px flex-1 border-b-2 px-3 text-sm font-semibold transition-colors focus-visible:-outline-offset-2
+            className={`ctl -mb-px min-w-0 flex-1 whitespace-nowrap border-b-2 px-2 text-sm sm:px-3 font-semibold transition-colors focus-visible:-outline-offset-2
               ${active ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-600 hover:text-gray-900'}`}
           >
             {tab.label}

@@ -77,9 +77,9 @@ const stats = [
 
   <nav aria-label="Breadcrumb" class="text-sm text-gray-500">
     <ol class="!mt-0 flex flex-wrap items-center gap-x-2 !list-none !pl-0">
-      <li class="!mt-0"><a href="/" class="!no-underline hover:!underline">Home</a></li>
+      <li class="!mt-0"><a href="/" class="touch-target inline-flex items-center !no-underline hover:!underline">Home</a></li>
       <li aria-hidden="true" class="!mt-0">/</li>
-      <li class="!mt-0"><a href="/metro" class="!no-underline hover:!underline">Metro guides</a></li>
+      <li class="!mt-0"><a href="/metro" class="touch-target inline-flex items-center !no-underline hover:!underline">Metro guides</a></li>
       <li aria-hidden="true" class="!mt-0">/</li>
       <li aria-current="page" class="!mt-0 text-gray-700">{page.label}</li>
     </ol>
@@ -126,7 +126,7 @@ const stats = [
     <>
       <h2>Prices run from {formatCurrency(insights.values.p10)} to {formatCurrency(insights.values.p90)} across {summary.zipCount} ZIPs</h2>
       <p>{spreadText}</p>
-      <div class="-mx-4 mt-3 overflow-x-auto px-4" tabindex="0" role="region" aria-label="Home value spread table">
+      <div class="scroll-cue -mx-4 mt-3 overflow-x-auto px-4" tabindex="0" role="region" aria-label="Home value spread table">
         <table class="w-full min-w-[32rem] border-collapse text-sm" data-testid="spread-table">
           <caption class="sr-only">ZIP home values in the {page.label} as a share of the metro median</caption>
           <thead class="text-left text-sm text-gray-600">
@@ -162,7 +162,7 @@ const stats = [
     Counts of ZIP codes by tier, for a single filer in {stateName}, {downPct}% down, a {METRO_DEFAULTS.interestRate}% rate and no other debts.
     Affordable keeps the payment within {METRO_DEFAULTS.comfortPct}% of take-home pay, stretch is above that but within a lender's 43% debt-to-income limit, and out of reach is above both.
   </p>
-  <div class="-mx-4 mt-3 overflow-x-auto px-4" tabindex="0" role="region" aria-label="Affordability by income table">
+  <div class="scroll-cue -mx-4 mt-3 overflow-x-auto px-4" tabindex="0" role="region" aria-label="Affordability by income table">
     <table class="w-full min-w-[40rem] border-collapse text-sm" data-testid="metro-table">
       <caption class="sr-only">ZIP codes in the {page.label} by affordability tier and income</caption>
       <thead class="text-left text-sm text-gray-600">
@@ -234,7 +234,7 @@ const stats = [
           ))}
         </div>
         <p class="!mt-3 text-sm">
-          <a href={toolHref(page, row.income)}>See these ZIPs on the map at {formatCurrency(row.income)}</a>
+          <a href={toolHref(page, row.income)} class="touch-target inline-flex items-center">See these ZIPs on the map at {formatCurrency(row.income)}</a>
         </p>
       </section>
     )
@@ -244,7 +244,7 @@ const stats = [
   <p>
     The five reliable ZIPs with the lowest median home values, with their median rent and the income a single filer needs for the payment to stay within the comfortable budget.
   </p>
-  <div class="-mx-4 mt-3 overflow-x-auto px-4" tabindex="0" role="region" aria-label="Lowest-priced ZIPs table">
+  <div class="scroll-cue -mx-4 mt-3 overflow-x-auto px-4" tabindex="0" role="region" aria-label="Lowest-priced ZIPs table">
     <table class="w-full min-w-[32rem] border-collapse text-sm" data-testid="cheapest-table">
       <thead class="text-left text-sm text-gray-600">
         <tr>
@@ -259,7 +259,7 @@ const stats = [
           <tr class="border-b border-gray-100">
             <th scope="row" class="py-2 pr-3 text-left font-medium text-gray-900">{placeLabel(zip)}</th>
             <td class="px-3 py-2 text-right">{formatBounded(zip.value, zip.topCoded === true)}</td>
-            <td class="px-3 py-2 text-right">{zip.medianRent === null ? 'N/A' : `${formatCurrency(zip.medianRent)}/mo`}</td>
+            <td class="px-3 py-2 text-right">{zip.medianRent === null ? 'No data' : `${formatCurrency(zip.medianRent)}/mo`}</td>
             <td class="px-3 py-2 text-right">{zip.incomeToBuy ? formatCurrency(zip.incomeToBuy) : 'Above $2,000,000'}</td>
           </tr>
         ))}
@@ -271,7 +271,7 @@ const stats = [
     <>
       <h2>Owning the median home costs {formatCurrency(Math.round(payment.total))} a month against {formatCurrency(insights.ownership.medianRent)} to rent</h2>
       <p>{ownershipText}</p>
-      <div class="-mx-4 mt-3 overflow-x-auto px-4" tabindex="0" role="region" aria-label="Monthly cost of the median home">
+      <div class="scroll-cue -mx-4 mt-3 overflow-x-auto px-4" tabindex="0" role="region" aria-label="Monthly cost of the median home">
         <table class="w-full min-w-[24rem] max-w-xl border-collapse text-sm" data-testid="ownership-table">
           <caption class="sr-only">Monthly cost to own the median-priced home in the {page.label}</caption>
           <tbody class="tabular-nums">
@@ -306,9 +306,9 @@ const stats = [
   <h2>Nearby metros</h2>
   <ul class="wide-list !list-none !pl-0 flex flex-wrap gap-2">
     {page.neighbors.map((near) => (
-      <li class="!mt-0"><a href={`/metro/${near.slug}`} class="inline-block rounded-full border border-gray-300 px-3 py-1 text-sm !no-underline hover:bg-gray-50">{near.label}</a></li>
+      <li class="!mt-0"><a href={`/metro/${near.slug}`} class="touch-target inline-flex items-center rounded-full border border-gray-300 px-3 py-1 text-sm !no-underline hover:bg-gray-50">{near.label}</a></li>
     ))}
-    <li class="!mt-0"><a href="/metro" class="inline-block rounded-full border border-gray-300 px-3 py-1 text-sm !no-underline hover:bg-gray-50">All metro guides</a></li>
+    <li class="!mt-0"><a href="/metro" class="touch-target inline-flex items-center rounded-full border border-gray-300 px-3 py-1 text-sm !no-underline hover:bg-gray-50">All metro guides</a></li>
   </ul>
 
   <h2>About these numbers</h2>
@@ -331,7 +331,7 @@ const stats = [
   {highlightedZip && (
     <Fragment slot="rail">
       <section aria-labelledby="search-homes-heading" class="rounded-lg border border-gray-200 p-4">
-        <h2 id="search-homes-heading" class="!mt-0 text-lg">Homes for sale near {placeLabel(highlightedZip)}</h2>
+        <h2 id="search-homes-heading" class="!mt-0 text-lg">Search homes near {placeLabel(highlightedZip)}</h2>
         <p class="!mt-1 text-sm text-gray-600">
           One of the lowest-priced reliable ZIPs in the {page.label}. Set your filters, then open a search.
         </p>

@@ -6,7 +6,7 @@ const currencyFormatter = new Intl.NumberFormat('en-US', {
 
 const numberFormatter = new Intl.NumberFormat('en-US')
 
-export function formatCurrency(value: number | null, nullDisplay = 'N/A'): string {
+export function formatCurrency(value: number | null, nullDisplay = 'No data'): string {
   if (value === null) return nullDisplay
   return currencyFormatter.format(value)
 }
@@ -16,7 +16,7 @@ export function formatNumber(value: number): string {
 }
 
 /** A figure the survey only bounds from below, such as a rent of "$3,500+". */
-export function formatBounded(value: number | null, topCoded: boolean, nullDisplay = 'N/A'): string {
+export function formatBounded(value: number | null, topCoded: boolean, nullDisplay = 'No data'): string {
   const text = formatCurrency(value, nullDisplay)
   return value !== null && topCoded ? `${text}+` : text
 }

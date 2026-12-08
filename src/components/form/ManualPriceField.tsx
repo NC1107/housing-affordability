@@ -33,12 +33,12 @@ export default function ManualPriceField({ manualMaxPrice, calculatedMaxPrice, o
             onChange={(e) => toggle(e.target.checked)}
             className="h-4 w-4 cursor-pointer accent-blue-600"
           />
-          <span className="text-xs font-medium text-gray-700 group-hover:text-gray-900">Set max price manually</span>
+          <span className="text-sm text-gray-800">Set max price manually</span>
         </label>
       </div>
       {manual ? (
         <div>
-          <label htmlFor="manual-max-price" className="mb-1 block text-xs text-gray-600">Max home price</label>
+          <label htmlFor="manual-max-price" className="mb-1 block text-xs font-medium text-gray-700">Max home price</label>
           <AffixInput prefix="$">
             <input
               id="manual-max-price"

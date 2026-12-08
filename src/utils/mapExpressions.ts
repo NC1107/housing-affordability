@@ -7,14 +7,14 @@ const LIGHT = MAP_PALETTES.light
 export const TIER_FILL = LIGHT.tierFill
 export const TIER_LINE = LIGHT.tierLine
 export const NO_DATA_FILL = LIGHT.noDataFill
-export const NO_DATA_FILL_OPACITY = 0.3
+export const NO_DATA_FILL_OPACITY = 0.4
 export const NO_DATA_LINE = LIGHT.noDataLine
 export const STATE_NO_DATA_FILL = LIGHT.stateNoDataFill
 export const REACH_LINE = LIGHT.reachLine
 export const FOCUS_LINE = LIGHT.focusLine
 export const SELECTED_LINE = LIGHT.selectedLine
 
-export const TIER_FILL_OPACITY = 0.55
+export const TIER_FILL_OPACITY = 0.68
 export const TIER_FILL_OPACITY_COMMUTE = 0.4
 export const OUTSIDE_REACH_OPACITY = 0.03
 

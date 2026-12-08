@@ -5,7 +5,7 @@ export type LayoutMode = 'wide' | 'medium' | 'narrow'
 
 /** Three columns from here up; below it the area column is a drawer, and under the medium line it is a sheet. */
 export const WIDE_MIN_WIDTH = 1100
-export const MEDIUM_MIN_WIDTH = 768
+export const MEDIUM_MIN_WIDTH = 960
 /** A touch screen this short is a phone held sideways, however wide it is. */
 export const SHORT_TOUCH_MAX_HEIGHT = 500
 

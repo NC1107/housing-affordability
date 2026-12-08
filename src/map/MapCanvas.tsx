@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AttributionControl, Map as MapLibreMap, Marker, NavigationControl, setWorkerUrl } from 'maplibre-gl'
+import { AttributionControl, Map as MapLibreMap, NavigationControl, setWorkerUrl } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { tierByZip as buildTierByZip } from '../utils/mapExpressions'
 import { basemapStyleUrl, CONTIGUOUS_US, FIELD_LAYER, SOURCE, STATE_LAYERS, ZIP_LAYERS } from './constants'
@@ -30,7 +30,6 @@ function MapCanvas(props: MapViewProps) {
 
   const containerRef = useRef<HTMLDivElement>(null)
   const interactionsRef = useRef<Interactions | null>(null)
-  const markerRef = useRef<Marker | null>(null)
   const [map, setMap] = useState<MapLibreMap | null>(null)
   const [mapError, setMapError] = useState<string | null>(null)
   const theme = useResolvedTheme()
@@ -87,6 +86,12 @@ function MapCanvas(props: MapViewProps) {
     () => (fieldScope && hideInScope ? new Map([...fieldScope].map((zip) => [zip, true])) : NO_REACH),
     [fieldScope, hideInScope],
   )
+  const workFeature = useMemo<GeoJSON.FeatureCollection | null>(
+    () => workLocation
+      ? { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [workLocation.lon, workLocation.lat] } }] }
+      : null,
+    [workLocation],
+  )
   const dotFeatures = useMemo<GeoJSON.FeatureCollection | null>(
     () => showDots
       ? {
@@ -133,9 +138,11 @@ function MapCanvas(props: MapViewProps) {
     canvas.setAttribute('role', 'application')
     canvas.setAttribute('aria-roledescription', 'map')
     canvas.setAttribute('aria-label', 'Affordability map. The Area panel lists the same results as text.')
-    instance.addControl(new AttributionControl(), 'bottom-right')
+    // The expanded credit wraps to two lines on a phone and crowds the legend on a touch screen, so those keep the (i) button.
+    const compactCredit = narrowRef.current || window.matchMedia('(pointer: coarse)').matches
+    instance.addControl(new AttributionControl({ compact: compactCredit ? true : undefined }), 'bottom-right')
     // MapLibre opens the compact credit on first render, which wraps to two lines on a phone.
-    if (narrowRef.current) {
+    if (compactCredit) {
       const credit = container.querySelector('.maplibregl-ctrl-attrib')
       credit?.removeAttribute('open')
       credit?.classList.remove('maplibregl-compact-show')
@@ -174,8 +181,6 @@ function MapCanvas(props: MapViewProps) {
       disposed = true
       interactionsRef.current?.popup.remove()
       interactionsRef.current = null
-      markerRef.current?.remove()
-      markerRef.current = null
       instance.remove()
       setMap(null)
     }
@@ -185,6 +190,7 @@ function MapCanvas(props: MapViewProps) {
   useMapLayerData(map, SOURCE.zcta, zctaGeoJson)
   useMapLayerData(map, SOURCE.dots, dotFeatures)
   useMapLayerData(map, SOURCE.field, fieldFeatures, fieldActive)
+  useMapLayerData(map, SOURCE.work, workFeature)
 
   useFeatureState(map, SOURCE.states, 'pct', statePct)
   useFeatureState(map, SOURCE.zcta, 'tier', tierByZip)
@@ -202,12 +208,12 @@ function MapCanvas(props: MapViewProps) {
     if (!map) return
     // The basemap's dark country name would sit on the deepest fills, and the fills already say "United States".
     const countryLabels = map.getStyle().layers.filter((layer) => layer.id.startsWith('label_country')).map((layer) => layer.id)
-    setVisible(map, countryLabels, !showChoropleth)
+    setVisible(map, countryLabels, view.kind === 'empty')
     setVisible(map, STATE_LAYERS, showChoropleth)
     setVisible(map, ZIP_LAYERS, showZipLayers)
     // Hiding a layer under the cursor never fires mouseleave, so clear the hover state here.
     interactionsRef.current?.clearHover()
-  }, [map, showChoropleth, showZipLayers, basemap])
+  }, [map, showChoropleth, showZipLayers, view.kind, basemap])
 
   useEffect(() => {
     if (map) setCommuteStyling(map, commute, theme)
@@ -272,14 +278,6 @@ function MapCanvas(props: MapViewProps) {
   useEffect(() => {
     if (suppressPopup) interactionsRef.current?.popup.remove()
   }, [suppressPopup])
-
-  useEffect(() => {
-    if (!map) return
-    markerRef.current?.remove()
-    markerRef.current = workLocation
-      ? new Marker({ color: '#2563eb' }).setLngLat([workLocation.lon, workLocation.lat]).addTo(map)
-      : null
-  }, [map, workLocation])
 
   useMapCamera(map, { focusZip, zctaGeoJson, stateGeoJson, selectedState, fitTarget, inset })
 

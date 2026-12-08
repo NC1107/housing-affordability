@@ -86,7 +86,7 @@ function RowInner<R>({ row, columns, onActivate }: RowProps<R>) {
                 e.stopPropagation()
                 onActivate(row)
               }}
-              className="-mx-1 rounded px-1 py-1 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600"
+              className="-mx-1 inline-flex min-h-9 items-center rounded px-1 text-left focus-visible:outline-2 pointer-coarse:min-h-11 focus-visible:-outline-offset-2 focus-visible:outline-blue-600"
             >
               {col.cell(row)}
             </button>
@@ -270,7 +270,7 @@ export default function FullTable<R>({
         {sorted.length === 0 && <p className="p-6 text-center text-sm text-gray-600">Nothing matches these filters.</p>}
       </div>
       {moreToRight && (
-        <div aria-hidden="true" data-testid="table-scroll-cue" className="pointer-events-none absolute inset-y-px right-px w-10 rounded-r-lg bg-gradient-to-l from-gray-500/40 to-transparent" />
+        <div aria-hidden="true" data-testid="table-scroll-cue" className="pointer-events-none absolute inset-y-px right-px w-5 rounded-r-lg bg-gradient-to-l from-white to-transparent" />
       )}
       </div>
 

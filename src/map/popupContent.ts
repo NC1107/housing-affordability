@@ -13,7 +13,7 @@ function bold(text: string): HTMLElement {
 }
 
 export function statePopupContent(info: StateAffordability): HTMLElement {
-  const median = (value: number | null) => (value !== null ? formatCurrency(value) : 'N/A')
+  const median = (value: number | null) => (value !== null ? formatCurrency(value) : 'No data')
   return element(
     'div',
     undefined,

@@ -25,7 +25,7 @@ export default function Controls({ minutes, onMinutesChange, loading, message, r
     <div className="space-y-3">
       <div>
         <div className="mb-1 flex items-center gap-1">
-          <label htmlFor="commute-minutes" className="text-sm font-medium text-gray-800">
+          <label htmlFor="commute-minutes" className="text-xs font-medium text-gray-700">
             {COMMUTE_LABEL} to work: <span className="font-semibold text-blue-700">{minutes} min</span>
           </label>
           <InfoTip term="drive-time-estimate" label="About the drive time">{COMMUTE_DISCLAIMER}</InfoTip>

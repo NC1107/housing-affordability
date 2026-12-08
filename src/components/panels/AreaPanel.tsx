@@ -53,6 +53,11 @@ export interface AreaPanelProps {
   currentZip: string | null
   tierByZip: ReadonlyMap<string, AffordabilityTier>
   onCompareRemove: (zip: string) => void
+  onCompareClear: () => void
+  /** Takes the visitor to the current ZIP field, so a comparison has something to be measured against. */
+  onAddCurrentZip: () => void
+  /** Drive minutes by ZIP while a commute filter is on. */
+  commuteTimes: Record<string, number> | null
   onZipClick: (lat: number, lon: number, zip: string) => void
   tab: AreaTab
   onTab: (tab: AreaTab) => void
@@ -82,10 +87,11 @@ function TierBar({ counts }: { counts: TierCounts }) {
     { tier: 'unaffordable', count: counts.unaffordable },
   ]
   return (
-    <ul aria-label="ZIPs by tier" className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-800">
+    <ul aria-label="ZIPs by tier" className="grid grid-cols-3 gap-2 text-sm text-gray-800">
       {parts.map(({ tier, count }) => (
         <li key={tier}>
-          <TierBadge tier={tier} label={`${TIER_WORD[tier]} ${formatNumber(count)}`} />
+          <TierBadge tier={tier} />
+          <span className="block pl-4 font-semibold tabular-nums text-gray-900"><span className="sr-only"> </span>{formatNumber(count)}</span>
         </li>
       ))}
     </ul>
@@ -197,48 +203,146 @@ function ListTab(props: AreaPanelProps) {
   )
 }
 
+interface CompareCell {
+  text: string
+  /** Difference from the current ZIP, shown under the figure. */
+  delta?: string
+  best?: boolean
+}
+
+const signed = (diff: number, unit = '') => (diff === 0 ? 'same' : `${diff > 0 ? '+' : '-'}${formatCurrency(Math.abs(diff))}${unit}`)
+
 function CompareTab(props: AreaPanelProps) {
-  const { compareEntries, affordability, hasIncome, tierByZip, currentZip } = props
+  const { compareEntries, affordability, hasIncome, tierByZip, currentZip, commuteTimes } = props
+  const addCurrent = !currentZip && (
+    <button type="button" onClick={props.onAddCurrentZip} className="ctl w-full rounded-lg border border-edge bg-white px-3 text-sm font-medium text-blue-700 hover:bg-gray-50">
+      Add your current ZIP
+    </button>
+  )
   if (compareEntries.length === 0) {
     return (
-      <p className="text-sm text-gray-700">
-        Add your current ZIP in the You column, or open a ZIP and choose Add to compare. Each one shows here next to the others.
-      </p>
+      <div className="space-y-2">
+        <p className="text-sm text-gray-700">Open a ZIP and choose Add to compare. Each one shows here next to the others, with what it costs against your current ZIP.</p>
+        {addCurrent}
+      </div>
     )
   }
+  const reference = compareEntries.find((entry) => entry.zip === currentZip) ?? null
   const rentNow = affordability.currentRent
+  const monthly = new Map(
+    compareEntries.map((entry) => [
+      entry.zip,
+      hasIncome && entry.medianHomeValue !== null ? compareRentVsBuy(entry.medianHomeValue, affordability, entry, entry.medianRent).buy.total : null,
+    ]),
+  )
+  const referenceMonthly = reference ? monthly.get(reference.zip) ?? null : null
+  const lowestMonthly = Math.min(...[...monthly.values()].filter((value): value is number => value !== null))
+  const lowestRent = Math.min(...compareEntries.map((entry) => entry.medianRent).filter((value): value is number => value !== null))
+  const lowestValue = Math.min(...compareEntries.map((entry) => entry.medianHomeValue).filter((value): value is number => value !== null))
+  const several = compareEntries.length > 1
+  const delta = (value: number | null, base: number | null, unit = ''): string | undefined =>
+    reference && value !== null && base !== null ? signed(value - base, unit) : undefined
+
+  const rows: { label: string; cells: CompareCell[] }[] = [
+    ...(hasIncome ? [{ label: 'Tier', cells: compareEntries.map((entry) => ({ text: TIER_WORD[tierByZip.get(entry.zip) ?? 'unknown'] })) }] : []),
+    {
+      label: 'Home value',
+      cells: compareEntries.map((entry) => ({
+        text: formatBounded(entry.medianHomeValue, isTopCoded(entry.quality, 'value'), 'No data'),
+        delta: entry === reference ? undefined : delta(entry.medianHomeValue, reference?.medianHomeValue ?? null),
+        best: several && entry.medianHomeValue === lowestValue,
+      })),
+    },
+    {
+      label: 'Median rent',
+      cells: compareEntries.map((entry) => ({
+        text: entry.medianRent === null ? 'No data' : `${formatBounded(entry.medianRent, isTopCoded(entry.quality, 'rent'))}/mo`,
+        delta: entry === reference ? undefined : delta(entry.medianRent, reference?.medianRent ?? null, '/mo'),
+        best: several && entry.medianRent === lowestRent,
+      })),
+    },
+    ...(hasIncome
+      ? [{
+          label: 'Monthly to buy',
+          cells: compareEntries.map((entry) => {
+            const value = monthly.get(entry.zip) ?? null
+            return {
+              text: value === null ? 'No data' : `${formatCurrency(value)}/mo`,
+              delta: entry === reference ? undefined : delta(value, referenceMonthly, '/mo'),
+              best: several && value !== null && value === lowestMonthly,
+            }
+          }),
+        }]
+      : []),
+    ...(hasIncome && rentNow !== null
+      ? [{
+          label: 'Vs your rent',
+          cells: compareEntries.map((entry) => {
+            const value = monthly.get(entry.zip) ?? null
+            return { text: value === null ? 'No data' : signed(value - rentNow, '/mo') }
+          }),
+        }]
+      : []),
+    ...(commuteTimes
+      ? [{
+          label: 'Drive to work',
+          cells: compareEntries.map((entry) => {
+            const minutes = commuteTimes[entry.zip]
+            return { text: minutes === undefined ? 'No data' : minutes === 0 ? 'Work ZIP' : `${minutes} min` }
+          }),
+        }]
+      : []),
+  ]
+
   return (
     <div className="space-y-2">
-      {!currentZip && <p className="text-xs text-gray-700">Your current ZIP is not set. Add it in the You column to pin it here.</p>}
-      <ul aria-label="Compared ZIPs" className="space-y-2">
-        {compareEntries.map((entry) => {
-          const buy = hasIncome && entry.medianHomeValue !== null ? compareRentVsBuy(entry.medianHomeValue, affordability, entry, entry.medianRent).buy.total : null
-          const isCurrent = entry.zip === currentZip
-          return (
-            <li key={entry.zip} className="rounded-xl border border-gray-200 p-3">
-              <div className="flex items-start justify-between gap-2">
-                <button type="button" onClick={() => props.onZipClick(entry.lat, entry.lon, entry.zip)} className="touch-target min-w-0 rounded text-left">
-                  <span className="font-mono text-sm font-semibold text-gray-900">{entry.zip}</span>
-                  {isCurrent && <span className="ml-2 rounded bg-blue-100 px-1.5 py-0.5 text-xs font-medium text-blue-800">Your ZIP</span>}
-                  <span className="block truncate text-xs text-gray-700">{entry.name}</span>
-                </button>
-                {!isCurrent && (
-                  <button type="button" onClick={() => props.onCompareRemove(entry.zip)} aria-label={`Remove ${entry.zip} from compare`} className="touch-target inline-grid shrink-0 place-items-center rounded-lg text-gray-700 hover:bg-gray-100">
-                    <svg className="size-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>
-                  </button>
-                )}
-              </div>
-              <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs text-gray-700">
-                {hasIncome && <><dt>Tier</dt><dd className="text-right"><TierBadge tier={tierByZip.get(entry.zip) ?? 'unknown'} /></dd></>}
-                <dt>Home value</dt><dd className="text-right tabular-nums text-gray-900">{formatBounded(entry.medianHomeValue, isTopCoded(entry.quality, 'value'), '-')}</dd>
-                <dt>Median rent</dt><dd className="text-right tabular-nums text-gray-900">{formatBounded(entry.medianRent, isTopCoded(entry.quality, 'rent'), '-')}</dd>
-                {buy !== null && <><dt>Monthly to buy</dt><dd className="text-right tabular-nums text-gray-900">{formatCurrency(buy)}</dd></>}
-                {buy !== null && rentNow !== null && <><dt>Vs your rent</dt><dd className="text-right tabular-nums text-gray-900">{buy - rentNow >= 0 ? '+' : '-'}{formatCurrency(Math.abs(buy - rentNow))}/mo</dd></>}
-              </dl>
-            </li>
-          )
-        })}
-      </ul>
+      {addCurrent}
+      <div className="overflow-x-auto rounded-xl border border-gray-200">
+        <table className="w-full border-collapse text-xs">
+          <caption className="sr-only">Compared ZIPs. The lowest figure in each row is marked.</caption>
+          <thead>
+            <tr className="border-b border-gray-200 align-top">
+              <th scope="col" className="sticky left-0 bg-white p-2 text-left font-normal text-gray-700"><span className="sr-only">Measure</span></th>
+              {compareEntries.map((entry) => {
+                const isCurrent = entry.zip === currentZip
+                return (
+                  <th key={entry.zip} scope="col" className="min-w-24 p-2 text-left font-normal">
+                    <div className="flex items-start justify-between gap-1">
+                      <button type="button" onClick={() => props.onZipClick(entry.lat, entry.lon, entry.zip)} className="min-w-0 rounded text-left">
+                        <span className="block font-mono text-sm font-semibold text-gray-900">{entry.zip}</span>
+                        <span className="block truncate text-gray-700">{entry.name}</span>
+                        {isCurrent && <span className="mt-0.5 inline-block rounded bg-blue-100 px-1.5 py-0.5 text-xs font-medium text-blue-800">Your ZIP</span>}
+                      </button>
+                      {!isCurrent && (
+                        <button type="button" onClick={() => props.onCompareRemove(entry.zip)} aria-label={`Remove ${entry.zip} from compare`} className="touch-target -mr-1.5 -mt-1.5 inline-grid shrink-0 place-items-center rounded-lg text-gray-700 hover:bg-gray-100">
+                          <svg className="size-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>
+                        </button>
+                      )}
+                    </div>
+                  </th>
+                )
+              })}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.label} className="border-b border-gray-100 last:border-0">
+                <th scope="row" className="sticky left-0 bg-white p-2 text-left font-normal text-gray-700">{row.label}</th>
+                {row.cells.map((cell, index) => (
+                  <td key={compareEntries[index].zip} className={`p-2 tabular-nums ${cell.best ? 'bg-green-50 font-semibold text-green-800' : 'text-gray-900'}`}>
+                    {cell.text}
+                    {cell.best && <span className="sr-only"> (lowest)</span>}
+                    {cell.delta && <span className="block font-normal text-gray-700">{cell.delta}</span>}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {compareEntries.some((entry) => entry.zip !== currentZip) && (
+        <button type="button" onClick={props.onCompareClear} className="ctl rounded-lg px-2 text-sm font-medium text-blue-700 hover:bg-blue-50">Clear compared ZIPs</button>
+      )}
     </div>
   )
 }

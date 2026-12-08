@@ -108,6 +108,57 @@ html:not([data-input='keyboard']) [data-sheet-handle]:focus-visible {
   outline-color: var(--color-blue-400);
 }
 
+/* On a phone the tool owns the screen; the guide below it opens only when asked for. */
+html[data-tool-lock],
+html[data-tool-lock] body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.skip-link {
+  position: absolute;
+  left: 0.5rem;
+  top: -4rem;
+  z-index: 100;
+  border-radius: 0.5rem;
+  border: 2px solid var(--color-blue-600);
+  background: var(--color-white);
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target-touch);
+  padding: 0 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-blue-800);
+}
+
+.skip-link:focus {
+  top: 0.5rem;
+}
+
+/* Header links on content pages: 44px tall so a thumb can hit them. */
+.nav-link {
+  min-height: var(--target-touch);
+  align-items: center;
+  border-radius: 0.5rem;
+  padding: 0 0.625rem;
+  color: var(--color-gray-700);
+}
+
+.nav-link:hover {
+  color: var(--color-gray-900);
+  background: var(--color-gray-100);
+}
+
+/* Scroll shadows that appear only where more content waits, drawn with local attachment so they need no script. */
+.scroll-cue {
+  background:
+    linear-gradient(to right, var(--color-white) 30%, transparent) 0 0 / 2rem 100% no-repeat local,
+    linear-gradient(to left, var(--color-white) 30%, transparent) 100% 0 / 2rem 100% no-repeat local,
+    linear-gradient(to right, rgb(0 0 0 / 0.14), transparent) 0 0 / 0.75rem 100% no-repeat scroll,
+    linear-gradient(to left, rgb(0 0 0 / 0.14), transparent) 100% 0 / 0.75rem 100% no-repeat scroll;
+}
+
 body.tool-page {
   margin: 0;
   background-color: var(--color-white);
@@ -214,6 +265,13 @@ body.tool-page {
   }
 }
 
+/* A tablet held upright shows the phone layout, whose legend sits in the top-right corner, so the zoom buttons step below it. */
+@media (min-width: 768px) and (max-width: 959px) and (min-height: 501px) {
+  .maplibregl-ctrl-top-right {
+    margin-top: 3.5rem;
+  }
+}
+
 /* App sets these to the area a sheet or drawer covers, so map controls and the credit stay in view. */
 .maplibregl-ctrl-top-right,
 .maplibregl-ctrl-bottom-right {
@@ -223,6 +281,14 @@ body.tool-page {
 .maplibregl-ctrl-bottom-right,
 .maplibregl-ctrl-bottom-left {
   margin-bottom: var(--map-inset-bottom, 0px);
+}
+
+/* Zoom buttons are the one map control a thumb must hit, so they meet the 44px touch target. */
+@media (pointer: coarse) {
+  .maplibregl-ctrl-group button {
+    width: var(--target-touch);
+    height: var(--target-touch);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

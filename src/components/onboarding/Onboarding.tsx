@@ -56,6 +56,7 @@ const STEPS = [
 const BUTTON = 'inline-flex min-h-10 items-center justify-center rounded-lg px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11'
 const PRIMARY = `${BUTTON} bg-blue-600 text-on-accent hover:bg-accent-hover active:bg-accent-active`
 const SECONDARY = `${BUTTON} border border-edge bg-white text-gray-800 hover:bg-gray-50`
+const LINK_BUTTON = `${BUTTON} !px-2 text-blue-700 hover:bg-blue-50`
 
 function defaultStorage(): Pick<Storage, 'setItem'> | null {
   try {
@@ -182,7 +183,10 @@ export default function Onboarding({
               {STEPS.map((s, i) => <span key={s.title} className={`h-1 w-8 rounded-full ${i <= step ? 'bg-blue-600' : 'bg-gray-200'}`} />)}
             </div>
           </div>
-          <button type="button" onClick={skip} className={`${SECONDARY} !min-h-9 pointer-coarse:!min-h-11`}>Skip</button>
+          <div className="flex shrink-0 items-center gap-1">
+            {step > 0 && <button type="button" onClick={() => setStep(step - 1)} className={LINK_BUTTON}>Back</button>}
+            <button type="button" onClick={skip} className={`${SECONDARY} !min-h-9 pointer-coarse:!min-h-11`}>Skip</button>
+          </div>
         </header>
         <p role="status" className="sr-only">{`${progress}: ${STEPS[step].title}`}</p>
 
@@ -207,22 +211,19 @@ export default function Onboarding({
             />
           )}
           {lastStep && <StandingStep standing={standing} inputs={inputs} workZip={workZip} minutes={minutes} loading={loadingCommute} dataLoading={entriesLoading} note={commuteNote} />}
+          {lastStep && (
+            <div className="mt-3 flex flex-wrap gap-x-2">
+              <button type="button" onClick={() => close(() => onFinish('search', result()))} className={LINK_BUTTON}>Search homes</button>
+              <button type="button" onClick={() => close(() => onFinish('compare', result()))} className={LINK_BUTTON}>Compare areas</button>
+            </div>
+          )}
         </div>
 
-        <footer className="grid grid-cols-2 gap-2 border-t border-gray-200 px-4 py-3 sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:px-6">
-          {step > 0 && (
-            <button type="button" onClick={() => setStep(step - 1)} className={`${lastStep ? 'order-last col-span-2 sm:order-none sm:col-auto' : ''} ${SECONDARY}`}>Back</button>
-          )}
+        <footer className="grid grid-cols-1 gap-2 border-t border-gray-200 px-4 py-3 sm:flex sm:flex-row-reverse sm:flex-wrap sm:items-center sm:justify-between sm:px-6">
+          {!lastStep && <button type="button" onClick={next} className={PRIMARY}>Continue</button>}
+          {lastStep && <button type="button" onClick={() => close(() => onFinish('map', result()))} className={PRIMARY}>See the map</button>}
           {step === 2 && (
-            <button type="button" onClick={() => { changeWork(null); setStep(3) }} className={`order-first col-span-2 sm:order-none sm:col-auto ${SECONDARY}`}>Skip, show everywhere</button>
-          )}
-          {!lastStep && <button type="button" onClick={next} className={`${PRIMARY} ${step === 0 ? 'col-span-2' : ''}`}>Continue</button>}
-          {lastStep && (
-            <div className="contents sm:flex sm:gap-2">
-              <button type="button" onClick={() => close(() => onFinish('map', result()))} className={`col-span-2 ${PRIMARY}`}>See the map</button>
-              <button type="button" onClick={() => close(() => onFinish('search', result()))} className={SECONDARY}>Search homes</button>
-              <button type="button" onClick={() => close(() => onFinish('compare', result()))} className={SECONDARY}>Compare areas</button>
-            </div>
+            <button type="button" onClick={() => { changeWork(null); setStep(3) }} className={SECONDARY}>Skip, show everywhere</button>
           )}
         </footer>
       </div>

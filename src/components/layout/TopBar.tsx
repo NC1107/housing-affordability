@@ -51,7 +51,7 @@ const ICON = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLin
 
 interface ShareButtonProps {
   getShare: () => { url: string; summary: string }
-  /** Hide the word below the wide breakpoint to keep the bar on one line. */
+  /** Icon only, for the phone header where the search box needs the room. */
   compact?: boolean
 }
 
@@ -80,7 +80,8 @@ export function ShareButton({ getShare, compact = false }: ShareButtonProps) {
         type="button"
         onClick={copy}
         aria-label={compact ? 'Share' : undefined}
-        className="ctl inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 text-sm font-medium text-gray-800 hover:bg-gray-50"
+        title={compact ? 'Share' : undefined}
+        className="ctl inline-flex min-w-11 items-center justify-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 text-sm font-medium text-gray-800 hover:bg-gray-50"
       >
         <svg {...ICON} className="size-4">
           <path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1" />
@@ -99,11 +100,9 @@ interface TopBarProps {
   steps?: ReactNode
   search: ReactNode
   share: ReactNode
-  /** Glossary shows as text from the wide breakpoint and as an icon below it. */
-  compact: boolean
 }
 
-export default function TopBar({ steps, search, share, compact }: TopBarProps) {
+export default function TopBar({ steps, search, share }: TopBarProps) {
   return (
     <header className="relative z-40 flex h-[var(--topbar-height)] shrink-0 items-center gap-3 border-b border-gray-200 bg-white px-3">
       <h1 className="shrink-0 text-lg font-bold leading-none text-gray-900">
@@ -116,17 +115,12 @@ export default function TopBar({ steps, search, share, compact }: TopBarProps) {
           href="/glossary"
           target="_blank"
           rel="noopener"
-          aria-label={compact ? 'Glossary (opens in a new tab)' : undefined}
           className="ctl inline-flex items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-gray-700 hover:bg-gray-100 hover:text-gray-900"
         >
           <svg {...ICON} className="size-4">
             <path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19V5M8 7h7" />
           </svg>
-          {!compact && (
-            <>
-              Glossary<span className="sr-only"> (opens in a new tab)</span>
-            </>
-          )}
+          Glossary<span className="sr-only"> (opens in a new tab)</span>
         </a>
         <ThemeButton />
         {share}

@@ -7,11 +7,14 @@ import type { FitTarget, MapInset } from './types'
 
 const FLY_DURATION_MS = 900
 const NARROW_MAP_MAX_WIDTH = 640
+// The breadcrumb and legend sit in a row along the top of a narrow map; a fit that ignored them would run under it.
+const NARROW_OVERLAY_ROW_PX = 48
 
 // A fixed desktop padding eats a quarter of a phone-width map, so narrow maps fit edge to edge.
 function fitPadding(map: MapLibreMap, desktop: number, inset: MapInset) {
-  const base = map.getContainer().clientWidth <= NARROW_MAP_MAX_WIDTH ? Math.min(desktop, 12) : desktop
-  return { top: base, left: base, right: base + inset.right, bottom: base + inset.bottom }
+  const narrow = map.getContainer().clientWidth <= NARROW_MAP_MAX_WIDTH
+  const base = narrow ? Math.min(desktop, 12) : desktop
+  return { top: base + (narrow ? NARROW_OVERLAY_ROW_PX : 0), left: base, right: base + inset.right, bottom: base + inset.bottom }
 }
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches

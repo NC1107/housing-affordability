@@ -7,8 +7,7 @@ const LIGHT_SURFACE = 'rgb(255, 255, 255)'
 const isDark = (page: Page) => page.evaluate(() => document.documentElement.classList.contains('dark'))
 const themeColor = (page: Page) => page.locator('meta[name=theme-color]').getAttribute('content')
 const stored = (page: Page) => page.evaluate(() => localStorage.getItem('affordzip-theme'))
-const themeButton = (page: Page, name: 'Light' | 'System' | 'Dark') =>
-  page.getByRole('group', { name: 'Color theme' }).first().getByRole('button', { name })
+const themeButton = (page: Page) => page.getByRole('button', { name: 'Dark theme' })
 
 const PAGES = ['/', '/metro', '/metro/denver-co', '/methodology', '/sources', '/about', '/privacy', '/terms', '/no-such-page']
 
@@ -41,32 +40,28 @@ test.describe('Dark mode', () => {
   test.describe('manual choice', () => {
     test.use({ colorScheme: 'dark' })
 
-    test('persists across reloads and pages and can return to system', async ({ page }) => {
+    test('persists across reloads and pages', async ({ page }) => {
       await page.goto('/privacy')
-      await themeButton(page, 'Dark').waitFor()
-      await expect(themeButton(page, 'System')).toHaveAttribute('aria-pressed', 'true')
+      await themeButton(page).waitFor()
+      await expect(themeButton(page)).toHaveAttribute('aria-pressed', 'true')
 
-      await themeButton(page, 'Light').click()
+      await themeButton(page).click()
       expect(await isDark(page)).toBe(false)
       expect(await themeColor(page)).toBe('#1d4ed8')
       expect(await stored(page)).toBe('light')
 
       await page.reload()
       expect(await isDark(page)).toBe(false)
-      await expect(themeButton(page, 'Light')).toHaveAttribute('aria-pressed', 'true')
+      await expect(themeButton(page)).toHaveAttribute('aria-pressed', 'false')
 
       await page.goto('/about')
       expect(await isDark(page)).toBe(false)
-
-      await themeButton(page, 'System').click()
-      expect(await stored(page)).toBeNull()
-      expect(await isDark(page)).toBe(true)
     })
 
     test('an explicit dark choice wins over a light operating system', async ({ page }) => {
       await page.emulateMedia({ colorScheme: 'light' })
       await page.goto('/terms')
-      await themeButton(page, 'Dark').click()
+      await themeButton(page).click()
       expect(await isDark(page)).toBe(true)
       await page.reload()
       expect(await isDark(page)).toBe(true)
@@ -74,7 +69,7 @@ test.describe('Dark mode', () => {
 
     test('follows the operating system live while on system', async ({ page }) => {
       await page.goto('/privacy')
-      await themeButton(page, 'System').waitFor()
+      await themeButton(page).waitFor()
       await page.emulateMedia({ colorScheme: 'light' })
       await expect.poll(() => isDark(page)).toBe(false)
       await page.emulateMedia({ colorScheme: 'dark' })
@@ -105,6 +100,7 @@ test.describe('Dark mode', () => {
       await page.goto('/?inc=150000&view=state&state=MD')
       const map = page.getByTestId('map')
       await expect(map).toHaveAttribute('data-view', 'zip-polygons', { timeout: 30000 })
+      await expect(map).toHaveAttribute('data-basemap', 'on', { timeout: 30000 })
       expect(styles).toEqual(['dark'])
       const polygons = await map.getAttribute('data-polygon-count')
       const fieldCount = await map.getAttribute('data-field-count')

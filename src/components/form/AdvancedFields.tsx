@@ -67,7 +67,7 @@ export default function AdvancedFields({ inputs, effectiveInputs, local, onChang
             onChange={(e) => onChange({ includeSpending: e.target.checked })}
             className="size-4 cursor-pointer accent-blue-600"
           />
-          <span className="text-sm font-medium text-gray-800">Factor monthly spending into affordability</span>
+          <span className="text-sm text-gray-800">Factor monthly spending into affordability</span>
           <InfoTip label="About factoring in spending">
             Checks that you keep enough cash after housing, debts and living expenses. Lenders do not use this; they only look at debt-to-income limits.
           </InfoTip>
@@ -109,21 +109,21 @@ export default function AdvancedFields({ inputs, effectiveInputs, local, onChang
               className={`ctl flex-1 px-2 text-xs font-medium transition-colors ${i > 0 ? 'border-l border-edge' : ''}
                 ${dtiPresetOf(inputs)?.id === preset.id ? 'bg-blue-600 text-on-accent' : 'bg-white text-gray-800 hover:bg-gray-50'}`}
             >
-              {preset.label}
+              {preset.id === 'conservative' ? 'Conservative' : 'Standard (43%)'}
             </button>
           ))}
         </div>
       </div>
       <div className="grid grid-cols-2 gap-2">
         <OptionalNumberField
-          label="Housing-only limit"
+          label="Housing limit"
           value={inputs.frontDtiPct}
           onCommit={(frontDtiPct) => onChange({ frontDtiPct })}
           min={10} max={50} suffix="%" placeholder="Off"
           info={<InfoTip term="dti-front" />}
         />
         <NumberField
-          label="Housing plus debts limit"
+          label="Total debt limit"
           value={inputs.backDtiPct}
           onCommit={(backDtiPct) => onChange({ backDtiPct })}
           min={10} max={60} step={1} integer fallback={43} suffix="%"

@@ -8,7 +8,7 @@ import { MAP_PALETTES } from '../utils/mapPalette'
 import { useLayoutMode } from '../hooks/useLayoutMode'
 import FullTable, { TIER_OPTIONS, tierRank, type Column } from './FullTable'
 
-const NONE = '-'
+const NONE = 'No data'
 const tierLabel = Object.fromEntries(TIER_OPTIONS.map((o) => [o.value, o.label])) as Record<AffordabilityTier, string>
 
 const money = (value: number | null) => formatCurrency(value, NONE)

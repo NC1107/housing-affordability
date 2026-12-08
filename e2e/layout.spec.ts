@@ -4,7 +4,7 @@ import { wakeMap } from './helpers'
 
 const map = (page: Page) => page.getByTestId('map')
 const WIDE = { width: 1440, height: 900 }
-const MEDIUM = { width: 900, height: 900 }
+const MEDIUM = { width: 1024, height: 900 }
 const PHONE = { width: 390, height: 800 }
 
 async function box(page: Page, name: string | RegExp) {
@@ -119,7 +119,7 @@ test.describe('Rent vs buy and current ZIP', () => {
     await expect(first).toContainText('80203', { timeout: 20000 })
     await expect(first).toContainText('Your ZIP')
     await page.getByRole('tab', { name: 'Compare' }).click()
-    const compared = page.getByRole('list', { name: 'Compared ZIPs' })
+    const compared = page.getByRole('table', { name: /Compared ZIPs/ })
     await expect(compared).toContainText('80203')
     await expect(compared).toContainText('Vs your rent')
   })
@@ -129,7 +129,7 @@ test.describe('Rent vs buy and current ZIP', () => {
     await page.getByRole('button', { name: 'Add to compare' }).click()
     await page.getByRole('button', { name: /Back to/ }).click()
     await page.getByRole('tab', { name: 'Compare' }).click()
-    const compared = page.getByRole('list', { name: 'Compared ZIPs' })
+    const compared = page.getByRole('table', { name: /Compared ZIPs/ })
     await expect(compared).toContainText('80202')
     await expect(compared).toContainText('80203')
   })

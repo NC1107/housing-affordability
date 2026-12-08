@@ -39,7 +39,7 @@ const Row = memo(function Row({ entry, tier, hasIncome, tenure, highlighted, pin
 
   const rentFirst = tenure === 'rent'
   const value = formatBounded(entry.medianHomeValue, isTopCoded(entry.quality, 'value'), 'No value data')
-  const rent = entry.medianRent === null ? 'No rent data' : `${formatBounded(entry.medianRent, isTopCoded(entry.quality, 'rent'), '-')}/mo`
+  const rent = entry.medianRent === null ? 'No rent data' : `${formatBounded(entry.medianRent, isTopCoded(entry.quality, 'rent'))}/mo`
   const lowConfidence = !isReliable(entry.quality, 'value') || !isReliable(entry.quality, 'rent')
 
   return (

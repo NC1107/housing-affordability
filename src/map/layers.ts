@@ -23,6 +23,7 @@ export function overlaySources(): Record<string, SourceSpecification> {
     [SOURCE.zcta]: { type: 'geojson', data: EMPTY_COLLECTION, promoteId: 'zip', maxzoom: 12, tolerance: 0.6 },
     [SOURCE.field]: { type: 'geojson', data: EMPTY_COLLECTION, promoteId: 'zip' },
     [SOURCE.dots]: { type: 'geojson', data: EMPTY_COLLECTION },
+    [SOURCE.work]: { type: 'geojson', data: EMPTY_COLLECTION },
   }
 }
 
@@ -83,6 +84,19 @@ export function overlayLayers(theme: MapTheme = 'light'): LayerSpecification[] {
       source: SOURCE.zcta,
       paint: { 'line-color': zipFocusColor(palette), 'line-width': ZIP_FOCUS_WIDTH },
     },
+    // A map layer, not a DOM marker, so the basemap's place names stay readable above it.
+    {
+      id: 'work-pin-halo',
+      type: 'circle',
+      source: SOURCE.work,
+      paint: { 'circle-radius': 14, 'circle-color': '#2563eb', 'circle-opacity': 0.25 },
+    },
+    {
+      id: 'work-pin',
+      type: 'circle',
+      source: SOURCE.work,
+      paint: { 'circle-radius': 7, 'circle-color': '#2563eb', 'circle-stroke-width': 3, 'circle-stroke-color': '#ffffff' },
+    },
     {
       id: 'zip-dots',
       type: 'circle',
@@ -133,7 +147,7 @@ const LABEL_MIN_ZOOM: Record<string, number> = {
   label_country_1: 5,
   label_country_2: 5,
   label_country_3: 5,
-  label_state: 6,
+  label_state: 7,
   label_city_capital: 5,
   label_city: 5,
   label_town: 7,

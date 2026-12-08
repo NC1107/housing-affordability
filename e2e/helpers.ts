@@ -54,7 +54,7 @@ export async function verdictCounts(page: Page): Promise<{ fit: number; total: n
  * Returns the container that holds the table.
  */
 export async function openFullTable(page: Page) {
-  if (page.viewportSize()!.width < 768) {
+  if (page.viewportSize()!.width < 960) {
     const sheet = page.getByRole('region', { name: 'Results panel' })
     // A shared view is restored once the data loads, and that drops the sheet back to peek.
     await expect(page.getByTestId('sheet-peek')).toContainText('ZIPs', { timeout: 30000 })

@@ -175,7 +175,7 @@ const BottomSheet = forwardRef<BottomSheetHandle, BottomSheetProps>(function Bot
         ref={scrollRef}
         data-testid="sheet-scroll"
         {...inertProps}
-        className={`min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-gray-100 pb-[env(safe-area-inset-bottom)] ${peeking ? 'invisible' : ''}`}
+        className={`min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-gray-100 pb-[calc(env(safe-area-inset-bottom)+1rem)] ${peeking ? 'invisible' : ''}`}
       >
         {stickyHeader && <div className="sticky top-0 z-10 bg-white">{stickyHeader}</div>}
         {children}

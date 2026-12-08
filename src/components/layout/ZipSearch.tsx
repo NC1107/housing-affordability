@@ -180,7 +180,7 @@ export default function ZipSearch({ entries, onActivate, onPick, className = '' 
         ))}
       </ul>
       <p role="status" className={noMatch || loading ? 'absolute left-0 top-full z-50 mt-1 rounded-lg border border-gray-500 bg-white px-3 py-2 text-sm text-gray-700 shadow-lg' : 'sr-only'}>
-        {loading ? 'Loading places...' : noMatch ? `No ZIP matches "${text.trim()}".` : ''}
+        {loading ? 'Loading places...' : noMatch ? `No ZIP matches "${text.trim()}".` : showList ? `${results.length} matching ${results.length === 1 ? 'ZIP' : 'ZIPs'}` : ''}
       </p>
     </div>
   )

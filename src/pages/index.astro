@@ -14,13 +14,19 @@ import { describeVintages, readDataMeta } from '../data/dataMeta'
   path="/"
   toolPage
 >
-  <div class="flex h-dvh flex-col">
+  <div id="tool" class="flex h-dvh flex-col">
     <div class="min-h-0 flex-1">
       <App client:only="react">
         <HomeSkeleton slot="fallback" />
       </App>
     </div>
     <SiteFooter compact dataNote={describeVintages(readDataMeta())} />
+  </div>
+  <div class="sticky top-0 z-30 border-b border-gray-200 bg-white/95 px-4 backdrop-blur">
+    <a href="#tool" class="touch-target mx-auto inline-flex w-full max-w-3xl items-center gap-1 text-sm font-medium text-blue-700 hover:text-blue-900">
+      <svg class="size-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 4-6 6 6 6" /></svg>
+      Back to map
+    </a>
   </div>
   <HomeGuide />
   <noscript>

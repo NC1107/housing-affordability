@@ -10,7 +10,7 @@ describe('local income tax', () => {
   })
 
   it('charges Montgomery County 3.20 percent of Maryland taxable income: $165,000 head of household', () => {
-    const taxable = 165_000 - 3_350 - 3_200
+    const taxable = 165_000 - 6_700 - 1_600
     const tax = estimateLocalIncomeTax('24031', 165_000, 'head_of_household')
     expect(tax).not.toBeNull()
     expect(tax!.annual).toBe(Math.round(taxable * 0.032))

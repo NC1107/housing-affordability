@@ -38,12 +38,22 @@ export interface PerFilingGroup<T> {
   married: T
 }
 
-export interface ExemptionPhaseOut {
+export interface LinearExemptionPhaseOut {
+  kind: 'linear'
   /** Income at which the exemption starts shrinking. */
   start: PerFilingGroup<number>
   /** Dollars of exemption lost per dollar of income above start. */
   rate: number
 }
+
+/** Exemption cut to a share of its full amount in steps; income above the last step gets none. */
+export interface SteppedExemptionPhaseOut {
+  kind: 'steps'
+  /** Highest income at which each share of the exemption still applies, lowest first. */
+  tiers: PerFilingGroup<readonly { upTo: number; share: number }[]>
+}
+
+export type ExemptionPhaseOut = LinearExemptionPhaseOut | SteppedExemptionPhaseOut
 
 export interface StateTaxRule {
   name: string
@@ -53,6 +63,8 @@ export interface StateTaxRule {
   standardDeduction: PerFilingGroup<number>
   /** Head of household deduction where the state sets its own amount; otherwise head of household uses the single column. */
   headOfHouseholdDeduction?: number
+  /** True where head of household files on the joint rate schedule and phase-out thresholds, with one person's exemption. */
+  headOfHouseholdUsesJointSchedule?: boolean
   personalExemption: PerFilingGroup<number>
   exemptionPhaseOut?: ExemptionPhaseOut
 }

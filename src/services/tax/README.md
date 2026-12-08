@@ -17,7 +17,7 @@ It is pure TypeScript with no dependencies, so the UI can call it directly.
 Each entry in `STATE_TAX_RULES` has a `source` (the state revenue agency) and a `taxYear`.
 Figures were cross-checked against the Tax Foundation 2026 state tax table.
 California and Massachusetts use 2025 figures (`taxYear: 2025`) because their 2026 indexed amounts were not available in that table.
-Head of household uses each state's single schedule.
+Head of household uses each state's single schedule, except Maryland and DC, which set their own head of household deduction, and Maryland, which also files head of household on the joint rate schedule.
 
 ## Known limitations
 
@@ -25,7 +25,7 @@ Head of household uses each state's single schedule.
 - Credits are ignored, including personal exemption credits (California, Oregon, Delaware and others), the Utah taxpayer credit, the federal child tax credit, and the earned income credit.
 - Itemized deductions are ignored, and so are the new 2026 federal deductions for tips, overtime, seniors and car loan interest.
 - Dependents are not modeled.
-- Income-based phase-outs of state deductions and exemptions are ignored except for Connecticut's exemption, so Wisconsin's standard deduction and Maryland's exemption apply in full at every income.
+- Income-based phase-outs of state deductions and exemptions are ignored except for Connecticut's and Maryland's exemptions, so Wisconsin's standard deduction applies in full at every income.
 - Tax benefit recapture in Connecticut and New York is ignored.
 - Oregon's federal tax subtraction, Pennsylvania's treatment of retirement deferrals, and the other state disability or family leave payroll taxes (New York SDI and PFL, Washington PFML, and similar) are not modeled; they are far smaller than California's.
 - Washington's capital gains tax does not apply to wages, so Washington is treated as having no income tax.

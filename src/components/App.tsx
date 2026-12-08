@@ -958,7 +958,9 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
           <div className="flex shrink-0 items-center justify-end border-b border-gray-200 px-4 py-1">
             <button type="button" onClick={closeDrawer} className="ctl rounded-lg px-3 text-sm font-medium text-blue-700 hover:bg-blue-50">Close</button>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pb-8">{areaContent}</div>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            <div className="p-4 pb-8">{areaContent}</div>
+          </div>
         </div>
       )}
     </div>
@@ -1149,7 +1151,9 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
         {mapNode}
         {mode === 'wide' && (
           <section aria-label="Area" className="flex w-[var(--column-right)] shrink-0 flex-col border-l border-gray-200 bg-white">
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pb-8">{areaContent}</div>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+              <div className="p-4 pb-8">{areaContent}</div>
+            </div>
           </section>
         )}
       </main>

@@ -21,12 +21,16 @@ test.describe('Home search link-outs', () => {
     await expect(section).toBeVisible()
     const zip = (await section.getByRole('heading').innerText()).replace('Search homes in ', '')
 
-    await section.getByLabel('Home type').selectOption('house')
+    const redfin = section.locator('a[data-site="redfin"]')
+    // Inputs touched before hydration are not picked up by the component, so retry until the link reflects them.
+    await expect(async () => {
+      await section.getByLabel('Home type').selectOption('house')
+      await expect(redfin).toHaveAttribute('href', /property-type=house/, { timeout: 500 })
+    }).toPass()
     await section.getByLabel('Min beds').selectOption('3')
     await section.getByLabel('Min baths').selectOption('2')
     await section.getByLabel('Max price').fill('500,000')
 
-    const redfin = section.locator('a[data-site="redfin"]')
     const realtor = section.locator('a[data-site="realtor"]')
     const zillow = section.locator('a[data-site="zillow"]')
     await expect(redfin).toHaveAttribute('href', `https://www.redfin.com/zipcode/${zip}/filter/property-type=house,max-price=500k,min-beds=3,min-baths=2`)

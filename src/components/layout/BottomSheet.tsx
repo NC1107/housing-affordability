@@ -129,7 +129,7 @@ const BottomSheet = forwardRef<BottomSheetHandle, BottomSheetProps>(function Bot
         </button>
         <div className="px-4 pb-3 text-sm font-semibold leading-snug text-gray-900" data-testid="sheet-peek">{peekLine}</div>
       </div>
-      <div {...inertProps} className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-gray-100" aria-hidden={peeking}>
+      <div {...inertProps} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-gray-100 ${peeking ? 'invisible' : ''}`}>
         {children}
       </div>
     </section>

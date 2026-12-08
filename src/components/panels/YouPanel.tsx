@@ -78,9 +78,9 @@ export function TakeHomeCard({ budget }: { budget: HousingBudget | null }) {
   const payroll = takeHome.socialSecurity + takeHome.medicare + takeHome.additionalMedicare
   return (
     <div data-testid="take-home" className="rounded-xl border border-gray-200 bg-gray-50 p-3 shadow-sm">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-baseline justify-between gap-2">
         <span className="flex items-center gap-1 text-sm font-medium text-gray-800">
-          Estimated take-home
+          Est. take-home
           <InfoTip label="About the take-home estimate">
             {Math.round(takeHome.effectiveRate * 100)}% of gross goes to tax.
             {!budget.stateTaxIncluded && ' Pick a state, set a work ZIP or open a state to include state tax.'}

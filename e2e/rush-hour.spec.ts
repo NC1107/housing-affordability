@@ -2,7 +2,8 @@ import { test, expect } from './fixtures'
 import type { Page } from 'playwright/test'
 import { INCOME_LABEL, setWorkZip, shareParams } from './helpers'
 
-// The Los Angeles fixture has 90210 at 41 minutes, which the 1.64 index turns into 48, and 90265 at 55, which becomes 64.
+// The Los Angeles fixture has route times of 41 minutes to 90210, 55 to 90265 and 80 to 93001.
+// At index 1.64 and a bias of 1.4 those are 29 off-peak and 48 at rush hour, 39 and 64, and 57 and 94.
 const LA_WORK = '90012'
 
 const countOf = async (page: Page) => {
@@ -12,7 +13,9 @@ const countOf = async (page: Page) => {
   return Number(match[1].replace(/,/g, ''))
 }
 
-const rushToggle = (page: Page) => page.getByTestId('rush-hour-toggle')
+const offPeak = (page: Page) => page.getByTestId('drive-time-choice-off-peak')
+const rush = (page: Page) => page.getByTestId('drive-time-choice-rush-hour')
+const driveRow = (page: Page) => page.getByTestId('zip-detail').getByText('Drive to work').locator('..').locator('..')
 
 async function setLosAngelesWork(page: Page) {
   await page.goto('/')
@@ -20,89 +23,98 @@ async function setLosAngelesWork(page: Page) {
   await expect(page.getByTestId('commute-count')).toBeVisible({ timeout: 20000 })
 }
 
-test.describe('Rush hour estimate', () => {
-  test('is off by default and sits with the drive-time slider', async ({ page }) => {
+test.describe('Off-peak and rush hour drive times', () => {
+  test('rush hour is the default and the choice sits with the drive-time slider', async ({ page }) => {
     await setLosAngelesWork(page)
-    await expect(rushToggle(page)).not.toBeChecked()
+    await expect(rush(page)).toHaveAttribute('aria-pressed', 'true')
+    await expect(offPeak(page)).toHaveAttribute('aria-pressed', 'false')
     await expect(page.getByLabel(/^Estimated drive time to work/)).toBeVisible()
-    await expect(page.getByTestId('commute-count')).not.toContainText('rush hour')
-  })
-
-  test('turning it on narrows the commute filter and relabels the drive time', async ({ page }) => {
-    await setLosAngelesWork(page)
-    const slider = page.locator('#commute-minutes')
-    await slider.fill('45')
-    const before = await countOf(page)
-
-    await rushToggle(page).check()
+    await expect(page.getByTestId('commute-count')).toContainText('rush hour drive')
     await expect(page.getByTestId('rush-hour-area')).toHaveText('Area index 1.64')
-    await expect(page.getByTestId('commute-count')).toContainText('45 minute rush hour drive')
-    await expect(page.locator('label[for=commute-minutes]')).toContainText('Rush hour drive to work')
-    expect(await countOf(page)).toBe(before - 1)
-
-    await rushToggle(page).uncheck()
-    expect(await countOf(page)).toBe(before)
   })
 
-  test('keeps the slider maximum working: 55 minutes becomes 64 and falls out of a 60 minute filter', async ({ page }) => {
+  test('choosing off-peak widens the commute filter: 41 route minutes is 48 at rush hour and 29 off-peak, and 55 is 64 and 39', async ({ page }) => {
+    await setLosAngelesWork(page)
+    await page.locator('#commute-minutes').fill('45')
+    const atRush = await countOf(page)
+
+    await offPeak(page).click()
+    await expect(page.getByTestId('commute-count')).toContainText('45 minute off-peak drive')
+    expect(await countOf(page)).toBe(atRush + 2)
+
+    await rush(page).click()
+    await expect(page.getByTestId('commute-count')).toContainText('45 minute rush hour drive')
+    expect(await countOf(page)).toBe(atRush)
+  })
+
+  test('the slider tops out at 60 minutes of the chosen estimate, so off-peak reaches route times of 84', async ({ page }) => {
     await setLosAngelesWork(page)
     await page.locator('#commute-minutes').fill('60')
-    const before = await countOf(page)
-    await rushToggle(page).check()
-    await expect(page.getByTestId('rush-hour-area')).toBeVisible()
-    expect(await countOf(page)).toBeLessThan(before)
-    await expect(page.locator('label[for=commute-minutes]')).toContainText('Rush hour drive to work: 60 min')
+    await expect(page.locator('#commute-minutes')).toHaveAttribute('max', '60')
+    const atRush = await countOf(page)
+    await offPeak(page).click()
+    await expect(page.getByTestId('commute-count')).toContainText('60 minute off-peak drive')
+    // 55 route minutes is 64 at rush hour and 39 off-peak; 80 is 94 and 57.
+    expect(await countOf(page)).toBeGreaterThanOrEqual(atRush + 2)
   })
 
-  test('the ZIP card shows both times', async ({ page }) => {
-    await page.goto(`/#inc=120000&view=zip&state=CA&zip=90210&work=${LA_WORK}&mins=60&rush=1`)
-    const row = page.getByTestId('zip-detail').getByText('Drive to work').locator('..').locator('..')
-    await expect(row).toContainText('41 min, about 48 at rush hour', { timeout: 30000 })
-  })
-
-  test('the ZIP card shows only the plain time while it is off', async ({ page }) => {
+  test('the ZIP card shows both times at rush hour', async ({ page }) => {
     await page.goto(`/#inc=120000&view=zip&state=CA&zip=90210&work=${LA_WORK}&mins=60`)
-    const row = page.getByTestId('zip-detail').getByText('Drive to work').locator('..').locator('..')
-    await expect(row).toContainText('41 min', { timeout: 30000 })
-    await expect(row).not.toContainText('at rush hour')
+    await expect(driveRow(page)).toContainText('about 29 min off-peak, 48 at rush hour', { timeout: 30000 })
   })
 
-  test('says the times match where the area index is below our built-in slowness', async ({ page }) => {
-    await page.goto('/#inc=120000&view=zip&state=CO&zip=80203&work=80202&mins=60&rush=1')
-    const row = page.getByTestId('zip-detail').getByText('Drive to work').locator('..').locator('..')
-    await expect(row).toContainText('about the same at rush hour', { timeout: 30000 })
+  test('the ZIP card shows the same two times with off-peak chosen', async ({ page }) => {
+    await page.goto(`/#inc=120000&view=zip&state=CA&zip=90210&work=${LA_WORK}&mins=60&rush=0`)
+    await expect(driveRow(page)).toContainText('about 29 min off-peak, 48 at rush hour', { timeout: 30000 })
   })
 
-  test('a share link carries the switch and a visitor opening it gets it on', async ({ page, context }) => {
+  test('the ZIP card reaches a trip beyond 60 route minutes', async ({ page }) => {
+    await page.goto(`/#inc=120000&view=zip&state=CA&zip=93001&work=${LA_WORK}&mins=60&rush=0`)
+    await expect(driveRow(page)).toContainText('about 57 min off-peak, 94 at rush hour', { timeout: 30000 })
+  })
+
+  test('says the times match where no index applies', async ({ page }) => {
+    await page.route('**/data/rush-hour.*.json', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ edition: 'test', year: 2024, nationalTti: 1.26, remainingTti: 1.12, areas: [['Other', 1.12]], runs: [] }) }),
+    )
+    await page.goto(`/#inc=120000&view=zip&state=CA&zip=90210&work=${LA_WORK}&mins=60`)
+    await expect(driveRow(page)).toContainText('about 29 min off-peak, same at rush hour', { timeout: 30000 })
+    await expect(page.getByTestId('rush-hour-area')).toHaveText('No rush hour data here')
+  })
+
+  test('a share link carries only an off-peak choice', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     await setLosAngelesWork(page)
-    await rushToggle(page).check()
+    await page.getByRole('button', { name: 'Share' }).click()
+    const atRush = shareParams(await page.evaluate(() => navigator.clipboard.readText()))
+    expect(atRush.get('work')).toBe(LA_WORK)
+    expect(atRush.has('rush')).toBe(false)
+
+    await offPeak(page).click()
     await page.getByRole('button', { name: 'Share' }).click()
     const copied = await page.evaluate(() => navigator.clipboard.readText())
-    const params = shareParams(copied)
-    expect([params.get('work'), params.get('rush')]).toEqual([LA_WORK, '1'])
+    expect(shareParams(copied).get('rush')).toBe('0')
 
-    const opened = await context.newPage()
-    await opened.goto(copied)
-    await expect(opened.getByTestId('rush-hour-toggle')).toBeChecked({ timeout: 30000 })
-    await expect(opened.getByTestId('commute-count')).toContainText('rush hour drive', { timeout: 30000 })
+    await page.goto('about:blank')
+    await page.goto(copied)
+    await expect(offPeak(page)).toHaveAttribute('aria-pressed', 'true', { timeout: 30000 })
+    await expect(page.getByTestId('commute-count')).toContainText('off-peak drive', { timeout: 30000 })
   })
 
-  test('a share link made with it off has no rush parameter', async ({ page, context }) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-    await setLosAngelesWork(page)
-    await page.getByRole('button', { name: 'Share' }).click()
-    const params = shareParams(await page.evaluate(() => navigator.clipboard.readText()))
-    expect(params.has('rush')).toBe(false)
+  test('a link made before the choice existed opens on rush hour', async ({ page }) => {
+    await page.goto(`/#inc=120000&work=${LA_WORK}&mins=45`)
+    await expect(rush(page)).toHaveAttribute('aria-pressed', 'true', { timeout: 30000 })
+    await expect(page.getByTestId('commute-count')).toContainText('rush hour drive', { timeout: 30000 })
+    await page.goto(`/#inc=120000&work=${LA_WORK}&mins=45&rush=1`)
+    await expect(rush(page)).toHaveAttribute('aria-pressed', 'true', { timeout: 30000 })
   })
 
-  test('falls back to the plain times with a note when the index file is not available', async ({ page }) => {
+  test('falls back to off-peak times with a note when the index file is not available', async ({ page }) => {
     await page.route('**/data/rush-hour.*.json', (route) => route.fulfill({ status: 404, contentType: 'text/plain', body: 'not found' }))
-    await setLosAngelesWork(page)
-    const before = await countOf(page)
-    await rushToggle(page).check()
+    await page.goto('/')
+    await setWorkZip(page, LA_WORK)
     await expect(page.getByTestId('rush-hour-message')).toBeVisible({ timeout: 20000 })
-    expect(await countOf(page)).toBe(before)
+    await expect(page.getByTestId('commute-count')).toContainText('off-peak drive')
   })
 
   test('is offered in guided setup next to the longest drive and carried to the map', async ({ page }) => {
@@ -115,14 +127,15 @@ test.describe('Rush hour estimate', () => {
     await dialog.getByRole('button', { name: 'Continue' }).click()
     await dialog.getByRole('button', { name: 'Continue' }).click()
     await expect(dialog.getByRole('heading', { name: 'Where do you work?' })).toBeVisible()
-    await expect(dialog.getByTestId('onboarding-rush-hour')).toBeDisabled()
+    await expect(dialog.getByTestId('onboarding-drive-time-choice-rush-hour')).toBeDisabled()
     await dialog.getByLabel(/^Work location/).fill(LA_WORK)
     await dialog.getByRole('button', { name: 'Set', exact: true }).click()
-    await dialog.getByTestId('onboarding-rush-hour').check()
+    await expect(dialog.getByTestId('onboarding-drive-time-choice-rush-hour')).toHaveAttribute('aria-pressed', 'true')
+    await dialog.getByTestId('onboarding-drive-time-choice-off-peak').click()
     await dialog.getByRole('button', { name: 'Continue' }).click()
     await expect(dialog.getByRole('heading', { name: 'Where you stand' })).toBeVisible()
-    await expect(dialog.getByRole('heading', { name: /at rush hour/ })).toBeVisible({ timeout: 30000 })
+    await expect(dialog.getByRole('heading', { name: /off-peak/ })).toBeVisible({ timeout: 30000 })
     await dialog.getByRole('button', { name: 'See the map' }).click()
-    await expect(rushToggle(page)).toBeChecked()
+    await expect(offPeak(page)).toHaveAttribute('aria-pressed', 'true')
   })
 })

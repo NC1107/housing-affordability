@@ -30,11 +30,10 @@ interface RowProps {
   highlighted: boolean
   pinned: boolean
   drive: number | undefined
-  rushHour: boolean
   onZipClick: ZipListProps['onZipClick']
 }
 
-const Row = memo(function Row({ entry, tier, hasIncome, tenure, highlighted, pinned, drive, rushHour, onZipClick }: RowProps) {
+const Row = memo(function Row({ entry, tier, hasIncome, tenure, highlighted, pinned, drive, onZipClick }: RowProps) {
   const ref = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (highlighted) ref.current?.scrollIntoView({ block: 'nearest' })
@@ -68,7 +67,7 @@ const Row = memo(function Row({ entry, tier, hasIncome, tenure, highlighted, pin
         <span className="shrink-0 text-right text-sm tabular-nums text-gray-900">
           <span className="block font-semibold">{rentFirst ? rent : value}</span>
           <span className="block text-xs text-gray-600">
-            {drive !== undefined ? formatDrive(drive, rushHour) : rentFirst ? '' : rent}
+            {drive !== undefined ? formatDrive(drive) : rentFirst ? '' : rent}
           </span>
         </span>
       </button>
@@ -119,7 +118,7 @@ export default function ZipList({ entries, tierByZip, hasIncome, tenure, onZipCl
         >
           <option value="price">Lowest home value</option>
           <option value="rent">Lowest rent</option>
-          {commuteTimes && <option value="drive">{rushHour ? 'Shortest rush hour drive' : 'Shortest drive'}</option>}
+          {commuteTimes && <option value="drive">{rushHour ? 'Shortest rush hour drive' : 'Shortest off-peak drive'}</option>}
           <option value="zip">ZIP code</option>
         </select>
       </div>
@@ -137,7 +136,6 @@ export default function ZipList({ entries, tierByZip, hasIncome, tenure, onZipCl
             highlighted={entry.zip === highlightedZip}
             pinned={entry.zip === pinnedZip}
             drive={commuteTimes?.[entry.zip]}
-            rushHour={rushHour}
             onZipClick={onZipClick}
           />
         ))}

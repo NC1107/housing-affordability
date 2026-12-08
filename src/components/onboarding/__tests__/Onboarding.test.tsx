@@ -277,23 +277,28 @@ describe('Where you stand', () => {
     expect(screen.getByText('ZIPs everywhere')).toBeInTheDocument()
   })
 
-  it('scales the drive times to rush hour when the switch is on: 20 minutes at 1.5 becomes 30 and 10 becomes 15', async () => {
+  it('starts on rush hour, which turns 20 minutes of route time at index 2.1 into 15 minutes, and off-peak turns 10 into 7', async () => {
     const { user, props } = setup({
       inputs: { ...BASE, annualIncome: 75000 },
       onWorkChange: vi.fn(),
-      loadRushHour: async () => ({ status: 'ready', estimate: { factor: 1.5, tti: 2.1, areaName: 'Test' } }),
+      loadRushHour: async () => ({ status: 'ready', estimate: { tti: 2.1, areaName: 'Test' } }),
     })
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
-    expect(screen.getByLabelText('Rush hour')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Rush hour' })).toBeDisabled()
     await user.type(screen.getByLabelText(/^Work location/), '10003{Enter}')
     await waitFor(() => expect(screen.getByLabelText('Longest drive')).toBeEnabled())
-    await user.click(screen.getByLabelText('Rush hour'))
-    expect(props.onWorkChange).toHaveBeenLastCalledWith({ zip: '10003', minutes: 45, rushHour: true })
+    expect(screen.getByRole('button', { name: 'Rush hour' })).toHaveAttribute('aria-pressed', 'true')
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     expect(await screen.findByText(/within 45 minutes of 10003 at rush hour/)).toBeInTheDocument()
     expect(screen.getByText(/about 15 min/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await user.click(screen.getByRole('button', { name: 'Off-peak' }))
+    expect(props.onWorkChange).toHaveBeenLastCalledWith({ zip: '10003', minutes: 45, rushHour: false })
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(await screen.findByText(/within 45 minutes of 10003 off-peak/)).toBeInTheDocument()
+    expect(screen.getByText(/about 7 min/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'See the map' }))
-    expect(props.onFinish).toHaveBeenCalledWith('map', expect.objectContaining({ workZip: '10003', rushHour: true }))
+    expect(props.onFinish).toHaveBeenCalledWith('map', expect.objectContaining({ workZip: '10003', rushHour: false }))
   })
 })

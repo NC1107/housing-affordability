@@ -124,15 +124,15 @@ function zipColumns(opts: { tenure: Tenure; showDrive: boolean; rushHour: boolea
   if (opts.showDrive) {
     columns.push({
       key: 'drive',
-      label: opts.rushHour ? 'Rush drive' : 'Drive',
+      label: opts.rushHour ? 'Rush drive' : 'Off-peak drive',
       title: opts.rushHour
-        ? 'Estimated rush hour drive time to your work ZIP: OpenStreetMap routing scaled by the Urban Mobility Report travel time index'
-        : 'Estimated drive time to your work ZIP from OpenStreetMap routing, without traffic',
-      csvLabel: opts.rushHour ? 'Rush hour drive minutes' : 'Drive minutes',
+        ? 'Estimated rush hour drive time to your work ZIP: the off-peak time scaled by the Urban Mobility Report travel time index'
+        : 'Estimated off-peak drive time to your work ZIP: OpenStreetMap routing adjusted to a mapping app\'s no-traffic time',
+      csvLabel: opts.rushHour ? 'Rush hour drive minutes' : 'Off-peak drive minutes',
       align: 'right',
       sort: (r) => r.driveMinutes,
       csv: (r) => r.driveMinutes,
-      cell: (r) => (r.driveMinutes === null ? NONE : r.driveMinutes === 0 ? 'Work' : formatDrive(r.driveMinutes, opts.rushHour)),
+      cell: (r) => (r.driveMinutes === null ? NONE : r.driveMinutes === 0 ? 'Work' : formatDrive(r.driveMinutes)),
     })
   }
   return columns

@@ -2,7 +2,7 @@ import { test, expect } from './fixtures'
 import type { Page } from 'playwright/test'
 import { INCOME_LABEL, mapOf as map, shareParams, openFullTable, openTakeHomeBreakdown, setWorkZip, takeHomeMonthly, typeIncome, wakeMap } from './helpers'
 
-const COMMUTE_NOTE = "Estimated from OpenStreetMap routing without traffic data. Times run longer than mapping apps' no-traffic estimates, often close to a typical rush hour drive."
+const COMMUTE_NOTE = "Estimated from OpenStreetMap routing. Off-peak matches a mapping app's no-traffic time; rush hour scales it by the work area's rush-hour index."
 
 async function runIncomeSearch(page: Page, income = '75000') {
   await typeIncome(page, income)
@@ -233,10 +233,10 @@ test.describe('Work ZIP and commute filter', () => {
     await expect(page.getByRole('alert').filter({ hasText: 'not in our data' })).toBeVisible()
   })
 
-  test('filters to ZIPs within the default 45 minute off-peak drive', async ({ page }) => {
+  test('filters to ZIPs within the default 45 minute rush hour drive', async ({ page }) => {
     await page.goto('/?inc=100000')
     await setWorkZip(page, '80202')
-    await expect(page.getByTestId('commute-count')).toContainText('with data within a 45 minute drive', { timeout: 20000 })
+    await expect(page.getByTestId('commute-count')).toContainText('with data within a 45 minute rush hour drive', { timeout: 20000 })
     await page.getByRole('button', { name: 'About the drive time' }).hover()
     await expect(page.getByRole('tooltip').filter({ hasText: COMMUTE_NOTE })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Commute zone', level: 2 })).toBeVisible()
@@ -257,10 +257,10 @@ test.describe('Work ZIP and commute filter', () => {
     const atDefault = await count()
     const slider = page.getByLabel(/Estimated drive time to work/)
     await slider.fill('15')
-    await expect(page.getByTestId('commute-count')).toContainText('15 minute drive')
+    await expect(page.getByTestId('commute-count')).toContainText('15 minute rush hour drive')
     const at15 = await count()
     await slider.fill('60')
-    await expect(page.getByTestId('commute-count')).toContainText('60 minute drive')
+    await expect(page.getByTestId('commute-count')).toContainText('60 minute rush hour drive')
     const at60 = await count()
     expect(at15).toBeLessThan(atDefault)
     expect(atDefault).toBeLessThan(at60)
@@ -321,7 +321,7 @@ test.describe('Work ZIP and commute filter', () => {
 
   test('restores the work ZIP and minutes from a link', async ({ page }) => {
     await page.goto('/?inc=150000&work=80202&mins=20')
-    await expect(page.getByTestId('commute-count')).toContainText('20 minute drive', { timeout: 20000 })
+    await expect(page.getByTestId('commute-count')).toContainText('20 minute rush hour drive', { timeout: 20000 })
     await expect(page.getByLabel(/^Work location/)).toHaveValue('80202')
   })
 })

@@ -156,7 +156,7 @@ test.describe('ZIP list ranking', () => {
     await page.goto('/?inc=100000')
     await setWorkZip(page, '80202')
     const count = page.getByTestId('commute-count')
-    await expect(count).toContainText('with data within a 45 minute drive', { timeout: 30000 })
+    await expect(count).toContainText('with data within a 45 minute rush hour drive', { timeout: 30000 })
     const slider = Number((await count.innerText()).match(/^([\d,]+) ZIP/)![1].replace(/,/g, ''))
     await expect(page.getByTestId('verdict')).toContainText(`of ${slider.toLocaleString('en-US')} ZIPs`)
   })

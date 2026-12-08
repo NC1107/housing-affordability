@@ -86,7 +86,7 @@ test.describe('Full table view', () => {
 
   test('adds a drive-time column when a work ZIP is set', async ({ page }) => {
     const { table } = await openFullView(page, '/?inc=150000&work=80202')
-    await expect(table.getByRole('columnheader', { name: /Drive/ })).toBeVisible()
+    await expect(table.getByRole('columnheader', { name: /drive/i })).toBeVisible()
   })
 
   test('opens the clicked ZIP on the map and closes', async ({ page }) => {

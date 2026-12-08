@@ -38,9 +38,11 @@ Goal: put the income-first affordability map live on affordzip.com with no paid 
 
 - Valhalla runs on the home server in `npc_projects/affordzip-routing` and is stopped when not in use.
 - `thor.source_to_target_algorithm` is `timedistancematrix`, because costmatrix ran out of 36 GB with eight one-to-many requests.
-- `service_limits.auto.max_matrix_distance` is 135 km, because unreachable targets otherwise make every search expand to 400 km and the run takes days.
+- `service_limits.auto.max_matrix_distance` is 185 km, because unreachable targets otherwise make every search expand to 400 km and the run takes days.
+  The search radius is 150 km: the longest 60 minute pair of the previous run spanned 93 km, which scales to about 131 km for 85 minutes.
 - A full US run takes about 2-3 hours at concurrency 8.
-- Valhalla's default speeds run about 1.3 times slower than typical free-flow estimates, so commute times are on the conservative side.
+- The precompute keeps route times up to 85 minutes, because the slider's 60 minutes of off-peak time needs 84 route minutes at the bias of 1.4.
+- Valhalla's routes run about 1.4 times slower than mapping apps' no-traffic times (`RUSH_HOUR_BIAS`), so the app divides route minutes by 1.4 for the off-peak estimate and multiplies that by the Travel Time Index for rush hour.
 
 ## Done means
 

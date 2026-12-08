@@ -7,6 +7,7 @@ import { breakEvenLine, estimateBreakEven, type BreakEven } from '../../services
 import { compareRentVsBuy, type RentComparison } from '../../services/rentVsBuy'
 import { appreciationLabel, hpiNote, showsAppreciation } from '../../utils/hpiNote'
 import { formatBounded, formatCurrency, formatTaxRate } from '../../utils/format'
+import type { DriveEstimates } from '../../services/rushHour'
 import InfoTip from '../InfoTip'
 import SearchHomes from '../SearchHomes'
 import SponsorCard from '../SponsorCard'
@@ -21,10 +22,8 @@ interface ZipDetailProps {
   onBack: () => void
   onSetWorkZip?: (zip: string) => void
   isWorkZip: boolean
-  /** Free-flow minutes to the work ZIP. */
-  driveMinutes: number | null
-  /** The rush hour estimate for the same trip, present only while rush hour is on. */
-  rushMinutes?: number | null
+  /** Both drive time estimates to the work ZIP, whichever one the filter uses. */
+  drive: DriveEstimates | null
   inCompare: boolean
   onToggleCompare: () => void
 }
@@ -35,10 +34,10 @@ export function comparisonText(label: string, comparison: RentComparison): strin
   return `${formatCurrency(gap)} ${comparison.difference > 0 ? 'more' : 'less'} a month than ${label} (${formatCurrency(comparison.rent)})`
 }
 
-function driveRow(minutes: number, rush: number | null): { value: string; suffix?: string } {
-  if (minutes === 0) return { value: 'Work ZIP' }
-  if (rush === null) return { value: `${minutes} min` }
-  return { value: `${minutes} min`, suffix: rush === minutes ? ', about the same at rush hour' : `, about ${rush} at rush hour` }
+function driveRow({ offPeak, rush }: DriveEstimates): { value: string; suffix?: string } {
+  if (offPeak === 0) return { value: 'Work ZIP' }
+  if (rush === null) return { value: `about ${offPeak} min off-peak` }
+  return { value: `about ${offPeak} min off-peak,`, suffix: rush === offPeak ? ' same at rush hour' : ` ${rush} at rush hour` }
 }
 
 function DataRow({ label, value, suffix, info }: { label: string; value: string; suffix?: string; info?: ReactNode }) {
@@ -49,8 +48,8 @@ function DataRow({ label, value, suffix, info }: { label: string; value: string;
         {info}
       </span>
       <span className="text-right font-semibold text-gray-900">
-        {value}
-        {suffix && <span className="font-normal text-gray-600">{suffix}</span>}
+        <span className="whitespace-nowrap">{value}</span>
+        {suffix && <span className="whitespace-nowrap font-normal text-gray-600">{suffix}</span>}
       </span>
     </div>
   )
@@ -124,7 +123,7 @@ function RentVsBuyBlock({ entry, inputs }: { entry: HousingDataEntry; inputs: Af
   )
 }
 
-export default function ZipDetail({ entry, affordability, hasIncome, backLabel, onBack, onSetWorkZip, isWorkZip, driveMinutes, rushMinutes = null, inCompare, onToggleCompare }: ZipDetailProps) {
+export default function ZipDetail({ entry, affordability, hasIncome, backLabel, onBack, onSetWorkZip, isWorkZip, drive, inCompare, onToggleCompare }: ZipDetailProps) {
   const headingRef = useRef<HTMLHeadingElement>(null)
 
   useEffect(() => {
@@ -211,7 +210,7 @@ export default function ZipDetail({ entry, affordability, hasIncome, backLabel, 
             info={<InfoTip term="appreciation" />}
           />
         )}
-        {driveMinutes != null && <DataRow label="Drive to work" {...driveRow(driveMinutes, rushMinutes)} info={<InfoTip term="drive-time-estimate" />} />}
+        {drive && <DataRow label="Drive to work" {...driveRow(drive)} info={<InfoTip term="drive-time-estimate" />} />}
         {entry.medianHouseholdIncome != null && <DataRow label="Median household income" value={formatCurrency(entry.medianHouseholdIncome)} />}
         {isAgeRestrictedZip(entry.quality) && (
           <div data-testid="age-restricted-note" className="text-sm text-gray-800">

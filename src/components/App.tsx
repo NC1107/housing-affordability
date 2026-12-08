@@ -33,7 +33,7 @@ import { findWorkLocation, housingStore, joinNames, requestNational, requestSear
 import { computeAreaStats } from '../shared/housingStats'
 import { resolveLocalCosts } from '../services/localCosts'
 import { describeCommuteLookup, loadCommuteMeta, lookupCommuteTimes, reachableZips } from '../services/commute'
-import { applyRushHour, lookupRushHour } from '../services/rushHour'
+import { driveEstimates, estimatedTimes, lookupRushHour } from '../services/rushHour'
 import { useRushHourEstimate } from '../hooks/useRushHourEstimate'
 import { DEFAULT_AFFORDABILITY } from '../services/defaults'
 import { getHousingBudget } from '../services/budget'
@@ -218,14 +218,17 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   }, [shards, failed])
   const stateOfZip = useCallback((zip: string) => national?.router.stateOf(zip) ?? null, [national])
 
-  const freeFlowTimes =
+  const routeTimes =
     work.commute.status === 'loaded' && work.commute.lookup.status === 'ready' ? work.commute.lookup.times : null
-  const rushState = useRushHourEstimate(workLocation?.zip ?? null, work.rushHour)
-  const rushEstimate = rushState.status === 'ready' ? rushState.estimate : null
-  // Rush hour minutes above 60 fall outside the precomputed free-flow range on purpose: they simply never pass the slider.
+  const rushState = useRushHourEstimate(workLocation?.zip ?? null)
+  const areaIndex = rushState.status === 'ready' ? rushState.estimate.tti : null
+  const rushApplied = work.rushHour && rushState.status === 'ready'
+  // Rush hour waits for the index so the times do not show off-peak first; an index that cannot load falls back to off-peak.
+  const rushPending = work.rushHour && rushState.status === 'loading'
+  // The precomputed route times reach 85 minutes so that 60 minutes of either estimate stays in range.
   const commuteTimes = useMemo(
-    () => (freeFlowTimes && rushEstimate ? applyRushHour(freeFlowTimes, rushEstimate.factor) : freeFlowTimes),
-    [freeFlowTimes, rushEstimate],
+    () => (routeTimes && !rushPending ? estimatedTimes(routeTimes, rushApplied, areaIndex) : null),
+    [routeTimes, rushPending, rushApplied, areaIndex],
   )
   const commuteActive = workLocation !== null && commuteTimes !== null
   const reachable = useMemo(
@@ -766,11 +769,11 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
             tenure: settledInputs.tenure,
             highlightedZip,
             commuteTimes: commuteActive ? commuteTimes : null,
-            rushHour: rushEstimate !== null,
+            rushHour: rushApplied,
             onZipClick: handleZipSelect,
             pinnedZip: pinnedEntry?.zip ?? null,
           },
-    [showStateRanking, stateData, settledInputs.tenure, settledHasIncome, handleStateClick, listedEntries, listedTiers, highlightedZip, commuteActive, commuteTimes, rushEstimate, handleZipSelect, pinnedEntry, scopeCounts],
+    [showStateRanking, stateData, settledInputs.tenure, settledHasIncome, handleStateClick, listedEntries, listedTiers, highlightedZip, commuteActive, commuteTimes, rushApplied, handleZipSelect, pinnedEntry, scopeCounts],
   )
 
   const mapMessage = useMemo(() => {
@@ -856,7 +859,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     onCompareClear: clearCompare,
     onAddCurrentZip: focusCurrentZip,
     commuteTimes: commuteActive ? commuteTimes : null,
-    rushHour: rushEstimate !== null,
+    rushHour: rushApplied,
     onZipClick: handleZipSelect,
     tab: areaTab,
     onTab: setAreaTab,
@@ -881,7 +884,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       rushHour={work.rushHour}
       rushHourState={rushState}
       onRushHour={handleRushHour}
-      commuteLoading={work.commute.status === 'loading'}
+      commuteLoading={work.commute.status === 'loading' || rushPending}
       commuteMessage={commuteMessage ?? droppedCommuteNotice}
       reachableCount={reachable && searched ? (settledHasIncome ? scopeCounts.withData : scopeCounts.inArea) : null}
       commuteAvailable={commuteAvailable}
@@ -900,8 +903,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       onBack={handleCloseZip}
       onSetWorkZip={(zip) => void handleWorkZipFromUi(zip)}
       isWorkZip={selectedZipInfo.zip === workLocation?.zip}
-      driveMinutes={commuteActive ? freeFlowTimes?.[selectedZipInfo.zip] ?? null : null}
-      rushMinutes={commuteActive && rushEstimate ? commuteTimes?.[selectedZipInfo.zip] ?? null : null}
+      drive={commuteActive ? driveEstimates(routeTimes?.[selectedZipInfo.zip], rushState.status === 'ready' ? rushState.estimate : null) : null}
       inCompare={selectedInCompare}
       onToggleCompare={() => toggleCompare(selectedZipInfo.zip)}
     />
@@ -1013,7 +1015,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
         entryByZip={entryByZip}
         reachable={commuteActive ? reachable : null}
         commuteTimes={commuteActive ? commuteTimes : null}
-        rushHour={rushEstimate !== null}
+        rushHour={rushApplied}
         highlightedZip={highlightedZip}
         onZipClick={handleZipMarkerClick}
         workLocation={workLocation}
@@ -1122,8 +1124,8 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
         requestTiers(),
         requestSearch(),
       ])
-      const freeFlow = lookup?.status === 'ready' ? lookup.times : null
-      const times = freeFlow && rush?.status === 'ready' ? applyRushHour(freeFlow, rush.estimate.factor) : freeFlow
+      const routes = lookup?.status === 'ready' ? lookup.times : null
+      const times = routes ? estimatedTimes(routes, rush?.status === 'ready', rush?.status === 'ready' ? rush.estimate.tti : null) : null
       const { tiers: scored, search: names } = housingStore.getSnapshot()
       const top = scored && names ? computeStanding(result.inputs, joinNames(scored, names), {
             commuteTimes: times,

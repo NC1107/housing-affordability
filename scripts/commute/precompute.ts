@@ -23,9 +23,9 @@ const VALHALLA_URL = process.env.VALHALLA_URL ?? 'http://localhost:8002'
 // Valhalla's default service limit for auto matrices is 2500 location pairs per request.
 const MAX_PAIRS = 2400
 const CONCURRENCY = Number(process.env.CONCURRENCY ?? 8)
-const MAX_MINUTES = 60
-// 60 minutes of free-flow highway driving rarely exceeds this straight-line distance.
-const SEARCH_RADIUS_KM = 110
+const MAX_MINUTES = 85
+// The longest 60 minute pair in the previous run spanned 93 km, so 85 minutes should stay under about 131 km; this adds margin.
+const SEARCH_RADIUS_KM = 150
 // The Geofabrik US extract has no Puerto Rico, Virgin Islands or Pacific territories.
 const SKIPPED_PREFIXES = new Set(['006', '007', '008', '009', '969'])
 

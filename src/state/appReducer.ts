@@ -42,7 +42,7 @@ export const initialAppState: AppState = {
   stateGeoJson: null,
   zcta: { loading: false, geoJson: null, error: null },
   selection: { state: null, zip: null, highlightedZip: null, focusZip: null, stateIsWorkFallback: false },
-  work: { location: null, minutes: DEFAULT_COMMUTE_MINUTES, rushHour: false, commute: { status: 'idle' } },
+  work: { location: null, minutes: DEFAULT_COMMUTE_MINUTES, rushHour: true, commute: { status: 'idle' } },
   showUnaffordable: true,
 }
 

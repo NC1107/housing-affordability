@@ -30,7 +30,7 @@ Find affordable homes nationwide based on your income and commute preferences.
 **Commute Filter**
 - Enter a work address, city or ZIP code (addresses are looked up through `functions/api/geocode.ts` and the US Census Geocoder), or click a ZIP on the map, to keep only ZIPs within a typical off-peak drive (10-60 minutes)
 - Drive times are precomputed static files (`npm run precompute-commute`), loaded lazily per work ZIP prefix
-- Typical off-peak drive times from OpenStreetMap routing, so rush-hour commutes take longer
+- Off-peak and rush hour drive times from OpenStreetMap routing and the Urban Mobility Report index, with a choice of which one the commute filter uses
 
 **Affordability Calculator**
 - Comprehensive mortgage calculator with customizable parameters

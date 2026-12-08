@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { describeCommuteLookup, lookupCommuteTimes, type CommuteLookup } from '../../services/commute'
-import { applyRushHour, lookupRushHour, type RushHourLookup } from '../../services/rushHour'
+import { estimatedTimes, lookupRushHour, type RushHourLookup } from '../../services/rushHour'
 import { useRushHourEstimate } from '../../hooks/useRushHourEstimate'
 import { standingLocalCosts } from './standingLocal'
 import { computeStanding, markOnboardingDone } from '../../services/onboarding'
@@ -34,7 +34,7 @@ export interface OnboardingProps {
   workZip: string | null
   /** Starting longest drive, in minutes. */
   commuteMinutes: number
-  /** Starting rush hour choice; drive times are scaled to rush hour while on. */
+  /** Starting choice of estimate: rush hour when true, off-peak when false. */
   rushHour?: boolean
   /** Called with just the fields that changed, as soon as each is committed, so the app behind can follow live. */
   onApply: (patch: Partial<AffordabilityInputs>) => void
@@ -80,7 +80,7 @@ export default function Onboarding({
   onNeedEntries,
   workZip: initialWorkZip,
   commuteMinutes: initialMinutes,
-  rushHour: initialRushHour = false,
+  rushHour: initialRushHour = true,
   onApply,
   onWorkChange,
   onStepChange,
@@ -138,12 +138,14 @@ export default function Onboarding({
 
   const commute = workZip && lookup?.zip === workZip ? lookup.result : null
   const loadingCommute = workZip !== null && commute === null
-  const rush = useRushHourEstimate(workZip, rushHour, loadRushHour)
-  const freeFlowTimes = commute?.status === 'ready' ? commute.times : null
-  const rushEstimate = rush.status === 'ready' ? rush.estimate : null
+  const rush = useRushHourEstimate(workZip, loadRushHour)
+  const routeTimes = commute?.status === 'ready' ? commute.times : null
+  const rushApplied = rushHour && rush.status === 'ready'
+  const rushPending = rushHour && rush.status === 'loading'
+  const areaIndex = rush.status === 'ready' ? rush.estimate.tti : null
   const commuteTimes = useMemo(
-    () => (freeFlowTimes && rushEstimate ? applyRushHour(freeFlowTimes, rushEstimate.factor) : freeFlowTimes),
-    [freeFlowTimes, rushEstimate],
+    () => (routeTimes && !rushPending ? estimatedTimes(routeTimes, rushApplied, areaIndex) : null),
+    [routeTimes, rushPending, rushApplied, areaIndex],
   )
   useEffect(() => {
     onStepChange?.(step, STEPS.length)
@@ -236,7 +238,7 @@ export default function Onboarding({
               status={commuteNote ? <p role="status" className="text-xs text-gray-700">{commuteNote}</p> : null}
             />
           )}
-          {lastStep && <StandingStep standing={standing} inputs={inputs} workZip={workZip} minutes={minutes} rushHour={rushEstimate !== null} loading={loadingCommute} dataLoading={entriesLoading} note={commuteNote} />}
+          {lastStep && <StandingStep standing={standing} inputs={inputs} workZip={workZip} minutes={minutes} rushHour={rushApplied} loading={loadingCommute || rushPending} dataLoading={entriesLoading} note={commuteNote} />}
           {lastStep && (
             <div className="mt-3 flex flex-wrap gap-x-2">
               <button type="button" onClick={() => close(() => onFinish('search', result()))} className={LINK_BUTTON}>Search homes</button>

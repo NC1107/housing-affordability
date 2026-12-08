@@ -5,7 +5,8 @@ import {
   MAX_COMMUTE_MINUTES,
   MIN_COMMUTE_MINUTES,
 } from '../services/commute'
-import { RUSH_HOUR_DISCLAIMER, RUSH_HOUR_LABEL } from '../services/rushHour'
+import { RUSH_HOUR_DISCLAIMER } from '../services/rushHour'
+import DriveTimeChoice from './DriveTimeChoice'
 import type { RushHourState } from '../hooks/useRushHourEstimate'
 import InfoTip from './InfoTip'
 import { formatNumber } from '../utils/format'
@@ -31,7 +32,7 @@ export default function Controls({ minutes, onMinutesChange, loading, message, r
       <div>
         <div className="mb-1 flex items-center gap-1">
           <label htmlFor="commute-minutes" className="text-xs font-medium text-gray-700">
-            {rushHour ? 'Rush hour drive' : COMMUTE_LABEL} to work: <span className="font-semibold text-blue-700">{minutes} min</span>
+            {COMMUTE_LABEL} to work: <span className="font-semibold text-blue-700">{minutes} min</span>
           </label>
           <InfoTip term="drive-time-estimate" label="About the drive time">{COMMUTE_DISCLAIMER}</InfoTip>
         </div>
@@ -54,20 +55,9 @@ export default function Controls({ minutes, onMinutesChange, loading, message, r
           </span>
           <span className="absolute right-0">{MAX_COMMUTE_MINUTES} min</span>
         </div>
-        <div className="mt-1 flex items-center gap-1">
-          <label className="flex min-h-6 cursor-pointer items-center gap-2 text-xs font-medium text-gray-700 pointer-coarse:min-h-11">
-            <input
-              type="checkbox"
-              checked={rushHour}
-              onChange={(e) => onRushHourChange(e.target.checked)}
-              disabled={disabled}
-              data-testid="rush-hour-toggle"
-              className="size-4 accent-blue-600"
-            />
-            {RUSH_HOUR_LABEL}
-          </label>
-          <InfoTip term="rush-hour-estimate" label="About the rush hour estimate">{RUSH_HOUR_DISCLAIMER}</InfoTip>
-          {rushHourState.status === 'loading' && <span className="text-xs italic text-gray-600">Loading...</span>}
+        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <DriveTimeChoice rushHour={rushHour} onChange={onRushHourChange} disabled={disabled} testId="drive-time-choice" />
+          <InfoTip term="rush-hour-estimate" label="About the off-peak and rush hour estimates">{RUSH_HOUR_DISCLAIMER}</InfoTip>
           {rushHourState.status === 'ready' && (
             <span data-testid="rush-hour-area" className="min-w-0 truncate text-xs text-gray-600">
               {rushHourState.estimate.tti === null ? 'No rush hour data here' : `Area index ${rushHourState.estimate.tti.toFixed(2)}`}
@@ -78,7 +68,7 @@ export default function Controls({ minutes, onMinutesChange, loading, message, r
 
       {rushHourState.status === 'unavailable' && (
         <p role="status" data-testid="rush-hour-message" className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
-          Rush hour estimates are not available right now, so drive times show without them.
+          Rush hour estimates are not available right now, so drive times show as off-peak.
         </p>
       )}
       {loading && <p className="text-xs italic text-gray-600">Loading commute times...</p>}
@@ -89,7 +79,7 @@ export default function Controls({ minutes, onMinutesChange, loading, message, r
       )}
       {reachableCount !== null && !loading && (
         <p data-testid="commute-count" className="text-xs font-medium text-gray-700">
-          {formatNumber(reachableCount)} ZIP{reachableCount === 1 ? '' : 's'} with data within a {minutes} minute {rushHour ? 'rush hour ' : ''}drive
+          {formatNumber(reachableCount)} ZIP{reachableCount === 1 ? '' : 's'} with data within a {minutes} minute {rushHour && rushHourState.status !== 'unavailable' ? 'rush hour' : 'off-peak'} drive
         </p>
       )}
     </div>

@@ -306,10 +306,10 @@ function CompareTab(props: AreaPanelProps) {
       : []),
     ...(commuteTimes
       ? [{
-          label: rushHour ? 'Drive to work at rush hour' : 'Drive to work',
+          label: rushHour ? 'Drive to work at rush hour' : 'Drive to work off-peak',
           cells: compareEntries.map((entry) => {
             const minutes = commuteTimes[entry.zip]
-            return { text: minutes === undefined ? 'No data' : formatDrive(minutes, rushHour) }
+            return { text: minutes === undefined ? 'No data' : formatDrive(minutes) }
           }),
         }]
       : []),

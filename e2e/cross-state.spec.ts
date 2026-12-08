@@ -66,7 +66,7 @@ test.describe('Work ZIP in a neighboring state', () => {
     await clickDcWorkZip(page)
     await page.getByTestId('zip-detail').getByRole('button', { name: 'Use as my work location' }).click()
 
-    await expect(page.getByTestId('commute-count')).toContainText('7 ZIPs with data within a 45 minute drive', { timeout: 20000 })
+    await expect(page.getByTestId('commute-count')).toContainText('7 ZIPs with data within a 45 minute rush hour drive', { timeout: 20000 })
     await expect(page.getByLabel(/^Work location/)).toHaveValue(DC_WORK_ZIP.zip)
     await expect(map(page)).toHaveAttribute('data-reach-count', '7')
     await expect(page.getByLabel('State of residence')).toContainText('Auto (MD')

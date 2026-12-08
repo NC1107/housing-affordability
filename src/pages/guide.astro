@@ -120,8 +120,8 @@ const yearlyTax = (ratePct: number) => (SAMPLE_PRICE * ratePct) / 100
   <p>
     A cheap ZIP an hour from work is not cheap.
     Enter your work address, city or ZIP and a longest drive time, and the map keeps only ZIPs within that many minutes: {DEFAULT_COMMUTE_MINUTES} by default, from {MIN_COMMUTE_MINUTES} to {MAX_COMMUTE_MINUTES} in steps of five.
-    Drive times are estimated from OpenStreetMap roads without live traffic and already run longer than a mapping app's no-traffic time.
-    Turn on Rush hour to scale them by the area's rush hour index; it is an estimate and changes little where our times are already slow.
+    Drive times are estimates from OpenStreetMap roads, and the choice next to the slider picks which one counts: Off-peak matches a mapping app's no-traffic time, and Rush hour, the default, scales it by the work area's rush hour index.
+    A ZIP's card shows both.
   </p>
   <p>
     To compare whole regions, read the <a href="/metro">metro guides</a> for the {TOP_METRO_CBSA_CODES.length} largest metros, or the <a href="/methodology">methodology</a> for every formula and its limits.

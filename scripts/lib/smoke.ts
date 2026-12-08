@@ -8,6 +8,8 @@ export const REFERENCE_PAIRS = [
   { work: '60601', home: '60540', minutes: 51 },
 ] as const
 
+/** The slider's 60 minutes of off-peak time is 84 route minutes at the bias of 1.4, so older data that stops at 60 would silently shrink every commute zone. */
+const MIN_ROUTE_MINUTES = 84
 const REFERENCE_TOLERANCE = 0.4
 const MAX_META_AGE_DAYS = 540
 const FIXTURE_SOURCE = /fixture|test data|not real/i
@@ -27,7 +29,7 @@ async function readJson(fetcher: Fetcher, url: string): Promise<{ failure: strin
 /** Rejects the test fixture and stale or undated metadata; returns one message per problem. */
 export function validateCommuteMeta(meta: unknown, now = new Date()): string[] {
   if (typeof meta !== 'object' || meta === null) return ['meta.json is not an object']
-  const { source, generatedAt } = meta as { source?: unknown; generatedAt?: unknown }
+  const { source, generatedAt, maxMinutes } = meta as { source?: unknown; generatedAt?: unknown; maxMinutes?: unknown }
   const problems: string[] = []
   if (typeof source !== 'string' || source.trim() === '') problems.push('meta.json has no source')
   else if (FIXTURE_SOURCE.test(source)) problems.push(`meta.json is the test fixture ("${source}")`)
@@ -38,6 +40,7 @@ export function validateCommuteMeta(meta: unknown, now = new Date()): string[] {
     if (ageDays < -1) problems.push('meta.json generatedAt is in the future')
     if (ageDays > MAX_META_AGE_DAYS) problems.push(`meta.json is ${Math.round(ageDays)} days old`)
   }
+  if (typeof maxMinutes !== 'number' || maxMinutes < MIN_ROUTE_MINUTES) problems.push(`meta.json maxMinutes is ${String(maxMinutes)}, expected at least ${MIN_ROUTE_MINUTES}`)
   return problems
 }
 

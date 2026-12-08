@@ -44,7 +44,7 @@ const base: ShareState = {
   currentZip: '27603',
   workZip: '80202',
   commuteMinutes: 45,
-  rushHour: false,
+  rushHour: true,
   propertyTaxRate: null,
   annualInsurance: null,
   hoaMonthly: 0,
@@ -156,16 +156,21 @@ describe('share URL state', () => {
     expect(without.has('mins')).toBe(false)
   })
 
-  it('carries the rush hour choice only with a work ZIP, and says so in the confirmation', () => {
-    const on = { ...base, rushHour: true }
-    expect(new URLSearchParams(encodeShareState(on)).get('rush')).toBe('1')
+  it('writes only an off-peak choice, only with a work ZIP, and says so in the confirmation', () => {
+    const off = { ...base, rushHour: false }
+    expect(new URLSearchParams(encodeShareState(off)).get('rush')).toBe('0')
     expect(new URLSearchParams(encodeShareState(base)).has('rush')).toBe(false)
-    expect(new URLSearchParams(encodeShareState({ ...on, workZip: null })).has('rush')).toBe(false)
+    expect(new URLSearchParams(encodeShareState({ ...off, workZip: null })).has('rush')).toBe(false)
+    expect(describeShareContents(off)).toContain('minute drive filter off-peak')
+    expect(describeShareContents(base)).toContain('minute drive filter at rush hour')
+  })
+
+  it('opens links made before the off-peak choice existed on rush hour, the default for a commute', () => {
+    expect(decodeShareState('work=80202', defaults).rushHour).toBe(true)
     expect(decodeShareState('work=80202&rush=1', defaults).rushHour).toBe(true)
-    expect(decodeShareState('rush=1', defaults).rushHour).toBe(false)
-    expect(decodeShareState('work=80202&rush=yes', defaults).rushHour).toBe(false)
-    expect(describeShareContents(on)).toContain('minute drive filter at rush hour')
-    expect(describeShareContents(base)).not.toContain('rush hour')
+    expect(decodeShareState('work=80202&rush=0', defaults).rushHour).toBe(false)
+    expect(decodeShareState('work=80202&rush=yes', defaults).rushHour).toBe(true)
+    expect(decodeShareState('inc=120000', defaults).rushHour).toBe(true)
   })
 
   it('sanitizes the work ZIP and snaps drive minutes to the slider', () => {

@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RushHourFile } from '../../shared/rushHour'
 import {
-  applyRushHour,
   clearRushHourCache,
-  formatDrive,
   estimateForZip,
+  estimatedTimes,
+  formatDrive,
   lookupRushHour,
+  offPeakMinutes,
   RUSH_HOUR_BIAS,
-  rushHourFactor,
   rushMinutes,
 } from '../rushHour'
 
@@ -27,52 +27,66 @@ const file: RushHourFile = {
   ],
 }
 
-describe('rush hour minutes', () => {
-  it('divides the index by the built-in slowness: Los Angeles 1.64 over 1.4 turns 41 minutes into 48', () => {
+describe('off-peak and rush hour minutes', () => {
+  it('divides our route time by the built-in slowness for off-peak', () => {
     expect(RUSH_HOUR_BIAS).toBe(1.4)
-    expect(rushHourFactor(1.64)).toBe(1.171)
-    expect(rushMinutes(41, rushHourFactor(1.64))).toBe(48)
+    expect(offPeakMinutes(41)).toBe(29)
+    expect(offPeakMinutes(0)).toBe(0)
   })
 
-  it('leaves a time alone where the index is below the built-in slowness: Houston 1.36 keeps 50 minutes', () => {
-    expect(rushHourFactor(1.36)).toBe(1)
-    expect(rushMinutes(50, rushHourFactor(1.36))).toBe(50)
+  it('Los Angeles, index 1.64: a 41 minute route is 29 off-peak and 48 at rush hour', () => {
+    expect(rushMinutes(41, 1.64)).toBe(48)
   })
 
-  it('scales exactly when the index is a clean multiple: 1.82 over 1.4 is 1.3, so 40 minutes becomes 52', () => {
-    expect(rushHourFactor(1.82)).toBe(1.3)
-    expect(rushMinutes(40, 1.3)).toBe(52)
+  it('Washington DC, index 1.31: a 41 minute route is 29 off-peak and 38 at rush hour, so Gaithersburg to DC shows a difference', () => {
+    expect(rushMinutes(41, 1.31)).toBe(38)
   })
 
-  it('applies no adjustment without an index', () => {
-    expect(rushHourFactor(null)).toBe(1)
-    expect(rushHourFactor(Number.NaN)).toBe(1)
+  it('Houston, index 1.36: 50 route minutes are 36 off-peak and 49 at rush hour', () => {
+    expect(offPeakMinutes(50)).toBe(36)
+    expect(rushMinutes(50, 1.36)).toBe(49)
   })
 
-  it('rescales every ZIP in a map without touching the input', () => {
-    const times = { '90012': 0, '90210': 41, '90001': 10 }
-    expect(applyRushHour(times, 1.3)).toEqual({ '90012': 0, '90210': 53, '90001': 13 })
-    expect(applyRushHour(times, 1)).toEqual(times)
+  it('a rural ZIP with no index has the same off-peak and rush hour time', () => {
+    expect(rushMinutes(30, null)).toBe(offPeakMinutes(30))
+    expect(rushMinutes(30, Number.NaN)).toBe(21)
+  })
+
+  it('never lets an index below 1 shorten the rush hour time', () => {
+    expect(rushMinutes(42, 0.9)).toBe(30)
+  })
+
+  it('reaches 60 minutes of either estimate within the 85 precomputed route minutes', () => {
+    expect(offPeakMinutes(84)).toBe(60)
+    expect(rushMinutes(64, 1.31)).toBe(60)
+  })
+})
+
+describe('estimatedTimes', () => {
+  const times = { '90012': 0, '90210': 41, '90001': 10 }
+
+  it('maps every ZIP to the chosen estimate without touching the input', () => {
+    expect(estimatedTimes(times, false, 1.64)).toEqual({ '90012': 0, '90210': 29, '90001': 7 })
+    expect(estimatedTimes(times, true, 1.64)).toEqual({ '90012': 0, '90210': 48, '90001': 12 })
     expect(times['90210']).toBe(41)
   })
 })
 
 describe('estimateForZip', () => {
   it('reads the work ZIP urban area', () => {
-    expect(estimateForZip(file, '90012')).toEqual({ factor: 1.171, tti: 1.64, areaName: 'Los Angeles-Long Beach-Anaheim CA' })
-    expect(estimateForZip(file, '77002')).toEqual({ factor: 1, tti: 1.36, areaName: 'Houston TX' })
+    expect(estimateForZip(file, '90012')).toEqual({ tti: 1.64, areaName: 'Los Angeles-Long Beach-Anaheim CA' })
+    expect(estimateForZip(file, '77002')).toEqual({ tti: 1.36, areaName: 'Houston TX' })
   })
 
-  it('leaves a ZIP outside the report unadjusted', () => {
-    expect(estimateForZip(file, '59801')).toEqual({ factor: 1, tti: null, areaName: null })
+  it('has no index for a ZIP outside the report', () => {
+    expect(estimateForZip(file, '59801')).toEqual({ tti: null, areaName: null })
   })
 })
 
 describe('formatDrive', () => {
-  it('says about for a rush hour estimate and names the work ZIP', () => {
-    expect(formatDrive(52, true)).toBe('about 52 min')
-    expect(formatDrive(41, false)).toBe('41 min')
-    expect(formatDrive(0, true)).toBe('Work ZIP')
+  it('says about for an estimate and names the work ZIP', () => {
+    expect(formatDrive(52)).toBe('about 52 min')
+    expect(formatDrive(0)).toBe('Work ZIP')
   })
 })
 

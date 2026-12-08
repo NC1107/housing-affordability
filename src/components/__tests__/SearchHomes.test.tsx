@@ -42,6 +42,30 @@ describe('SearchHomes', () => {
     expect(screen.getByLabelText(/^Max price/)).toHaveValue('250000')
   })
 
+  it('reads k suffixes in price filters', async () => {
+    const user = userEvent.setup()
+    render(<SearchHomes zip="20722" />)
+    await user.type(screen.getByLabelText(/^Max price/), '450k')
+    await user.type(screen.getByLabelText(/^Min price/), '100k')
+    expect(link('redfin')).toContain('max-price=450k')
+    expect(link('redfin')).toContain('min-price=100k')
+  })
+
+  it('flags unreadable price text, names the figure still in use and keeps the last good filter', async () => {
+    const user = userEvent.setup()
+    render(<SearchHomes zip="20722" />)
+    const max = screen.getByLabelText(/^Max price/)
+    await user.type(max, '450000')
+    await user.type(max, 'x')
+    expect(screen.getByRole('alert')).toHaveTextContent('Max price must be an amount like 450,000 or 450k. Still using $450,000.')
+    expect(max).toBeInvalid()
+    expect(max).toHaveAttribute('aria-describedby', screen.getByRole('alert').id)
+    expect(max).toHaveValue('450000x')
+    expect(link('redfin')).toContain('max-price=450k')
+    await user.type(max, '{Backspace}')
+    expect(screen.queryByText(/must be an amount/)).toBeNull()
+  })
+
   it('shows no arrow glyph on the buttons', () => {
     render(<SearchHomes zip="20722" />)
     expect(document.body.textContent).not.toContain('↗')

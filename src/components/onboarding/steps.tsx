@@ -1,8 +1,7 @@
 import { useId, type ReactNode } from 'react'
-import { useCommittedInput, type ParseResult } from '../../hooks/useCommittedInput'
+import { useCommittedInput } from '../../hooks/useCommittedInput'
 import { describeDebtImpact, getHousingBudget } from '../../services/budget'
 import { MAX_COMMUTE_MINUTES, MIN_COMMUTE_MINUTES, COMMUTE_STEP } from '../../services/commute'
-import { MAX_ANNUAL_INCOME } from '../../services/defaults'
 import { STATE_CODES, type FilingStatus, type StateCode } from '../../services/tax'
 import type { Standing } from '../../services/onboarding'
 import type { AffordabilityInputs, Tenure } from '../../types'
@@ -10,7 +9,8 @@ import { formatCurrency } from '../../utils/format'
 import { stateName } from '../../utils/stateNames'
 import InfoTip from '../InfoTip'
 import WorkLocationField from '../WorkLocationField'
-import { AffixInput, FIELD_CLASS, MoneyField, NumberField, formatGrouped, parseDigits } from '../form/fields'
+import { AffixInput, FIELD_CLASS, MoneyField, NumberField, formatGrouped } from '../form/fields'
+import { parseIncome } from '../../utils/parseMoney'
 import TierBar from './TierBar'
 
 /** Keeps touch targets at 44px and inputs at 16px on phones, which also stops iOS from zooming on focus. */
@@ -23,12 +23,6 @@ const FILING_OPTIONS: { value: FilingStatus; label: string }[] = [
 ]
 
 type Patch = (patch: Partial<AffordabilityInputs>) => void
-
-function parseIncome(text: string): ParseResult<number | null> {
-  const parsed = parseDigits(text)
-  if (parsed !== null && parsed > MAX_ANNUAL_INCOME) return { error: `Enter an income of ${formatCurrency(MAX_ANNUAL_INCOME)} or less.` }
-  return { value: parsed === 0 ? null : parsed }
-}
 
 interface IncomeStepProps {
   inputs: AffordabilityInputs
@@ -46,7 +40,7 @@ export function IncomeStep({ inputs, onPatch, incomeMissing, stateSkipped, state
   const id = useId()
   const { error, inputProps } = useCommittedInput({
     value: inputs.annualIncome,
-    parse: parseIncome,
+    parse: (text) => parseIncome(text, inputs.annualIncome),
     format: formatGrouped,
     onCommit: (annualIncome) => onPatch({ annualIncome }),
     delayMs: 250,
@@ -64,6 +58,7 @@ export function IncomeStep({ inputs, onPatch, incomeMissing, stateSkipped, state
             data-autofocus
             type="text"
             inputMode="numeric"
+            placeholder="e.g. 100,000"
             aria-describedby={message ? `${id}-msg` : undefined}
             {...inputProps}
             aria-invalid={error !== null || incomeMissing}
@@ -85,7 +80,7 @@ export function IncomeStep({ inputs, onPatch, incomeMissing, stateSkipped, state
             id={`${id}-state`}
             value={stateSkipped ? SKIP_STATE : inputs.residenceState ?? ''}
             aria-invalid={stateMissing}
-            aria-describedby={stateMissing ? `${id}-state-msg` : undefined}
+            aria-describedby={stateMissing ? `${id}-state-msg` : !inputs.residenceState && !stateSkipped ? `${id}-state-hint` : undefined}
             onChange={(e) => {
               const skipped = e.target.value === SKIP_STATE
               onStateSkipped(skipped)
@@ -94,10 +89,12 @@ export function IncomeStep({ inputs, onPatch, incomeMissing, stateSkipped, state
             className={`${FIELD_CLASS} ${stateMissing ? 'border-red-500' : ''}`}
           >
             <option value="">Choose your state</option>
-            {STATE_CODES.map((code) => <option key={code} value={code}>{stateName(code)}</option>)}
             <option value={SKIP_STATE}>Not sure: federal and payroll tax only</option>
+            {STATE_CODES.map((code) => <option key={code} value={code}>{stateName(code)}</option>)}
           </select>
-          {stateMissing && <p id={`${id}-state-msg`} role="alert" className="mt-1 text-xs text-red-700">Choose your state so state income tax is included, or pick Not sure.</p>}
+          {stateMissing
+            ? <p id={`${id}-state-msg`} role="alert" className="mt-1 text-xs text-red-700">Choose your state so state income tax is included, or pick Not sure.</p>
+            : !inputs.residenceState && !stateSkipped && <p id={`${id}-state-hint`} className="mt-1 text-xs text-gray-700">Choose your state, or Not sure, to continue.</p>}
         </div>
       </div>
       <div aria-live="polite" className="rounded-lg border border-blue-300 bg-blue-50 p-3">
@@ -167,17 +164,19 @@ export function HousingStep({ inputs, onPatch }: HousingStepProps) {
 
 interface WorkStepProps {
   workZip: string | null
+  /** The visitor's state, so a name shared by several places lists theirs first. */
+  state: string | null
   minutes: number
   onZip: (zip: string | null) => void
   onMinutes: (minutes: number) => void
   status: ReactNode
 }
 
-export function WorkStep({ workZip, minutes, onZip, onMinutes, status }: WorkStepProps) {
+export function WorkStep({ workZip, state, minutes, onZip, onMinutes, status }: WorkStepProps) {
   const id = useId()
   return (
     <div className={FIELDS_CLASS}>
-      <WorkLocationField id={`${id}-work`} zip={workZip} onCommit={onZip} onClear={() => onZip(null)} hint="We keep only the ZIPs within your drive." />
+      <WorkLocationField id={`${id}-work`} zip={workZip} onCommit={onZip} onClear={() => onZip(null)} context={{ state, zip: null }} hint="We keep only the ZIPs within your drive." />
       <div>
         <div className="mb-1 flex items-center justify-between text-sm font-medium text-gray-700">
           <label htmlFor={`${id}-minutes`}>Longest drive</label>

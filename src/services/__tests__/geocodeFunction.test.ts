@@ -20,13 +20,30 @@ function deps(fetchImpl: typeof fetch, extra: Partial<GeocodeDeps> = {}): Geocod
   return { fetch: fetchImpl, ...extra }
 }
 
+function memoryCache() {
+  const store = new Map<string, Response>()
+  const put = vi.fn(async (request: Request, response: Response) => void store.set(request.url, response))
+  const cache = { match: async (request: Request) => store.get(request.url)?.clone(), put }
+  return { cache, put }
+}
+
 describe('cleanAddress', () => {
   it('collapses whitespace and keeps ordinary street addresses', () => {
     expect(cleanAddress('  4600  Silver Hill Rd,  Washington DC ')).toBe('4600 Silver Hill Rd, Washington DC')
     expect(cleanAddress("1 O'Brien St #4, Boston")).toBe("1 O'Brien St #4, Boston")
   })
 
-  it.each([null, '', 'abc', '12345', 'Main Street', '1 Main <script>', 'x'.repeat(121) + ' 1'])('rejects %j', (value) => {
+  it('folds curly apostrophes and allows parentheses and hash signs', () => {
+    expect(cleanAddress('1 O\u2019Brien St, Boston')).toBe("1 O'Brien St, Boston")
+    expect(cleanAddress('1 Main St (Rear) #2, Austin')).toBe('1 Main St (Rear) #2, Austin')
+  })
+
+  it('accepts exactly the maximum length and rejects one more character', () => {
+    expect(cleanAddress('a'.repeat(118) + ' 1')).not.toBeNull()
+    expect(cleanAddress('a'.repeat(119) + ' 1')).toBeNull()
+  })
+
+  it.each([null, '', 'abc', '12345', 'Main Street', '1 Main <script>', 'a'.repeat(120) + ' 1'])('rejects %j', (value) => {
     expect(cleanAddress(value)).toBeNull()
   })
 })
@@ -48,7 +65,7 @@ describe('geocode function', () => {
     expect(target.origin + target.pathname).toBe('https://geocoding.geo.census.gov/geocoder/locations/onelineaddress')
     expect(target.searchParams.get('benchmark')).toBe('Public_AR_Current')
     expect(target.searchParams.get('format')).toBe('json')
-    expect(target.searchParams.get('address')).toBe('4600 Silver Hill Rd, Washington DC')
+    expect(target.searchParams.get('address')).toBe('4600 silver hill rd, washington dc')
   })
 
   it('reports a missing ZIP as null so the page can fall back to the nearest ZIP', async () => {
@@ -61,7 +78,7 @@ describe('geocode function', () => {
     const fetchImpl = vi.fn()
     const res = await handleGeocode(new Request('https://affordzip.com/api/geocode?address=1+Main+St', { method }), deps(fetchImpl as unknown as typeof fetch))
     expect(res.status).toBe(405)
-    expect(res.headers.get('Allow')).toBe('GET')
+    expect(res.headers.get('Allow')).toBe('GET, HEAD')
     expect(fetchImpl).not.toHaveBeenCalled()
   })
 
@@ -82,6 +99,40 @@ describe('geocode function', () => {
     expect(res.headers.get('Cache-Control')).toContain('max-age=3600')
   })
 
+  it('caches a no-match answer at the edge for the short time and serves it again without Census', async () => {
+    const { cache, put } = memoryCache()
+    const fetchImpl = vi.fn(async () => json({ result: { addressMatches: [] } }))
+    const options = deps(fetchImpl as unknown as typeof fetch, { cache })
+    const first = await handleGeocode(get('?address=99999+Nowhere+Ln'), options)
+    expect(first.status).toBe(404)
+    expect(put).toHaveBeenCalledTimes(1)
+    const again = await handleGeocode(get('?address=99999+NOWHERE+Ln'), options)
+    expect(again.status).toBe(404)
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+  })
+
+  it('treats HEAD like GET', async () => {
+    const res = await handleGeocode(new Request('https://affordzip.com/api/geocode?address=4600+Silver+Hill+Rd', { method: 'HEAD' }), deps((async () => json(CENSUS_MATCH)) as unknown as typeof fetch))
+    expect(res.status).toBe(200)
+  })
+
+  it('treats a throwing cache as a miss, on read and on write', async () => {
+    const cache = { match: vi.fn(async () => { throw new Error('cache down') }), put: vi.fn(async () => { throw new Error('cache down') }) }
+    const res = await handleGeocode(get('?address=4600+Silver+Hill+Rd%2C+Washington+DC'), deps((async () => json(CENSUS_MATCH)) as unknown as typeof fetch, { cache }))
+    expect(res.status).toBe(200)
+    expect(cache.put).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends the same lowercase text upstream that it files in the cache', async () => {
+    const { cache, put } = memoryCache()
+    const fetchImpl = vi.fn(async () => json(CENSUS_MATCH))
+    await handleGeocode(get('?address=4600+SILVER+Hill+Rd'), deps(fetchImpl as unknown as typeof fetch, { cache }))
+    const [target] = fetchImpl.mock.calls[0] as unknown as [URL]
+    const key = put.mock.calls[0][0] as Request
+    expect(new URL(key.url).searchParams.get('address')).toBe(target.searchParams.get('address'))
+    expect(target.searchParams.get('address')).toBe('4600 silver hill rd')
+  })
+
   it.each([
     ['an error status', async () => json({}, 500), 502],
     ['an unreadable body', async () => new Response('<html>down</html>', { status: 200 }), 502],
@@ -93,6 +144,17 @@ describe('geocode function', () => {
     expect(res.status).toBe(status)
     expect(res.headers.get('Cache-Control')).toBe('no-store')
     expect((await res.json()).message).toMatch(/city or ZIP/)
+  })
+
+  it.each([
+    ['an error status', async () => json({}, 500)],
+    ['an unexpected shape', async () => json({ errors: ['x'] })],
+    ['a network failure', async () => { throw new TypeError('fetch failed') }],
+    ['a timeout', async () => { throw new DOMException('timed out', 'TimeoutError') }],
+  ])('does not write %s to the edge cache', async (_name, fetchImpl) => {
+    const { cache, put } = memoryCache()
+    await handleGeocode(get('?address=1+Main+St+Austin'), deps(fetchImpl as unknown as typeof fetch, { cache }))
+    expect(put).not.toHaveBeenCalled()
   })
 
   it('serves a repeat lookup from the edge cache without calling Census again', async () => {

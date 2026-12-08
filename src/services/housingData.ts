@@ -238,3 +238,21 @@ export async function nearestWorkLocation(lat: number, lon: number): Promise<Wor
   }
   return null
 }
+
+/** Whether any data file has failed to load, which is how a lookup that found nothing tells a lost connection from a true miss. */
+export const hasFailedData = (): boolean => snapshot.failed.size > 0
+
+/** Where the visitor's current ZIP is, or null when it is unknown. */
+export async function locateZip(zip: string | null): Promise<{ lat: number; lon: number } | null> {
+  return zip ? findWorkLocation(zip) : null
+}
+
+/** The middle of each state's bounding box. Rough, but cheap and good enough to say which state is nearer. */
+export async function stateCentres(): Promise<ReadonlyMap<string, { lat: number; lon: number }>> {
+  await requestNational()
+  const centres = new Map<string, { lat: number; lon: number }>()
+  for (const { code, bounds: [west, south, east, north] } of snapshot.national?.states ?? []) {
+    centres.set(code, { lat: (south + north) / 2, lon: (west + east) / 2 })
+  }
+  return centres
+}

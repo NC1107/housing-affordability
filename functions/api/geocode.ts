@@ -1,11 +1,13 @@
+import { cleanAddress } from '../../src/shared/address'
+
+export { cleanAddress }
+
 const CENSUS_URL = 'https://geocoding.geo.census.gov/geocoder/locations/onelineaddress'
 const BENCHMARK = 'Public_AR_Current'
 const UPSTREAM_TIMEOUT_MS = 8000
-const MIN_ADDRESS_LENGTH = 5
-const MAX_ADDRESS_LENGTH = 120
-const ADDRESS_PATTERN = /^[\p{L}\p{N} .,'#\-/&]+$/u
 const FOUND_TTL_SECONDS = 60 * 60 * 24 * 7
 const MISSING_TTL_SECONDS = 60 * 60
+const UNAVAILABLE_MESSAGE = 'The address service is not responding. Try a city or ZIP code instead.'
 
 interface CensusMatch {
   coordinates?: { x?: unknown; y?: unknown }
@@ -38,14 +40,6 @@ function reply(status: number, body: unknown, cacheSeconds = 0, extra: Record<st
 
 const failure = (status: number, error: string, message: string, cacheSeconds = 0) => reply(status, { error, message }, cacheSeconds)
 
-/** Trims and checks the typed address; null means it is not worth sending to the Census Bureau. */
-export function cleanAddress(raw: string | null): string | null {
-  const text = (raw ?? '').replace(/\s+/g, ' ').trim()
-  if (text.length < MIN_ADDRESS_LENGTH || text.length > MAX_ADDRESS_LENGTH) return null
-  if (!ADDRESS_PATTERN.test(text) || !/\d/.test(text) || !/\p{L}/u.test(text)) return null
-  return text
-}
-
 function readMatch(body: unknown): { lat: number; lon: number; zip: string | null; matchedAddress: string } | null {
   const matches = (body as { result?: { addressMatches?: unknown } } | null)?.result?.addressMatches
   if (!Array.isArray(matches) || matches.length === 0) return null
@@ -57,43 +51,58 @@ function readMatch(body: unknown): { lat: number; lon: number; zip: string | nul
   return { lat, lon, zip, matchedAddress: typeof match.matchedAddress === 'string' ? match.matchedAddress : '' }
 }
 
+// A broken cache must cost a lookup, never the answer.
+async function readCache(cache: EdgeCache | undefined, key: Request): Promise<Response | undefined> {
+  try {
+    return await cache?.match(key)
+  } catch {
+    return undefined
+  }
+}
+
+async function writeCache(cache: EdgeCache, key: Request, response: Response): Promise<void> {
+  try {
+    await cache.put(key, response)
+  } catch {
+    // The visitor already has the answer; losing the cached copy only costs a repeat lookup.
+  }
+}
+
 /** Nothing here writes the address anywhere: no logging, and the only copy kept is the cached answer filed under the request URL. */
 export async function handleGeocode(request: Request, deps: GeocodeDeps): Promise<Response> {
-  if (request.method !== 'GET') {
-    return reply(405, { error: 'method', message: 'Use GET.' }, 0, { Allow: 'GET' })
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return reply(405, { error: 'method', message: 'Use GET.' }, 0, { Allow: 'GET, HEAD' })
   }
   const url = new URL(request.url)
   const address = cleanAddress(url.searchParams.get('address'))
   if (!address) return failure(400, 'invalid', 'Enter a street address with a number, or use a city or ZIP code instead.')
 
-  const cacheKey = new Request(`${url.origin}${url.pathname}?${new URLSearchParams({ address: address.toLowerCase() })}`)
-  const cached = await deps.cache?.match(cacheKey)
+  const query = address.toLowerCase()
+  const cacheKey = new Request(`${url.origin}${url.pathname}?${new URLSearchParams({ address: query })}`)
+  const cached = await readCache(deps.cache, cacheKey)
   if (cached) return cached
 
   const upstream = new URL(CENSUS_URL)
-  upstream.search = new URLSearchParams({ address, benchmark: BENCHMARK, format: 'json' }).toString()
+  upstream.search = new URLSearchParams({ address: query, benchmark: BENCHMARK, format: 'json' }).toString()
 
   let body: unknown
   try {
     const res = await deps.fetch(upstream, { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS), headers: { Accept: 'application/json' } })
-    if (!res.ok) return failure(502, 'unavailable', 'The address service is not responding. Try a city or ZIP code instead.')
+    if (!res.ok) return failure(502, 'unavailable', UNAVAILABLE_MESSAGE)
     body = await res.json()
   } catch (error) {
     const timedOut = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')
-    return failure(timedOut ? 504 : 502, 'unavailable', 'The address service is not responding. Try a city or ZIP code instead.')
+    return failure(timedOut ? 504 : 502, 'unavailable', UNAVAILABLE_MESSAGE)
   }
 
   const match = readMatch(body)
-  if (!match) {
-    if ((body as { result?: unknown } | null)?.result === undefined) {
-      return failure(502, 'unavailable', 'The address service is not responding. Try a city or ZIP code instead.')
-    }
-    return failure(404, 'no-match', 'We could not find that address. Try a city or ZIP code instead.', MISSING_TTL_SECONDS)
-  }
+  if (!match && (body as { result?: unknown } | null)?.result === undefined) return failure(502, 'unavailable', UNAVAILABLE_MESSAGE)
 
-  const response = reply(200, match, FOUND_TTL_SECONDS)
+  const response = match
+    ? reply(200, match, FOUND_TTL_SECONDS)
+    : failure(404, 'no-match', 'We could not find that address. Try a city or ZIP code instead.', MISSING_TTL_SECONDS)
   if (deps.cache) {
-    const store = deps.cache.put(cacheKey, response.clone())
+    const store = writeCache(deps.cache, cacheKey, response.clone())
     deps.waitUntil ? deps.waitUntil(store) : await store
   }
   return response
@@ -113,6 +122,7 @@ const upstreamFetch: typeof fetch = (input, init) => fetch(input, init)
 
 const handle = ({ request, waitUntil }: PagesContext) => handleGeocode(request, { fetch: upstreamFetch, cache: edgeCache(), waitUntil })
 
+// Pages sends GET here, and onRequest takes every other method so it gets our 405 with an Allow header instead of the static site's answer.
 export const onRequestGet = handle
 
 export const onRequest = handle

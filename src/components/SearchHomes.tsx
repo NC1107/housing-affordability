@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import {
   BATH_OPTIONS,
   BED_OPTIONS,
@@ -18,6 +18,8 @@ import {
   type HomeType,
 } from '../services/listingLinks'
 import { resetSearch, updateCriteria, updateSearch, useSearchState, type SearchCriteria } from '../state/homeSearchStore'
+import { MAX_MONEY_INPUT, parseMoney } from '../utils/parseMoney'
+import { formatCurrency } from '../utils/format'
 import Chevron from './Chevron'
 
 interface SearchHomesProps {
@@ -34,8 +36,18 @@ function formatPriceInput(price: number | null): string {
 }
 
 function parsePrice(text: string): number | null {
-  const digits = text.replace(/\D/g, '')
-  return digits ? Number(digits) : null
+  const parsed = parseMoney(text)
+  return parsed.kind === 'value' ? parsed.value : null
+}
+
+type PriceKey = 'min' | 'max'
+
+/** The message for text the price filter cannot use, naming the figure its links still carry. */
+function priceError(label: string, draft: string, kept: number | null): string | null {
+  const parsed = parseMoney(draft)
+  if (parsed.kind !== 'error') return null
+  const problem = parsed.reason === 'too-big' ? `${label} must be ${formatCurrency(MAX_MONEY_INPUT)} or less.` : `${label} must be an amount like 450,000 or 450k.`
+  return kept === null ? problem : `${problem} Still using ${formatCurrency(kept)}.`
 }
 
 type NumericKey = Exclude<keyof SearchCriteria, 'homeTypes'>
@@ -140,6 +152,7 @@ function TypeChips({ selected, onToggle }: { selected: ReadonlyArray<HomeType>; 
 export default function SearchHomes({ zip, comfortablePrice = null }: SearchHomesProps) {
   const id = useId()
   const { criteria, minPriceText, maxPriceText, moreOpen } = useSearchState()
+  const [drafts, setDrafts] = useState<Record<PriceKey, string | null>>({ min: null, max: null })
 
   if (!isValidZip(zip)) return null
 
@@ -151,11 +164,20 @@ export default function SearchHomes({ zip, comfortablePrice = null }: SearchHome
   const bedsBad = isRangeInverted(filters.minBeds, filters.maxBeds)
   const priceBad = isRangeInverted(filters.minPrice, filters.maxPrice)
   const sqftBad = isRangeInverted(filters.minSqft, filters.maxSqft)
+  const minError = drafts.min === null ? null : priceError('Min price', drafts.min, filters.minPrice)
+  const maxError = drafts.max === null ? null : priceError('Max price', drafts.max, filters.maxPrice)
   const errors: string[] = []
+  if (minError) errors.push(minError)
+  if (maxError) errors.push(maxError)
   if (bedsBad) errors.push('Min beds is above max beds.')
   if (priceBad) errors.push('Min price is above max price.')
   if (sqftBad) errors.push('Min square feet is above max square feet.')
   const errorId = `${id}-errors`
+  const editPrice = (key: PriceKey) => (text: string) => {
+    const unreadable = parseMoney(text).kind === 'error'
+    setDrafts((current) => ({ ...current, [key]: unreadable ? text : null }))
+    if (!unreadable) updateSearch(key === 'min' ? { minPriceText: text } : { maxPriceText: text })
+  }
   const toggleType = (type: HomeType) =>
     updateCriteria({
       homeTypes: criteria.homeTypes.includes(type) ? criteria.homeTypes.filter((t) => t !== type) : [...criteria.homeTypes, type],
@@ -172,18 +194,18 @@ export default function SearchHomes({ zip, comfortablePrice = null }: SearchHome
       <div className="mt-2 grid grid-cols-2 gap-2 @md:grid-cols-4">
         <PriceField
           label="Min price"
-          value={minPriceText}
-          onChange={(text) => updateSearch({ minPriceText: text })}
+          value={drafts.min ?? minPriceText}
+          onChange={editPrice('min')}
           placeholder="No min"
-          invalid={priceBad}
+          invalid={priceBad || minError !== null}
           describedBy={errorId}
         />
         <PriceField
           label="Max price"
-          value={maxText}
-          onChange={(text) => updateSearch({ maxPriceText: text })}
+          value={drafts.max ?? maxText}
+          onChange={editPrice('max')}
           placeholder="No limit"
-          invalid={priceBad}
+          invalid={priceBad || maxError !== null}
           describedBy={errorId}
         />
         <SelectField label="Min beds" value={criteria.minBeds} onChange={set('minBeds')} options={plus(BED_OPTIONS)} invalid={bedsBad} describedBy={errorId} />
@@ -191,7 +213,10 @@ export default function SearchHomes({ zip, comfortablePrice = null }: SearchHome
         <SelectField label="Min baths" value={criteria.minBaths} onChange={set('minBaths')} options={plus(BATH_OPTIONS)} />
         <button
           type="button"
-          onClick={resetSearch}
+          onClick={() => {
+            setDrafts({ min: null, max: null })
+            resetSearch()
+          }}
           className="touch-target self-end justify-self-start rounded px-1 text-xs font-medium text-blue-700 hover:text-blue-900"
         >
           Reset filters

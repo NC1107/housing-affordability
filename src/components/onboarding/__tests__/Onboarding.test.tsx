@@ -11,6 +11,8 @@ import Onboarding, { type OnboardingProps } from '../Onboarding'
 vi.mock('../../../services/housingData', () => ({
   findWorkLocation: async (zip: string) => (zip === '10003' ? { zip, lat: 30, lon: -97, state: 'TX' } : null),
   getLocalCostTables: () => undefined,
+  retryFailedData: async () => {},
+  hasFailedData: () => false,
 }))
 
 const ENTRIES: HousingDataEntry[] = [100, 150, 200, 250, 300, 400, 500, 800, 1000].map((k, i) => ({

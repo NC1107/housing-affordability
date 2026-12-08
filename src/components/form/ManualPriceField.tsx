@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useCommittedInput } from '../../hooks/useCommittedInput'
 import { formatCurrency } from '../../utils/format'
-import { AffixInput, FIELD_CLASS, formatGrouped, parseDigits } from './fields'
+import { parseMoneyField } from '../../utils/parseMoney'
+import { AffixInput, FIELD_CLASS, formatGrouped } from './fields'
 
 interface ManualPriceFieldProps {
   manualMaxPrice: number | null
@@ -11,9 +12,12 @@ interface ManualPriceFieldProps {
 
 export default function ManualPriceField({ manualMaxPrice, calculatedMaxPrice, onChange }: ManualPriceFieldProps) {
   const [manual, setManual] = useState(manualMaxPrice !== null)
-  const { inputProps } = useCommittedInput<number | null>({
+  const { error, inputProps } = useCommittedInput<number | null>({
     value: manualMaxPrice,
-    parse: (text) => ({ value: parseDigits(text) || null }),
+    parse: (text) => {
+      const parsed = parseMoneyField(text, { keptValue: manualMaxPrice })
+      return 'value' in parsed ? { value: parsed.value || null } : parsed
+    },
     format: formatGrouped,
     onCommit: onChange,
   })
@@ -45,10 +49,12 @@ export default function ManualPriceField({ manualMaxPrice, calculatedMaxPrice, o
               type="text"
               inputMode="numeric"
               placeholder="500,000"
+              aria-describedby={error ? 'manual-max-price-error' : undefined}
               {...inputProps}
-              className={`${FIELD_CLASS} pl-7`}
+              className={`${FIELD_CLASS} pl-7 ${error ? 'border-red-500' : ''}`}
             />
           </AffixInput>
+          {error && <p id="manual-max-price-error" role="alert" className="mt-1 text-xs text-red-700">{error}</p>}
           <div className="mt-1 text-xs text-gray-500">Calculated lender max: {formatCurrency(calculatedMaxPrice)}</div>
         </div>
       ) : (

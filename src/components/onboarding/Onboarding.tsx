@@ -205,6 +205,7 @@ export default function Onboarding({
           {step === 2 && (
             <WorkStep
               workZip={workZip}
+              state={inputs.residenceState}
               minutes={minutes}
               onZip={(zip) => changeWork(zip)}
               onMinutes={(m) => changeWork(workZip, m)}

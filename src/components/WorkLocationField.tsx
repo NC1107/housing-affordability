@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { findWorkLocation } from '../services/housingData'
 import { classifyWorkInput } from '../services/workInput'
-import { resolvePlaceOption, resolveWorkInput, type PlaceOption, type WorkResolution } from '../services/workLocation'
+import { resolvePlaceOption, resolveWorkInput, type PlaceOption, type WorkContext, type WorkResolution } from '../services/workLocation'
 import type { WorkLocation } from '../types'
 import { FIELD_CLASS } from './form/fields'
 import InfoTip from './InfoTip'
@@ -15,6 +15,8 @@ interface WorkLocationFieldProps {
   onClear: () => void
   hint?: string
   disabled?: boolean
+  /** Who is typing, so a name shared by several places lists the likeliest first. */
+  context?: WorkContext
 }
 
 type Phase =
@@ -32,21 +34,30 @@ interface Resolved {
   typed?: string
 }
 
-const TIP = 'Filters ZIPs by estimated drive time to work. Enter an address, a city or a ZIP code. Cities and ZIP codes are matched in your browser. A street address is sent to AffordZip and the US Census Geocoder only to find its ZIP, and is never stored or put in a link. You can also pick a ZIP on the map and choose Use as my work location.'
+const TIP = 'Filters ZIPs by estimated drive time to work. Enter an address, a city or a ZIP code. Cities and ZIP codes are matched in your browser. A street address is sent to AffordZip and the US Census Geocoder only to find its ZIP, and is never put in a link. We do not store or log it, but Cloudflare request logs and its cache can hold it for up to a week, as the privacy page explains. You can also pick a ZIP on the map and choose Use as my work location.'
+
+const squash = (text: string) => text.replace(/\s+/g, ' ').trim()
 
 function describe(location: WorkLocation): string {
   return location.name ? `${location.zip} - ${location.name}` : location.zip
 }
 
-export default function WorkLocationField({ id, zip, onCommit, onClear, hint, disabled }: WorkLocationFieldProps) {
+export default function WorkLocationField({ id, zip, onCommit, onClear, hint, disabled, context }: WorkLocationFieldProps) {
   const [text, setText] = useState(zip ?? '')
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' })
   const [resolved, setResolved] = useState<Resolved | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const firstOptionRef = useRef<HTMLButtonElement>(null)
+  const choicesRef = useRef<HTMLDivElement>(null)
   const resolvedRef = useRef<Resolved | null>(null)
   resolvedRef.current = resolved
   const latest = useRef(0)
+  // What was last sent, what is still being worked on, and what last succeeded, so one piece of text is looked up once.
+  const submitted = useRef<string | null>(null)
+  const inFlight = useRef<string | null>(null)
+  const succeeded = useRef<string | null>(null)
+  const contextRef = useRef(context)
+  contextRef.current = context
   const statusId = useId()
   const errorId = useId()
   const chooseId = useId()
@@ -56,6 +67,8 @@ export default function WorkLocationField({ id, zip, onCommit, onClear, hint, di
     if (zip === (resolvedRef.current?.location.zip ?? null)) return
     let cancelled = false
     setPhase({ kind: 'idle' })
+    submitted.current = zip
+    succeeded.current = zip
     if (zip === null) {
       setText('')
       setResolved(null)
@@ -72,12 +85,16 @@ export default function WorkLocationField({ id, zip, onCommit, onClear, hint, di
   }, [zip])
 
   useEffect(() => {
-    if (phase.kind === 'choose') firstOptionRef.current?.focus()
+    if (phase.kind !== 'choose') return
+    firstOptionRef.current?.focus({ preventScroll: true })
+    // Scroll the choices up beside the field: the sheet on a phone extends below the screen, and a pinned card covers the foot of the sidebar.
+    choicesRef.current?.scrollIntoView({ block: 'start' })
   }, [phase])
 
   async function accept(resolution: WorkResolution, ticket: number) {
     if (ticket !== latest.current) return
     if (resolution.status === 'cleared') {
+      succeeded.current = null
       setPhase({ kind: 'idle' })
       setResolved(null)
       onClear()
@@ -94,16 +111,28 @@ export default function WorkLocationField({ id, zip, onCommit, onClear, hint, di
     setResolved({ location: resolution.location, matchedAddress: resolution.matchedAddress, notice: resolution.notice, typed: text })
     const rejected = await onCommit(resolution.location.zip)
     if (ticket !== latest.current) return
+    if (!rejected) succeeded.current = squash(text)
     setPhase(rejected ? { kind: 'error', message: rejected } : { kind: 'idle' })
   }
 
-  async function submit(raw = text) {
+  /** A blur only submits text that has not been sent; Set and Enter also skip text that is in flight or already answered. */
+  async function submit(origin: 'blur' | 'explicit', raw = text) {
+    const key = squash(raw)
+    if (inFlight.current === key) return
+    if (origin === 'blur' ? submitted.current === key : succeeded.current === key) return
+    submitted.current = key
+    inFlight.current = key
     const ticket = ++latest.current
     setPhase({ kind: 'working' })
-    await accept(await resolveWorkInput(raw), ticket)
+    try {
+      await accept(await resolveWorkInput(raw, contextRef.current), ticket)
+    } finally {
+      if (inFlight.current === key) inFlight.current = null
+    }
   }
 
   async function choose(option: PlaceOption) {
+    succeeded.current = null
     const ticket = ++latest.current
     setPhase({ kind: 'working' })
     await accept(await resolvePlaceOption(option), ticket)
@@ -112,6 +141,9 @@ export default function WorkLocationField({ id, zip, onCommit, onClear, hint, di
 
   function clear() {
     latest.current++
+    submitted.current = null
+    succeeded.current = null
+    inFlight.current = null
     setText('')
     setPhase({ kind: 'idle' })
     setResolved(null)
@@ -126,6 +158,7 @@ export default function WorkLocationField({ id, zip, onCommit, onClear, hint, di
   const answersText = phase.kind === 'idle' && resolved?.typed === text
   const showMatch = resolved?.matchedAddress && answersText
   const showNotice = resolved?.notice && answersText
+  const statusContent = working || showResolved
   const describedBy = [error ? errorId : null, phase.kind === 'choose' ? chooseId : null, showResolved ? statusId : null].filter(Boolean).join(' ') || undefined
 
   return (
@@ -156,10 +189,10 @@ export default function WorkLocationField({ id, zip, onCommit, onClear, hint, di
             onKeyDown={(e) => {
               if (e.key !== 'Enter') return
               e.preventDefault()
-              void submit()
+              void submit('explicit')
             }}
             onBlur={() => {
-              if (classifyWorkInput(text).kind === 'zip' && text.trim().slice(0, 5) !== resolved?.location.zip) void submit()
+              if (classifyWorkInput(text).kind === 'zip') void submit('blur')
             }}
             placeholder="Address, city or ZIP"
             disabled={disabled}
@@ -187,7 +220,8 @@ export default function WorkLocationField({ id, zip, onCommit, onClear, hint, di
         </div>
         <button
           type="button"
-          onClick={() => void submit()}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => void submit('explicit')}
           disabled={disabled || working || typedKind === 'empty'}
           className="ctl whitespace-nowrap rounded-lg bg-blue-600 px-4 text-sm font-medium text-on-accent transition-colors hover:bg-accent-hover active:bg-accent-active disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-600"
         >
@@ -196,7 +230,7 @@ export default function WorkLocationField({ id, zip, onCommit, onClear, hint, di
       </div>
 
       {phase.kind === 'choose' && (
-        <div role="group" aria-labelledby={chooseId} data-testid="work-location-choices" className="mt-2">
+        <div ref={choicesRef} role="group" aria-labelledby={chooseId} data-testid="work-location-choices" className="mt-2 scroll-mt-16">
           <p id={chooseId} className="mb-1 text-xs text-gray-700">
             More than one place matches &ldquo;{phase.query}&rdquo;. Choose one.
           </p>
@@ -222,13 +256,16 @@ export default function WorkLocationField({ id, zip, onCommit, onClear, hint, di
           {error}
         </p>
       )}
-      {showResolved && (
-        <p id={statusId} role="status" data-testid="work-location-using" className="mt-1 text-xs text-gray-700">
-          {error ? 'Still using' : 'Using'} {describe(resolved.location)}
-          {showMatch && <span className="block break-words text-gray-600">Matched {resolved.matchedAddress}</span>}
-          {showNotice && <span data-testid="work-location-notice" className="block text-gray-600">{resolved.notice}</span>}
-        </p>
-      )}
+      <p id={statusId} role="status" data-testid="work-location-using" className={statusContent ? 'mt-1 text-xs text-gray-700' : 'sr-only'}>
+        {working && 'Finding that location...'}
+        {showResolved && (
+          <>
+            {error ? 'Still using' : 'Using'} {describe(resolved.location)}
+            {showMatch && <span className="block break-words text-gray-600">Matched {resolved.matchedAddress}</span>}
+            {showNotice && <span data-testid="work-location-notice" className="block text-gray-600">{resolved.notice}</span>}
+          </>
+        )}
+      </p>
       {!error && !showResolved && phase.kind !== 'choose' && hint && <p className="mt-1 text-xs text-gray-600">{hint}</p>}
     </div>
   )

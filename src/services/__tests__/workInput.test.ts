@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { housingStore } from '../housingData'
-import { buildPlaceIndex, centreMostPoint, classifyWorkInput, matchPlaces, nearestPoint, normalizePlaceName } from '../workInput'
+import { buildPlaceIndex, centreMostPoint, classifyWorkInput, isPoBox, matchPlaces, matchTypedPlace, nearestPoint, normalizePlaceName, preferredOrder, withoutPoBox } from '../workInput'
 import { resolvePlaceOption, resolveWorkInput } from '../workLocation'
 
 describe('classifyWorkInput', () => {
@@ -44,6 +44,29 @@ describe('classifyWorkInput', () => {
   })
 })
 
+describe('typographic apostrophes and PO boxes', () => {
+  it('folds a curly apostrophe in an address onto the plain one', () => {
+    expect(classifyWorkInput('1 O\u2019Brien St, Boston')).toEqual({ kind: 'address', address: "1 O'Brien St, Boston" })
+  })
+
+  it('still reads a place name with a curly apostrophe', () => {
+    expect(classifyWorkInput('Coeur d\u2019Alene, ID')).toEqual({ kind: 'place', name: "Coeur d'Alene", state: 'ID' })
+  })
+
+  it.each(['PO Box 123, Rockville, MD 20850', 'P.O. Box 9', 'p o box 77', 'Post Office Box 5, Austin', 'POBOX 12'])('recognises %j as a PO box', (text) => {
+    expect(isPoBox(text)).toBe(true)
+  })
+
+  it.each(['1 Poplar Box Rd, Austin', '123 Rockville Pike', '9 Spo Boxer Ln'])('does not mistake %j for a PO box', (text) => {
+    expect(isPoBox(text)).toBe(false)
+  })
+
+  it('leaves the city, state and ZIP after the box', () => {
+    expect(withoutPoBox('PO Box 123, Rockville, MD 20850')).toBe('Rockville, MD 20850')
+    expect(withoutPoBox('P.O. Box #45 Rockville MD')).toBe('Rockville MD')
+  })
+})
+
 describe('normalizePlaceName', () => {
   it('folds common spellings onto the data names', () => {
     expect(normalizePlaceName('St. Louis')).toBe('saint louis')
@@ -79,6 +102,75 @@ describe('matching places', () => {
   it('falls back to a prefix only when nothing matches whole', () => {
     expect(matchPlaces(index, 'Bethes', null).map((group) => group.label)).toEqual(['Bethesda, MD'])
     expect(matchPlaces(index, 'Be', null)).toEqual([])
+  })
+})
+
+describe('places whose name ends in a state name', () => {
+  const index = buildPlaceIndex([
+    { zip: '20744', name: 'Fort Washington, MD', state: 'MD' },
+    { zip: '19034', name: 'Fort Washington, PA', state: 'PA' },
+    { zip: '98433', name: 'Fort Lewis, WA', state: 'WA' },
+    { zip: '98001', name: 'Auburn, WA', state: 'WA' },
+    { zip: '98101', name: 'Seattle, WA', state: 'WA' },
+  ])
+  const typed = (text: string) => {
+    const input = classifyWorkInput(text)
+    if (input.kind !== 'place') throw new Error('not a place')
+    return matchTypedPlace(index, input, text).map((group) => group.label)
+  }
+
+  it('finds the town instead of splitting off the state', () => {
+    expect(classifyWorkInput('Fort Washington')).toEqual({ kind: 'place', name: 'Fort', state: 'WA' })
+    expect(typed('Fort Washington')).toEqual(['Fort Washington, MD', 'Fort Washington, PA'])
+  })
+
+  it('retries the whole text when the state split matches nothing', () => {
+    expect(typed('Unknown Washington')).toEqual([])
+    const sparse = buildPlaceIndex([{ zip: '10001', name: 'Mount Washington, KY', state: 'KY' }])
+    expect(matchTypedPlace(sparse, { name: 'Mt', state: 'WA' }, 'Mt Washington').map((group) => group.label)).toEqual(['Mount Washington, KY'])
+  })
+
+  it('still reads a real state after the city', () => {
+    expect(typed('Seattle Washington')).toEqual(['Seattle, WA'])
+    expect(typed('Seattle, Washington')).toEqual(['Seattle, WA'])
+  })
+})
+
+describe('ordering same-named places', () => {
+  const index = buildPlaceIndex([
+    { zip: '65801', name: 'Springfield, MO', state: 'MO' },
+    { zip: '65802', name: 'Springfield, MO', state: 'MO' },
+    { zip: '62701', name: 'Springfield, IL', state: 'IL' },
+    { zip: '97477', name: 'Springfield, OR', state: 'OR' },
+    { zip: '97478', name: 'Springfield, OR', state: 'OR' },
+    { zip: '97479', name: 'Springfield, OR', state: 'OR' },
+    { zip: '01101', name: 'Springfield, MA', state: 'MA' },
+  ])
+  const centres = new Map([
+    ['MO', { lat: 38.5, lon: -92.5 }],
+    ['IL', { lat: 40, lon: -89 }],
+    ['OR', { lat: 44, lon: -120.5 }],
+    ['MA', { lat: 42.3, lon: -71.8 }],
+  ])
+  const labels = (order?: ReturnType<typeof preferredOrder>) => matchPlaces(index, 'Springfield', null, { order }).map((group) => group.label)
+  const centreOf = (state: string) => centres.get(state) ?? null
+
+  it('puts the visitor state first', () => {
+    expect(labels(preferredOrder({ state: 'MA', from: null, centreOf }))[0]).toBe('Springfield, MA')
+  })
+
+  it('then orders by distance from the current ZIP', () => {
+    const order = preferredOrder({ state: null, from: { lat: 41.9, lon: -87.6 }, centreOf })
+    expect(labels(order)).toEqual(['Springfield, IL', 'Springfield, MO', 'Springfield, MA', 'Springfield, OR'])
+  })
+
+  it('keeps the visitor state ahead of nearer places', () => {
+    const order = preferredOrder({ state: 'OR', from: { lat: 41.9, lon: -87.6 }, centreOf })
+    expect(labels(order).slice(0, 2)).toEqual(['Springfield, OR', 'Springfield, IL'])
+  })
+
+  it('falls back to size and then name with nothing known', () => {
+    expect(labels(preferredOrder({ state: null, from: null, centreOf }))).toEqual(['Springfield, OR', 'Springfield, MO', 'Springfield, IL', 'Springfield, MA'])
   })
 })
 
@@ -198,8 +290,75 @@ describe('resolving typed work locations against the shipped data', () => {
     if (result.status === 'resolved') expect(result.notice).toBe('Address lookup is unavailable, so this uses the city.')
   })
 
-  it('treats a dropped connection as the service being unavailable', async () => {
+  it('treats a dropped connection as being offline, not the service being down', async () => {
     geocode.mockRejectedValue(new TypeError('network'))
-    expect(await resolveWorkInput('1 Main St')).toMatchObject({ status: 'error', message: expect.stringContaining('not available right now') })
+    expect(await resolveWorkInput('1 Main St')).toMatchObject({ status: 'error', message: expect.stringContaining('offline') })
+  })
+
+  it('finds Fort Washington as a town, not as Fort in Washington state', async () => {
+    const result = await resolveWorkInput('Fort Washington')
+    expect(result.status).toBe('choose')
+    if (result.status === 'choose') expect(result.options.every((option) => option.label.startsWith('Fort Washington,'))).toBe(true)
+  })
+
+  it('skips the street lookup for a PO box and uses the ZIP after it', async () => {
+    const result = await resolveWorkInput('PO Box 123, Bethesda, MD 20814')
+    expect(geocode).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ status: 'resolved', location: { zip: '20814' }, notice: 'A PO box is not a street address, so this uses the ZIP code in the address.' })
+  })
+
+  it('uses the city of a PO box with no ZIP, and never reads the box number as a ZIP', async () => {
+    const result = await resolveWorkInput('PO Box 12345, Bethesda, MD')
+    expect(geocode).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ status: 'resolved', location: { name: 'Bethesda, MD' }, notice: 'A PO box is not a street address, so this uses the city.' })
+  })
+
+  it('asks for a ZIP or city when a PO box has neither', async () => {
+    expect(await resolveWorkInput('PO Box 123')).toMatchObject({ status: 'error', message: expect.stringContaining('not a street address') })
+    expect(geocode).not.toHaveBeenCalled()
+  })
+
+  it('says plainly when the matched ZIP has no housing data and the nearest one is used', async () => {
+    geocode.mockResolvedValue(new Response(JSON.stringify({ lat: 38.8977, lon: -77.0365, zip: '20500', matchedAddress: '1600 PENNSYLVANIA AVE NW, WASHINGTON, DC, 20500' })))
+    const result = await resolveWorkInput('1600 Pennsylvania Ave NW, Washington DC')
+    expect(result.status).toBe('resolved')
+    if (result.status !== 'resolved') return
+    expect(result.notice).toBe(`20500 has no housing data, so this uses the nearest ZIP, ${result.location.zip}.`)
+    expect(result.location.zip).not.toBe('20500')
+  })
+
+  it('has no notice when the address ZIP is in the data', async () => {
+    geocode.mockResolvedValue(new Response(JSON.stringify({ lat: 39.74, lon: -104.99, zip: '80202', matchedAddress: 'X' })))
+    expect(await resolveWorkInput('1 Main St, Denver')).toMatchObject({ status: 'resolved', notice: undefined })
+  })
+
+  describe('when the connection is lost', () => {
+    const blockTexasFiles = () => {
+      const online = vi.mocked(fetch)
+      const real = online.getMockImplementation()!
+      online.mockImplementation(async (input, init) => (String(input).includes('/TX.') ? Promise.reject(new TypeError('Failed to fetch')) : real(input, init)))
+      return () => online.mockImplementation(real)
+    }
+
+    it('says offline for a city whose data cannot load, not that it could not be placed', async () => {
+      await resolveWorkInput('Denver, CO')
+      blockTexasFiles()
+      vi.stubGlobal('navigator', { onLine: false })
+      const result = await resolveWorkInput('Austin, TX')
+      expect(result).toMatchObject({ status: 'error', message: expect.stringContaining('offline') })
+      expect(result).not.toMatchObject({ message: expect.stringContaining('could not place') })
+    })
+
+    it('retries the failed files on the next try, so a restored connection works', async () => {
+      await resolveWorkInput('Denver, CO')
+      const restore = blockTexasFiles()
+      expect(await resolveWorkInput('Austin, TX')).toMatchObject({ status: 'error' })
+      restore()
+      expect(await resolveWorkInput('Austin, TX')).toMatchObject({ status: 'resolved', location: { state: 'TX' } })
+    })
+
+    it('still says a genuinely missing ZIP is not in the data when nothing failed', async () => {
+      expect(await resolveWorkInput('00001')).toMatchObject({ message: expect.stringContaining('not in our data') })
+    })
   })
 })

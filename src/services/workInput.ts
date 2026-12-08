@@ -1,3 +1,4 @@
+import { normalizeAddressText } from '../shared/address'
 import type { SearchEntry } from '../types'
 import { STATE_NAMES } from '../utils/stateNames'
 
@@ -16,8 +17,15 @@ const STATE_BY_NAME = new Map(Object.entries(STATE_NAMES).map(([code, name]) => 
 
 export const UNREADABLE_MESSAGE = 'Enter an address, a city like "Austin, TX", or a 5-digit ZIP code.'
 
+const PO_BOX = /\b(?:p\.?\s*o\.?\s*box|post\s+office\s+box)\s*#?\s*[\w-]*/i
+
+export const isPoBox = (text: string) => PO_BOX.test(text)
+
+/** The address with the PO box removed, leaving the city, state and ZIP that follow it. */
+export const withoutPoBox = (text: string) => text.replace(PO_BOX, '').replace(/^[\s,]+/, '').trim()
+
 export function classifyWorkInput(raw: string): WorkInput {
-  const text = raw.replace(/\s+/g, ' ').trim()
+  const text = normalizeAddressText(raw)
   if (text === '') return { kind: 'empty' }
   if (text.length > MAX_WORK_INPUT_LENGTH) return { kind: 'invalid', message: `Use ${MAX_WORK_INPUT_LENGTH} characters or fewer, or try just the city or ZIP.` }
   if (ZIP_PATTERN.test(text)) return { kind: 'zip', zip: text.slice(0, 5) }
@@ -100,20 +108,66 @@ export function buildPlaceIndex(entries: readonly SearchEntry[]): PlaceIndex {
 }
 
 const MAX_PLACE_CHOICES = 8
+
+type PlaceOrder = (a: PlaceGroup, b: PlaceGroup) => number
+
+interface MatchOptions {
+  wholeNameOnly?: boolean
+  order?: PlaceOrder
+}
+
+const bySize: PlaceOrder = (a, b) => b.zips.length - a.zips.length || a.label.localeCompare(b.label)
+
+export interface PlacePreference {
+  /** The state the visitor lives in, whose places lead. */
+  state: string | null
+  /** Where the visitor's current ZIP is, so nearer places come before farther ones. */
+  from: { lat: number; lon: number } | null
+  /** A rough centre for each state, enough to rank places in different states by distance. */
+  centreOf: (state: string) => { lat: number; lon: number } | null
+}
+
+/** Own state first, then nearest to the current ZIP, then the biggest places, then alphabetical. */
+export function preferredOrder({ state, from, centreOf }: PlacePreference): PlaceOrder {
+  const away = (group: PlaceGroup) => {
+    const centre = from ? centreOf(group.state) : null
+    return from && centre ? distanceScore(from, centre) : Infinity
+  }
+  return (a, b) => {
+    if (state && (a.state === state) !== (b.state === state)) return a.state === state ? -1 : 1
+    const nearer = away(a) - away(b)
+    return Number.isNaN(nearer) || nearer === 0 ? bySize(a, b) : nearer
+  }
+}
 const MIN_PREFIX_LENGTH = 3
 
 /** Whole-name matches first; a typed prefix such as "Bethes" is only tried when nothing matches whole. Biggest places lead. */
-export function matchPlaces(index: PlaceIndex, name: string, state: string | null): PlaceGroup[] {
+export function matchPlaces(index: PlaceIndex, name: string, state: string | null, { wholeNameOnly = false, order = bySize }: MatchOptions = {}): PlaceGroup[] {
   const key = normalizePlaceName(name)
   if (key === '') return []
   const inState = (groups: PlaceGroup[]) => (state ? groups.filter((group) => group.state === state) : groups)
-  let found = [...inState(index.get(key) ?? [])]
-  if (found.length === 0 && key.length >= MIN_PREFIX_LENGTH) {
+  const found = [...inState(index.get(key) ?? [])]
+  if (found.length === 0 && !wholeNameOnly && key.length >= MIN_PREFIX_LENGTH) {
     for (const [candidate, groups] of index) {
       if (candidate.startsWith(key)) found.push(...inState(groups))
     }
   }
-  return found.sort((a, b) => b.zips.length - a.zips.length || a.label.localeCompare(b.label)).slice(0, MAX_PLACE_CHOICES)
+  return found.sort(order).slice(0, MAX_PLACE_CHOICES)
+}
+
+/**
+ * Matches what was typed against the place index. Without a comma, a trailing state name is only a guess:
+ * "Fort Washington" is the town, not "Fort" in Washington, so the whole text is tried as a name first and again if the split finds nothing.
+ */
+export function matchTypedPlace(index: PlaceIndex, place: { name: string; state: string | null }, typed: string, order?: PlaceOrder): PlaceGroup[] {
+  const text = normalizeAddressText(typed)
+  const guessed = place.state !== null && !text.includes(',')
+  if (guessed) {
+    const whole = matchPlaces(index, text, null, { wholeNameOnly: true, order })
+    if (whole.length > 0) return whole
+  }
+  const split = matchPlaces(index, place.name, place.state, { order })
+  return split.length > 0 || !guessed ? split : matchPlaces(index, text, null, { order })
 }
 
 interface Point {

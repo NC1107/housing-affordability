@@ -1,15 +1,11 @@
 import { useId, type ReactNode } from 'react'
 import { boundedNumberParser, useCommittedInput } from '../../hooks/useCommittedInput'
 import { formatNumber } from '../../utils/format'
+import { parseMoneyField } from '../../utils/parseMoney'
 
 export const FIELD_CLASS = 'ctl w-full rounded-lg border border-edge bg-white px-3 py-1.5 text-sm text-gray-900 placeholder:text-gray-500'
 
 const NO_SPINNER = '[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none'
-
-export function parseDigits(text: string): number | null {
-  const digits = text.replace(/\D/g, '')
-  return digits ? parseInt(digits, 10) : null
-}
 
 export function formatGrouped(value: number | null): string {
   return value === null ? '' : formatNumber(value)
@@ -96,13 +92,15 @@ interface MoneyFieldProps {
 /** Whole dollars the visitor types; what is typed stays exactly as typed until they leave the field. */
 export function MoneyField({ label, value, onCommit, placeholder, hint, compact, describedBy, info }: MoneyFieldProps) {
   const id = useId()
-  const { inputProps } = useCommittedInput<number | null>({
+  const errorId = `${id}-error`
+  const { error, inputProps } = useCommittedInput<number | null>({
     value,
-    parse: (text) => ({ value: parseDigits(text) }),
+    parse: (text) => parseMoneyField(text, { keptValue: value }),
     format: formatGrouped,
     onCommit,
     delayMs: 700,
   })
+  const described = [error ? errorId : null, describedBy].filter(Boolean).join(' ') || undefined
   return (
     <div>
       <div className="mb-1 flex items-center gap-1">
@@ -115,11 +113,12 @@ export function MoneyField({ label, value, onCommit, placeholder, hint, compact,
           type="text"
           inputMode="numeric"
           placeholder={placeholder}
-          aria-describedby={describedBy}
+          aria-describedby={described}
           {...inputProps}
-          className={`${FIELD_CLASS} pl-7 ${compact ? 'py-1.5' : ''}`}
+          className={`${FIELD_CLASS} pl-7 ${compact ? 'py-1.5' : ''} ${error ? 'border-red-500' : ''}`}
         />
       </AffixInput>
+      {error && <p id={errorId} role="alert" className="mt-0.5 text-xs text-red-700">{error}</p>}
       {hint && <div className="mt-0.5 text-xs text-gray-600">{hint}</div>}
     </div>
   )

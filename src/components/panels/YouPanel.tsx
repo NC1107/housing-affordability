@@ -219,7 +219,7 @@ export default function YouPanel(props: YouPanelProps) {
 
       {props.commuteAvailable && (
         <>
-          <WorkLocationField id="work-location" zip={props.workLocation?.zip ?? null} onCommit={props.onWorkZipSubmit} onClear={props.onWorkZipClear} />
+          <WorkLocationField id="work-location" zip={props.workLocation?.zip ?? null} onCommit={props.onWorkZipSubmit} onClear={props.onWorkZipClear} context={{ state: inputs.residenceState, zip: props.currentZip }} />
           {props.workLocation && (
             <Controls
               minutes={props.commuteMinutes}

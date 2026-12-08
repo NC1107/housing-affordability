@@ -1,10 +1,14 @@
-import { lazy, memo, Suspense, useCallback, useEffect, useState } from 'react'
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import type { FitTarget, MapViewProps } from '../map/types'
+import MapLoadBoundary from './MapLoadBoundary'
+import { importChunk } from '../utils/importChunk'
 import StaticUsMap from './StaticUsMap'
 
 export type { FitTarget, MapViewProps }
 
-const MapCanvas = lazy(() => import('../map/loadMapCanvas').then((module) => module.loadMapCanvas()))
+// React.lazy caches a rejected import for good, so every retry needs a lazy component of its own.
+const createMapCanvas = () =>
+  lazy(() => importChunk('map-loader', () => import('../map/loadMapCanvas')).then((module) => module.loadMapCanvas()))
 
 const TILE_HOST = 'https://tiles.openfreemap.org'
 
@@ -26,6 +30,9 @@ interface MapViewComponentProps extends MapViewProps {
 function MapView({ wanted, ...props }: MapViewComponentProps) {
   const [settled, setSettled] = useState(false)
   const handleSettled = useCallback(() => setSettled(true), [])
+  const [attempt, setAttempt] = useState(0)
+  const retry = useCallback(() => setAttempt((count) => count + 1), [])
+  const MapCanvas = useMemo(createMapCanvas, [attempt])
 
   useEffect(() => {
     if (wanted) preconnectToTiles()
@@ -35,9 +42,11 @@ function MapView({ wanted, ...props }: MapViewComponentProps) {
   return (
     <div className="relative h-full w-full">
       {wanted && (
-        <Suspense fallback={null}>
-          <MapCanvas {...props} onSettled={handleSettled} />
-        </Suspense>
+        <MapLoadBoundary key={attempt} onRetry={retry}>
+          <Suspense fallback={null}>
+            <MapCanvas {...props} onSettled={handleSettled} />
+          </Suspense>
+        </MapLoadBoundary>
       )}
       {!settled && (
         <div className="pointer-events-none absolute inset-0">

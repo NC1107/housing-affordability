@@ -61,6 +61,7 @@ const DRAWER_WIDTH_PX = 360
 const DOCKED_SHEET_WIDTH_PX = 384
 const DOCKED_SHEET_MAX_SHARE = 0.55
 const MAX_COMPARED = 4
+const TIERS_FALLBACK_MS = 3000
 
 const requestSearchIndex = () => {
   void requestSearch()
@@ -335,10 +336,6 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   }, [])
 
   useEffect(() => {
-    if (hasIncome) void requestTiers()
-  }, [hasIncome])
-
-  useEffect(() => {
     if (scopeStatesKey) void requestStates(scopeStatesKey.split(','))
   }, [scopeStatesKey])
 
@@ -350,6 +347,20 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   }, [national, currentZip, initialShare.zip, compareZips])
 
   const interacted = useFirstInteraction()
+
+  // A link into one state needs that state's file first; the national tier file only feeds the nationwide view, so it
+  // waits until the state has drawn, or until the visitor touches the page.
+  const startsInArea = initialShare.view === 'state' || initialShare.view === 'zip'
+  const [areaDrawn, setAreaDrawn] = useState(false)
+  useEffect(() => {
+    if (!nationScope && scopeReady) setAreaDrawn(true)
+    // A link whose area never opens (an unknown ZIP) must still get the nationwide view.
+    const fallback = window.setTimeout(() => setAreaDrawn(true), TIERS_FALLBACK_MS)
+    return () => window.clearTimeout(fallback)
+  }, [nationScope, scopeReady])
+  useEffect(() => {
+    if (hasIncome && (!startsInArea || areaDrawn || interacted)) void requestTiers()
+  }, [hasIncome, startsInArea, areaDrawn, interacted])
   // A visit that has not touched anything keeps the static map and downloads no map code; a shared view or an entered income needs the real one at once.
   const mapWanted = interacted || hasIncome || initialShare.view !== null || initialShare.workZip !== null
 

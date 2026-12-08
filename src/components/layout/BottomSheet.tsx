@@ -1,13 +1,11 @@
-import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { forwardRef, useEffect, useId, useLayoutEffect, useImperativeHandle, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { escapeOwnedElsewhere } from '../../utils/escapeOwner'
 
 export type Snap = 'peek' | 'half' | 'full'
 
 const ORDER: readonly Snap[] = ['peek', 'half', 'full']
 const PEEK_HEIGHT = 'calc(var(--sheet-peek) + env(safe-area-inset-bottom))'
-const SNAP_HEIGHT: Record<Snap, string> = { peek: PEEK_HEIGHT, half: '50%', full: 'calc(100% - 0.5rem)' }
-// A sideways phone has no room for a half-height panel, so the open states fill the docked column.
-const DOCKED_SNAP_HEIGHT: Record<Snap, string> = { peek: PEEK_HEIGHT, half: '100%', full: '100%' }
+const FULL_GAP_PX = 8
 const DRAG_THRESHOLD_PX = 6
 /** How far ahead of the finger a fling is projected before the nearest snap is chosen. */
 const FLING_PROJECTION_MS = 150
@@ -34,6 +32,10 @@ interface BottomSheetProps {
   stickyHeader?: ReactNode
 }
 
+function visibleNow(sheet: HTMLElement): number {
+  return sheet.parentElement!.getBoundingClientRect().bottom - sheet.getBoundingClientRect().top
+}
+
 interface PointerSample {
   y: number
   t: number
@@ -52,10 +54,32 @@ const BottomSheet = forwardRef<BottomSheetHandle, BottomSheetProps>(function Bot
   const scrollRef = useRef<HTMLDivElement>(null)
   const justDragged = useRef(false)
   const [liveHeight, setLiveHeight] = useState<number | null>(null)
+  const [parentHeight, setParentHeight] = useState<number | null>(null)
   const peeking = snap === 'peek'
   const peekId = useId()
   const actionId = useId()
-  const heights = docked ? DOCKED_SNAP_HEIGHT : SNAP_HEIGHT
+
+  useLayoutEffect(() => {
+    const parent = sheetRef.current?.parentElement
+    if (!parent) return undefined
+    const measure = () => setParentHeight(parent.clientHeight)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(parent)
+    return () => observer.disconnect()
+  }, [])
+
+  // The sheet keeps one fixed height and slides by transform, so a snap never counts as a layout shift.
+  // A sideways phone has no room for a half-height panel, so there the open states fill the docked column.
+  const fullHeight = parentHeight === null ? null : docked ? parentHeight : parentHeight - FULL_GAP_PX
+  const visibleHeight = liveHeight !== null
+    ? `${liveHeight}px`
+    : snap === 'peek' || fullHeight === null
+      ? PEEK_HEIGHT
+      : snap === 'half' && !docked
+        ? `${parentHeight! / 2}px`
+        : `${fullHeight}px`
+  const hidden = fullHeight === null ? `calc(100% - ${visibleHeight})` : `calc(${fullHeight}px - ${visibleHeight})`
 
   useImperativeHandle(ref, () => ({ focusHandle: () => handleRef.current?.focus() }), [])
 
@@ -75,7 +99,7 @@ const BottomSheet = forwardRef<BottomSheetHandle, BottomSheetProps>(function Bot
   // and still follows a fast mouse drag that leaves the handle between two move events.
   function onPointerDown(event: PointerEvent) {
     if (event.button !== 0 || !sheetRef.current) return
-    const state = { startY: event.clientY, startHeight: sheetRef.current.offsetHeight, active: false, height: null as number | null }
+    const state = { startY: event.clientY, startHeight: visibleNow(sheetRef.current), active: false, height: null as number | null }
     const samples: PointerSample[] = [{ y: event.clientY, t: event.timeStamp }]
 
     const move = (e: globalThis.PointerEvent) => {
@@ -148,9 +172,9 @@ const BottomSheet = forwardRef<BottomSheetHandle, BottomSheetProps>(function Bot
     <section
       ref={sheetRef}
       aria-label={label}
-      style={{ height: liveHeight ?? heights[snap], minHeight: PEEK_HEIGHT }}
+      style={{ height: fullHeight ?? (docked ? '100%' : `calc(100% - ${FULL_GAP_PX}px)`), transform: `translateY(${hidden})` }}
       className={`absolute z-30 flex flex-col border-gray-200 bg-white shadow-[0_-8px_24px_rgb(0_0_0/0.15)] ${position}
-        ${liveHeight === null ? 'transition-[height] duration-300 ease-out motion-reduce:transition-none' : ''}`}
+        ${liveHeight === null ? 'transition-transform duration-300 ease-out motion-reduce:transition-none' : ''}`}
       data-snap={snap}
       data-docked={docked}
     >
@@ -179,7 +203,8 @@ const BottomSheet = forwardRef<BottomSheetHandle, BottomSheetProps>(function Bot
         ref={scrollRef}
         data-testid="sheet-scroll"
         {...inertProps}
-        className={`min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[calc(env(safe-area-inset-bottom)+1rem)] ${stickyHeader ? '' : 'border-t border-gray-100'} ${peeking ? 'invisible' : ''}`}
+        style={{ paddingBottom: `calc(${hidden} + env(safe-area-inset-bottom) + 1rem)` }}
+        className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${stickyHeader ? '' : 'border-t border-gray-100'} ${peeking ? 'invisible' : ''}`}
       >
         {children}
       </div>

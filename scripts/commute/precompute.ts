@@ -37,13 +37,18 @@ function loadCentroids(): Centroid[] {
 
 class UnconnectedError extends Error {}
 
+// A centroid that snaps onto a service road (airport lanes, parking aisles) makes Valhalla's matrix return no times at all, while a single route still works, so snap to public roads only.
+function toLocation(c: Centroid) {
+  return { lat: c.lat, lon: c.lon, radius: 200, search_filter: { min_road_class: 'residential' } }
+}
+
 // Valhalla rejects the whole matrix with error 170 or 171 when any location sits on a road network island, so that is not worth retrying.
 const UNCONNECTED_CODES = new Set([170, 171])
 
 async function matrixToWork(homes: Centroid[], work: Centroid): Promise<(number | null)[]> {
   const body = {
-    sources: homes.map((h) => ({ lat: h.lat, lon: h.lon })),
-    targets: [{ lat: work.lat, lon: work.lon }],
+    sources: homes.map(toLocation),
+    targets: [toLocation(work)],
     costing: 'auto',
   }
   for (let attempt = 1; ; attempt++) {

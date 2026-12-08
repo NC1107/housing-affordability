@@ -155,7 +155,7 @@ function SummaryTab(props: AreaPanelProps) {
       {!props.stacked && <p className="text-base font-semibold leading-snug text-gray-900" data-testid="verdict">{props.verdict.headline}</p>}
       {props.boundaryStatus && <p className="text-xs italic text-gray-700">{props.boundaryStatus}</p>}
       <SummaryBlock {...props} />
-      <CollapsibleSection title="Area details" defaultExpanded={false} badge={props.stats ? formatNumber(props.stats.zipCount) : undefined}>
+      <CollapsibleSection title="Area details" defaultExpanded={false} badge={props.counts ? formatNumber(props.counts.withData) : props.stats ? formatNumber(props.stats.zipCount) : undefined}>
         <HousingSummary stats={props.stats} counts={props.counts} loading={props.loading} tenure={props.affordability.tenure} context={props.context} stateName={props.stateName} />
       </CollapsibleSection>
       <SponsorCard state={props.stateCode} />

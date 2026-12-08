@@ -153,6 +153,17 @@ const LABEL_MIN_ZOOM: Record<string, number> = {
   label_town: 7,
   label_village: 10,
   label_other: 9,
+  // The dark style names the same label layers differently.
+  place_country_other: 5,
+  place_country_minor: 5,
+  place_country_major: 5,
+  place_state: 7,
+  place_city_large: 5,
+  place_city: 5,
+  place_town: 7,
+  place_village: 10,
+  place_suburb: 11,
+  place_other: 9,
 }
 // The natural-earth shading and the planet-scale vector tiles are the heaviest downloads and mean little on a phone.
 const NARROW_VECTOR_MIN_ZOOM = 4
@@ -233,7 +244,7 @@ export function swapBasemap(map: MapLibreMap, style: string | StyleSpecification
 export function recolorPlainStyle(map: MapLibreMap, theme: MapTheme): void {
   map.setPaintProperty(PLAIN_BACKGROUND_LAYER, 'background-color', PLAIN_BACKGROUND[theme])
   for (const layer of overlayLayers(theme)) {
-    for (const [property, value] of Object.entries(layer.paint ?? {})) map.setPaintProperty(layer.id, property, value)
+    for (const [property, value] of Object.entries(layer.paint ?? {})) map.setPaintProperty(layer.id, property as never, value as never)
   }
 }
 

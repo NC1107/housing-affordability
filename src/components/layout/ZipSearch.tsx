@@ -139,7 +139,7 @@ export default function ZipSearch({ entries, onActivate, onPick, className = '' 
         aria-activedescendant={showList ? `${id}-opt-${active}` : undefined}
         autoComplete="off"
         inputMode="search"
-        placeholder="Jump to a ZIP or place"
+        placeholder="ZIP or place"
         value={text}
         onChange={(e) => {
           onActivate()

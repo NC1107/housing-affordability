@@ -1162,7 +1162,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
             <h2 id="you-title" tabIndex={-1} className="text-base font-bold text-gray-900 outline-none">You</h2>
             {youPanel}
           </div>
-          <div className="relative shrink-0 border-t border-gray-200 bg-white p-3 before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-gradient-to-t before:from-white before:to-transparent">
+          <div className="shrink-0 border-t border-gray-200 bg-white p-3">
             <TakeHomeCard budget={budget} localTaxNote={localTaxNote} />
           </div>
         </section>

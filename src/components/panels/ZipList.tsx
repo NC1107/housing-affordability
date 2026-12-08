@@ -59,8 +59,7 @@ const Row = memo(function Row({ entry, tier, hasIncome, tenure, highlighted, pin
             <span className="min-w-0 truncate text-xs text-gray-600">{entry.name}</span>
           </span>
           <span className="mt-0.5 flex items-center gap-2 text-xs text-gray-700">
-            {hasIncome && <TierBadge tier={tier} />}
-            {lowConfidence && <span className="text-gray-600">Low confidence</span>}
+            {hasIncome ? <TierBadge tier={tier} lowConfidence={lowConfidence} /> : lowConfidence && <span className="text-gray-600">Low confidence</span>}
           </span>
         </span>
         <span className="shrink-0 text-right text-sm tabular-nums text-gray-900">

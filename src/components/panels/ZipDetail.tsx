@@ -143,21 +143,21 @@ export default function ZipDetail({ entry, affordability, hasIncome, backLabel, 
 
       {hasIncome && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-900">
-          <span className="whitespace-nowrap"><span className="text-gray-700">Buy: </span><TierBadge tier={buyTier} /></span>
-          <span className="whitespace-nowrap"><span className="text-gray-700">Rent: </span><TierBadge tier={rentTier} /></span>
+          <span className="whitespace-nowrap"><span className="text-gray-700">Buy: </span><TierBadge tier={buyTier} lowConfidence={!isReliable(entry.quality, 'value')} /></span>
+          <span className="whitespace-nowrap"><span className="text-gray-700">Rent: </span><TierBadge tier={rentTier} lowConfidence={!isReliable(entry.quality, 'rent')} /></span>
           <InfoTip term="comfortable-price" label="About these tiers">
             Based on {formatCurrency(affordability.annualIncome ?? 0)} annual income and {affordability.comfortPct}% of take-home pay.
           </InfoTip>
         </div>
       )}
 
-      <div className="flex flex-wrap gap-2">
+      <div className="grid grid-cols-2 gap-2">
         {onSetWorkZip && !isWorkZip && (
-          <button type="button" onClick={() => onSetWorkZip(entry.zip)} className="ctl rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-blue-700 hover:bg-gray-50">
+          <button type="button" onClick={() => onSetWorkZip(entry.zip)} className="ctl rounded-lg border border-gray-300 bg-white px-3 py-1 text-center text-sm font-medium leading-tight text-blue-700 hover:bg-gray-50">
             Use as my work location
           </button>
         )}
-        <button type="button" aria-pressed={inCompare} onClick={onToggleCompare} className="ctl rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-blue-700 hover:bg-gray-50">
+        <button type="button" aria-pressed={inCompare} onClick={onToggleCompare} className="ctl rounded-lg border border-gray-300 bg-white px-3 py-1 text-center text-sm font-medium leading-tight text-blue-700 hover:bg-gray-50">
           {inCompare ? 'Remove from compare' : 'Add to compare'}
         </button>
       </div>

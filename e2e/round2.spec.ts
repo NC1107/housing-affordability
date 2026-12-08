@@ -70,7 +70,7 @@ test.describe('Phone sheet behaviour', () => {
     await expect(page.getByTestId('map-empty-state')).toHaveCount(0)
   })
 
-  test('the full table leads with tier and price and hints that it scrolls', async ({ page }) => {
+  test('the full table leads with price and tier and hints that it scrolls', async ({ page }) => {
     await page.goto('/?inc=150000&view=state&state=CO')
     await expect(page.getByTestId('sheet-peek')).toContainText('ZIPs', { timeout: 30000 })
     await handle(page).click()
@@ -79,9 +79,9 @@ test.describe('Phone sheet behaviour', () => {
     await expect(sheet(page)).toHaveAttribute('data-snap', 'full')
     const table = sheet(page).getByRole('table', { name: /full view/ })
     const headers = (await table.locator('thead th').allInnerTexts()).map((h) => h.replace(/[↑↓]/g, '').trim())
-    expect(headers.slice(0, 3)).toEqual(['ZIP', 'Tier', 'Home value'])
+    expect(headers.slice(0, 3)).toEqual(['ZIP', 'Home value', 'Tier'])
     await expect(sheet(page).getByTestId('table-scroll-cue')).toBeVisible()
-    const header = table.locator('thead th').nth(1).getByRole('button')
+    const header = table.locator('thead th').nth(2).getByRole('button')
     expect((await header.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     const row = table.locator('tbody tr').first().locator('td').first()
     expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44)
@@ -189,8 +189,9 @@ test.describe('Keyboard and focus', () => {
     const dialog = page.getByRole('dialog')
     const first = (await dialog.boundingBox())!.height
     await dialog.getByLabel('Annual income (before tax)').fill('90000')
-    await dialog.getByRole('button', { name: 'Continue' }).click()
+    await dialog.getByRole('button', { name: 'Continue' }).click({ force: true })
     expect((await dialog.boundingBox())!.height).toBe(first)
+    await dialog.getByLabel('State').selectOption('CO')
     await dialog.getByRole('button', { name: 'Continue' }).click()
     expect((await dialog.boundingBox())!.height).toBe(first)
   })

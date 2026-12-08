@@ -71,7 +71,7 @@ test.describe('Onboarding', () => {
 
   test('asks for an income before moving on', async ({ page }) => {
     await page.goto('/')
-    await dialogOf(page).getByRole('button', { name: 'Continue' }).click()
+    await dialogOf(page).getByRole('button', { name: 'Continue' }).click({ force: true })
     await expect(dialogOf(page).getByRole('alert')).toContainText('Enter your income')
     await expect(dialogOf(page).getByRole('heading', { name: 'Your income' })).toBeVisible()
   })

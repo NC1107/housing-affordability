@@ -403,3 +403,14 @@ body.tool-page {
   background: var(--color-blue-600);
   box-shadow: 0 0 0 1px var(--color-blue-700);
 }
+
+/* Fading the whole slider dropped its track below 3:1, so a disabled one only loses its accent colour. */
+.range-input:disabled::-webkit-slider-thumb {
+  background: var(--color-gray-500);
+  box-shadow: 0 0 0 1px var(--color-gray-500);
+}
+
+.range-input:disabled::-moz-range-thumb {
+  background: var(--color-gray-500);
+  box-shadow: 0 0 0 1px var(--color-gray-500);
+}

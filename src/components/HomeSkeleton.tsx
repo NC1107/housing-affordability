@@ -16,7 +16,7 @@ export default function HomeSkeleton() {
             <circle cx="11" cy="11" r="7" />
             <path d="m20 20-3.5-3.5" />
           </svg>
-          Jump to a ZIP or place
+          ZIP or place
         </div>
         <span aria-hidden="true" className="size-9 shrink-0 md:hidden" />
       </header>

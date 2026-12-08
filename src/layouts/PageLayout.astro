@@ -24,9 +24,20 @@ const widthClass = rail ? 'max-w-[90rem]' : wide ? 'max-w-4xl' : 'max-w-3xl'
       <div class:list={['mx-auto flex items-center justify-between gap-3 py-1.5', widthClass]}>
         <a href="/" class="inline-flex min-h-11 items-center text-lg font-bold text-gray-900">{SITE.name}</a>
         <nav aria-label="Primary" class="flex items-center gap-1 whitespace-nowrap text-sm font-medium sm:gap-2">
-          <a href="/metro" class="nav-link hidden sm:inline-flex">Metro guides</a>
+          <a href="/metro" class="nav-link hidden md:inline-flex">Metro guides</a>
           <a href="/glossary" class="nav-link hidden md:inline-flex">Glossary</a>
           <a href="/methodology" class="nav-link hidden md:inline-flex">Methodology</a>
+          <details class="relative md:hidden" data-testid="page-menu">
+            <summary class="nav-link inline-flex cursor-pointer list-none items-center gap-1 [&::-webkit-details-marker]:hidden">
+              Menu
+              <svg class="size-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 5 5 5-5" /></svg>
+            </summary>
+            <ul class="absolute right-0 top-full z-40 mt-1 w-48 list-none rounded-xl border border-gray-200 bg-white p-1 shadow-lg">
+              <li><a href="/metro" class="nav-link flex">Metro guides</a></li>
+              <li><a href="/glossary" class="nav-link flex">Glossary</a></li>
+              <li><a href="/methodology" class="nav-link flex">Methodology</a></li>
+            </ul>
+          </details>
           <a href="/" class="nav-link inline-flex !text-blue-700 hover:!text-blue-900"><span class="sm:hidden">Open map</span><span class="hidden sm:inline">Open the map</span></a>
           <ThemeButton client:only="react">
             <div slot="fallback" class="size-9 pointer-coarse:size-11" aria-hidden="true"></div>

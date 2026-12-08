@@ -14,27 +14,27 @@ const tierLabel = Object.fromEntries(TIER_OPTIONS.map((o) => [o.value, o.label])
 const money = (value: number | null) => formatCurrency(value, NONE)
 const moneyCsv = (value: number | null) => (value === null ? null : Math.round(value))
 
-function TierBadge({ tier }: { tier: AffordabilityTier }) {
+function TierBadge({ tier, lowConfidence }: { tier: AffordabilityTier; lowConfidence: boolean }) {
   const palette = MAP_PALETTES[useResolvedTheme()]
   return (
     <span className="inline-flex items-center gap-1.5">
       <span
         aria-hidden="true"
-        className="h-2.5 w-2.5 rounded-full border border-gray-400"
+        className="h-2.5 w-2.5 shrink-0 rounded-full border border-gray-400"
         style={{ backgroundColor: tier === 'unknown' ? 'transparent' : palette.tierFill[tier] }}
       />
-      {tierLabel[tier]}
+      {lowConfidence && tier !== 'unknown' ? `${tierLabel[tier]}, low confidence` : tierLabel[tier]}
     </span>
   )
 }
 
-function zipColumns(opts: { tenure: Tenure; showDrive: boolean; showIncome: boolean; showTrend: boolean }): Column<ZipRow>[] {
+function zipColumns(opts: { tenure: Tenure; showDrive: boolean; showIncome: boolean; showTrend: boolean; compact: boolean }): Column<ZipRow>[] {
   const columns: Column<ZipRow>[] = [
     { key: 'zip', label: 'ZIP', sticky: true, sort: (r) => r.zip, csv: (r) => r.zip, cell: (r) => (
         <span className="font-mono text-gray-900">
           {r.zip}
           {r.pinned && <span className="ml-2 rounded bg-blue-100 px-1.5 py-0.5 font-sans text-xs text-blue-800">Your ZIP</span>}
-          {r.lowConfidence && <span className="ml-2 font-sans text-xs text-gray-500" title="The survey margin of error is large for this ZIP">low confidence</span>}
+          {r.lowConfidence && !opts.compact && <span className="ml-2 font-sans text-xs text-gray-500" title="The survey margin of error is large for this ZIP">low confidence</span>}
         </span>
       ) },
     { key: 'city', label: 'City', sort: (r) => r.city.toLowerCase() || null, csv: (r) => r.city, cell: (r) => r.city || NONE },
@@ -45,7 +45,7 @@ function zipColumns(opts: { tenure: Tenure; showDrive: boolean; showIncome: bool
       title: `How this ZIP's median ${opts.tenure === 'rent' ? 'rent' : 'home value'} compares with your budget`,
       sort: (r) => tierRank(r.tier),
       csv: (r) => tierLabel[r.tier],
-      cell: (r) => <TierBadge tier={r.tier} />,
+      cell: (r) => <TierBadge tier={r.tier} lowConfidence={r.lowConfidence} />,
     },
     {
       key: 'value',
@@ -160,10 +160,11 @@ export function ZipFullTable({ entries, tierByZip, affordability, commuteTimes, 
       showDrive: commuteTimes !== null,
       showIncome: rows.some((r) => r.medianHouseholdIncome !== null),
       showTrend: rows.some((r) => r.appreciation5yr !== null),
+      compact: narrow,
     })
-    // On a phone only the pinned ZIP column and about one more fit, so the two figures that decide fit come first.
+    // On a phone only the pinned ZIP column and about one more fit, so the price comes right after it and the tier, which wraps, follows.
     if (!narrow) return all
-    const first = ['zip', 'tier', tenure === 'rent' ? 'rent' : 'value', 'payment']
+    const first = ['zip', tenure === 'rent' ? 'rent' : 'value', 'tier', 'payment']
     return [...first.flatMap((key) => all.filter((c) => c.key === key)), ...all.filter((c) => !first.includes(c.key))]
   }, [rows, tenure, commuteTimes, narrow])
   const activate = useCallback(

@@ -117,7 +117,8 @@ for (const theme of THEMES) {
         await expect(dialog).toBeVisible()
         await expectNoViolations(page, 'onboarding step 1')
         await dialog.getByLabel('Annual income (before tax)').fill('90000')
-        await dialog.getByRole('button', { name: 'Continue' }).click()
+        // aria-disabled until a state is chosen, but pressing it still explains why.
+        await dialog.getByRole('button', { name: 'Continue' }).click({ force: true })
         await expect(dialog.getByRole('alert')).toContainText('Choose your state')
         await expectNoViolations(page, 'onboarding step 1 with the state error')
         await dialog.getByLabel('State').selectOption('CO')

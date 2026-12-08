@@ -95,9 +95,9 @@ export function IncomeStep({ inputs, onPatch, incomeMissing, stateSkipped, state
           >
             <option value="">Choose your state</option>
             {STATE_CODES.map((code) => <option key={code} value={code}>{stateName(code)}</option>)}
-            <option value={SKIP_STATE}>Skip: federal and payroll tax only</option>
+            <option value={SKIP_STATE}>Not sure: federal and payroll tax only</option>
           </select>
-          {stateMissing && <p id={`${id}-state-msg`} role="alert" className="mt-1 text-xs text-red-700">Choose your state so state income tax is included, or skip it.</p>}
+          {stateMissing && <p id={`${id}-state-msg`} role="alert" className="mt-1 text-xs text-red-700">Choose your state so state income tax is included, or pick Not sure.</p>}
         </div>
       </div>
       <div aria-live="polite" className="rounded-lg border border-blue-300 bg-blue-50 p-3">
@@ -193,7 +193,7 @@ export function WorkStep({ workZip, minutes, onZip, onMinutes, status }: WorkSte
           disabled={!workZip}
           aria-valuetext={`${minutes} minutes`}
           onChange={(e) => onMinutes(Number(e.target.value))}
-          className="range-input h-6 w-full disabled:opacity-50 pointer-coarse:h-11"
+          className="range-input h-6 w-full disabled:cursor-not-allowed pointer-coarse:h-11"
         />
       </div>
       {status}
@@ -209,6 +209,16 @@ function Row({ label, tip, note, children }: { label: string; tip?: ReactNode; n
       {note && <dd className="text-xs text-gray-700">{note}</dd>}
     </div>
   )
+}
+
+/** What the figure needs, and how it stands against the cash the visitor said they have. */
+function cashNote(needed: number, comfortable: number, inputs: AffordabilityInputs): string {
+  const basis = `At the comfortable price of ${formatCurrency(comfortable)}: ${inputs.assumedDownPct}% down plus closing.`
+  const held = inputs.cashForDownPayment
+  if (held === null || held <= 0) return basis
+  const gap = Math.round(needed - held)
+  if (gap > 0) return `${basis} ${formatCurrency(gap)} more than your ${formatCurrency(held)}.`
+  return `${basis} Your ${formatCurrency(held)} covers it.`
 }
 
 interface StandingStepProps {
@@ -237,9 +247,15 @@ export function StandingStep({ standing, inputs, workZip, minutes, loading, data
         <Row label={renting ? 'Comfortable rent' : 'Comfortable price'} tip={<InfoTip term="comfortable-price" />}>{money(standing.comfortable)}</Row>
         <Row label={renting ? 'Lender max rent' : 'Lender max'} tip={debtNote ? <InfoTip label="About the lender max">{debtNote}</InfoTip> : <InfoTip term="lender-max" />}>{money(standing.lenderMax)}</Row>
         {standing.cashNeeded !== null && (
-          <Row label="Cash needed" note={`At ${money(standing.comfortable)}: ${inputs.assumedDownPct}% down plus closing`} tip={<InfoTip term="closing-costs" />}>{formatCurrency(standing.cashNeeded)}</Row>
+          <Row label="Cash needed" note={cashNote(standing.cashNeeded, standing.comfortable, inputs)} tip={<InfoTip term="closing-costs" />}>{formatCurrency(standing.cashNeeded)}</Row>
         )}
       </dl>
+
+      {standing.workZipTaxState && (
+        <p className="text-xs text-gray-700" data-testid="work-zip-tax-note">
+          Take-home includes {stateName(standing.workZipTaxState)} income tax, taken from your work ZIP because no state was chosen.
+        </p>
+      )}
 
       <section aria-labelledby="onb-bar-title">
         <h3 id="onb-bar-title" className="mb-2 text-sm font-semibold text-gray-900">ZIPs {scope}</h3>

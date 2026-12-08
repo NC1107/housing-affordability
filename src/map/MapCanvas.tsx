@@ -142,11 +142,24 @@ function MapCanvas(props: MapViewProps) {
     // The expanded credit wraps to two lines on a phone and crowds the legend on a touch screen, so those keep the (i) button.
     const compactCredit = narrowRef.current || window.matchMedia('(pointer: coarse)').matches
     instance.addControl(new AttributionControl({ compact: compactCredit ? true : undefined }), 'bottom-right')
-    // MapLibre opens the compact credit on first render, which wraps to two lines on a phone.
+    // MapLibre opens the compact credit on first render and again when the basemap's sources arrive, which wraps to two
+    // lines on a phone and runs under the legend, so it is closed again until the visitor opens it.
+    let stopCollapsing = () => {}
     if (compactCredit) {
       const credit = container.querySelector('.maplibregl-ctrl-attrib')
-      credit?.removeAttribute('open')
-      credit?.classList.remove('maplibregl-compact-show')
+      // Only touch what is set: rewriting an unchanged attribute still queues a mutation, which would loop the observer.
+      const collapse = () => {
+        if (credit?.hasAttribute('open')) credit.removeAttribute('open')
+        if (credit?.classList.contains('maplibregl-compact-show')) credit.classList.remove('maplibregl-compact-show')
+      }
+      collapse()
+      if (credit) {
+        const observer = new MutationObserver(collapse)
+        observer.observe(credit, { attributes: true, attributeFilter: ['open', 'class'] })
+        stopCollapsing = () => observer.disconnect()
+        credit.addEventListener('pointerdown', stopCollapsing, { once: true, capture: true })
+        credit.addEventListener('keydown', stopCollapsing, { once: true, capture: true })
+      }
     }
     instance.addControl(new NavigationControl({ showCompass: false }), 'top-right')
 
@@ -199,6 +212,7 @@ function MapCanvas(props: MapViewProps) {
 
     return () => {
       disposed = true
+      stopCollapsing()
       clearTimeout(retryTimer)
       window.removeEventListener('online', onOnline)
       interactionsRef.current?.popup.remove()
@@ -229,7 +243,7 @@ function MapCanvas(props: MapViewProps) {
   useEffect(() => {
     if (!map) return
     // The basemap's dark country name would sit on the deepest fills, and the fills already say "United States".
-    const countryLabels = map.getStyle().layers.filter((layer) => layer.id.startsWith('label_country')).map((layer) => layer.id)
+    const countryLabels = map.getStyle().layers.filter((layer) => /^(label|place)_country/.test(layer.id)).map((layer) => layer.id)
     setVisible(map, countryLabels, view.kind === 'empty')
     setVisible(map, STATE_LAYERS, showChoropleth)
     setVisible(map, ZIP_LAYERS, showZipLayers)

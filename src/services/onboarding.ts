@@ -74,6 +74,8 @@ export interface Standing {
   tenure: AffordabilityInputs['tenure']
   takeHomeMonthly: number
   stateTaxIncluded: boolean
+  /** Set when the state income tax came from the work ZIP because the visitor named no state, so the summary can say so. */
+  workZipTaxState: string | null
   /** Price when buying, monthly rent when renting. */
   comfortable: number
   lenderMax: number
@@ -259,6 +261,7 @@ export function computeStanding(
     tenure: inputs.tenure,
     takeHomeMonthly: budget.takeHome.takeHomeMonthly,
     stateTaxIncluded: budget.stateTaxIncluded,
+    workZipTaxState: taxState?.source === 'work-zip' ? taxState.state : null,
     comfortable,
     lenderMax,
     cashNeeded: renting ? null : financePurchase(comfortable, { ...inputs, cashForDownPayment: null }).cashNeeded,

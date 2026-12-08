@@ -161,6 +161,8 @@ export default function Onboarding({
   }
 
   const lastStep = step === STEPS.length - 1
+  // Still focusable so pressing it explains what is missing, but it reads as unavailable until income and a state choice exist.
+  const continueBlocked = step === 0 && (!inputs.annualIncome || (!inputs.residenceState && !stateSkipped))
   const progress = `Step ${step + 1} of ${STEPS.length}`
   const commuteNote = workZip && commute && commute.status !== 'ready' ? describeCommuteLookup(commute, workZip) : null
 
@@ -219,7 +221,7 @@ export default function Onboarding({
         </div>
 
         <footer className="grid grid-cols-1 gap-2 border-t border-gray-200 px-4 py-3 sm:flex sm:flex-row-reverse sm:flex-wrap sm:items-center sm:justify-between sm:px-6">
-          {!lastStep && <button type="button" onClick={next} className={PRIMARY}>Continue</button>}
+          {!lastStep && <button type="button" onClick={next} aria-disabled={continueBlocked} className={`${PRIMARY} aria-disabled:opacity-60`}>Continue</button>}
           {lastStep && <button type="button" onClick={() => close(() => onFinish('map', result()))} className={PRIMARY}>See the map</button>}
           {step === 2 && (
             <button type="button" onClick={() => { changeWork(null); setStep(3) }} className={SECONDARY}>Skip, show everywhere</button>

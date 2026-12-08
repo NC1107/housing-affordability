@@ -21,3 +21,13 @@ export function calculateStateIncomeTax(
   const taxable = Math.max(0, incomeTaxWages - rule.standardDeduction[group] - exemption)
   return applyBrackets(taxable, rule.brackets[group])
 }
+
+/**
+ * California State Disability Insurance for 2026: 1.3% of all wages, with no wage cap since 2024
+ * (California EDD, "SDI withholding rate"). Other states' payroll programs are smaller and not modeled.
+ */
+export const CA_SDI_RATE = 0.013
+
+export function calculateStatePayrollTax(wages: number, state: StateCode): number {
+  return state === 'CA' ? wages * CA_SDI_RATE : 0
+}

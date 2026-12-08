@@ -24,6 +24,13 @@ export interface ShareState {
   currentZip: string | null
   workZip: string | null
   commuteMinutes: number
+  /** Own property tax rate in percent and insurance in dollars a year; null uses the local figures. */
+  propertyTaxRate: number | null
+  annualInsurance: number | null
+  hoaMonthly: number
+  manualMaxPrice: number | null
+  monthlySpending: number
+  includeSpending: boolean
   view: ShareView | null
   state: string | null
   zip: string | null
@@ -38,6 +45,13 @@ const MAX_INCOME = 2_000_000
 const MAX_DEBTS = 50_000
 const MAX_CASH = 50_000_000
 const MAX_RENT = 50_000
+const MAX_INSURANCE = 100_000
+const MAX_HOA = 10_000
+const MAX_SPENDING = 50_000
+const MAX_PRICE = 100_000_000
+export const HOA_STEP = 10
+export const SPENDING_STEP = 50
+export const PRICE_STEP = 1000
 
 const FILING_TO_PARAM: Record<FilingStatus, string> = {
   single: 'single',
@@ -78,6 +92,7 @@ function parseZip(raw: string | null): string | null {
   return raw && /^\d{5}$/.test(raw) ? raw : null
 }
 
+/** Accepts the fragment form ("inc=1&...") and the older query form ("?inc=1&..."). */
 export function decodeShareState(search: string, defaults: AffordabilityInputs): ShareState {
   const params = new URLSearchParams(search)
 
@@ -93,6 +108,11 @@ export function decodeShareState(search: string, defaults: AffordabilityInputs):
   const term = parseNumber(params.get('term'))
   const comfort = parseNumber(params.get('cp'))
   const minutes = parseNumber(params.get('mins'))
+  const taxRate = parseNumber(params.get('ptr'))
+  const insurance = parseNumber(params.get('ins'))
+  const hoa = parseNumber(params.get('hoa'))
+  const maxPrice = parseNumber(params.get('max'))
+  const spending = parseNumber(params.get('spend'))
 
   const view = params.get('view')
   const filing = params.get('fil')
@@ -115,6 +135,12 @@ export function decodeShareState(search: string, defaults: AffordabilityInputs):
     currentZip: parseZip(params.get('cur')),
     workZip: parseZip(params.get('work')),
     commuteMinutes: minutes !== null ? clampCommuteMinutes(minutes) : DEFAULT_COMMUTE_MINUTES,
+    propertyTaxRate: taxRate !== null && taxRate >= 0 ? clamp(Math.round(taxRate * 100) / 100, 0, 10) : null,
+    annualInsurance: insurance !== null && insurance >= 0 ? clamp(Math.round(insurance), 0, MAX_INSURANCE) : null,
+    hoaMonthly: hoa !== null ? clamp(roundTo(hoa, HOA_STEP), 0, MAX_HOA) : defaults.hoaMonthly,
+    manualMaxPrice: maxPrice !== null && maxPrice > 0 ? clamp(roundTo(maxPrice, PRICE_STEP), PRICE_STEP, MAX_PRICE) : null,
+    monthlySpending: spending !== null ? clamp(roundTo(spending, SPENDING_STEP), 0, MAX_SPENDING) : defaults.monthlySpending,
+    includeSpending: params.get('sp') === '1',
     view: view === 'nationwide' || view === 'state' || view === 'zip' ? view : null,
     state: parseStateCode(params.get('state'), MAP_STATES),
     zip: parseZip(params.get('zip')),
@@ -149,6 +175,12 @@ export function encodeShareState(state: ShareState): string {
     params.set('work', workZip)
     params.set('mins', String(clampCommuteMinutes(state.commuteMinutes)))
   }
+  if (state.propertyTaxRate !== null) params.set('ptr', String(clamp(Math.round(state.propertyTaxRate * 100) / 100, 0, 10)))
+  if (state.annualInsurance !== null) params.set('ins', String(clamp(Math.round(state.annualInsurance), 0, MAX_INSURANCE)))
+  if (state.hoaMonthly > 0) params.set('hoa', String(clamp(roundTo(state.hoaMonthly, HOA_STEP), 0, MAX_HOA)))
+  if (state.manualMaxPrice !== null && state.manualMaxPrice > 0) params.set('max', String(clamp(roundTo(state.manualMaxPrice, PRICE_STEP), PRICE_STEP, MAX_PRICE)))
+  if (state.monthlySpending > 0) params.set('spend', String(clamp(roundTo(state.monthlySpending, SPENDING_STEP), 0, MAX_SPENDING)))
+  if (state.includeSpending) params.set('sp', '1')
   if (state.view === 'nationwide' || state.view === 'state' || state.view === 'zip') {
     params.set('view', state.view)
     const stateCode = parseStateCode(state.state, MAP_STATES)
@@ -176,22 +208,34 @@ export function applyShareState(base: AffordabilityInputs, shared: ShareState): 
     currentRent: shared.currentRent,
     frontDtiPct: shared.frontDtiPct,
     backDtiPct: shared.backDtiPct,
+    propertyTaxRate: shared.propertyTaxRate,
+    annualInsurance: shared.annualInsurance,
+    hoaMonthly: shared.hoaMonthly,
+    manualMaxPrice: shared.manualMaxPrice,
+    monthlySpending: shared.monthlySpending,
+    includeSpending: shared.includeSpending,
   }
 }
 
-/** The sentence the copy confirmation shows, listing exactly what the link holds and how it was rounded. */
+/** The sentence the copy confirmation shows, listing every field the link holds and how it was rounded. */
 export function describeShareContents(state: ShareState): string {
   const parts: string[] = []
   if (state.income !== null && state.income > 0) parts.push(`income ${formatCurrency(roundTo(state.income, INCOME_STEP))} (rounded to $1,000)`)
   if (state.cash !== null && state.cash > 0) parts.push(`cash ${formatCurrency(roundTo(state.cash, CASH_STEP))} (rounded to $1,000)`)
   if (state.currentRent !== null && state.currentRent > 0) parts.push(`current rent ${formatCurrency(roundTo(state.currentRent, RENT_STEP))} (rounded to $50)`)
-  parts.push('debts, loan and filing settings')
+  parts.push(`debts ${formatCurrency(roundTo(state.monthlyDebts, DEBT_STEP))} a month (rounded to $50)`)
+  parts.push('loan, filing and state settings')
+  if (state.propertyTaxRate !== null || state.annualInsurance !== null) parts.push('your property tax and insurance figures')
+  if (state.hoaMonthly > 0) parts.push('HOA dues')
+  if (state.manualMaxPrice !== null) parts.push('your own price limit')
+  if (state.monthlySpending > 0 || state.includeSpending) parts.push('monthly spending')
   if (state.workZip) parts.push(`work ZIP ${state.workZip} with a ${clampCommuteMinutes(state.commuteMinutes)} minute drive filter`)
   if (state.currentZip) parts.push(`current ZIP ${state.currentZip}`)
   parts.push('the map view')
   return `Link copied. It holds ${parts.join(', ')}. No address or name.`
 }
 
+/** The state travels in the fragment, which browsers never send to a server. */
 export function buildShareUrl(origin: string, pathname: string, state: ShareState): string {
-  return `${origin}${pathname}?${encodeShareState(state)}`
+  return `${origin}${pathname}#${encodeShareState(state)}`
 }

@@ -15,6 +15,7 @@ import { TabList, TabPanel, type TabDef } from './layout/Tabs'
 import TopBar, { ShareButton, Stepper, type StepId, type StepState } from './layout/TopBar'
 import ZipSearch from './layout/ZipSearch'
 import { defaultOnboardingSlot } from './onboarding/defaultSlot'
+import { describeTaxStateSource, resolveTaxState } from '../services/taxState'
 import { computeStanding, shouldShowOnboarding } from '../services/onboarding'
 import type { OnboardingAction, OnboardingResult } from './onboarding/Onboarding'
 import type { AppProps } from './onboardingSlot'
@@ -115,8 +116,18 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
 
   const hasIncome = userInputs.annualIncome !== null && userInputs.annualIncome > 0
   const workLocation = work.location
-  // Tax residence is where the user lives, so neither the work ZIP nor a view that only shows the work state may set it.
-  const autoState = selection.stateIsWorkFallback ? null : asStateCode(selectedState)
+  const entryByZip = useMemo(() => new Map(allEntries.map((e) => [e.zip, e])), [allEntries])
+  // Tax residence is where the user lives; the work ZIP's state is only the last resort, so a commuter still gets a state tax.
+  const taxState = useMemo(
+    () => resolveTaxState({
+      chosen: userInputs.residenceState,
+      currentZipState: asStateCode(currentZip ? entryByZip.get(currentZip)?.state : null),
+      viewedState: selection.stateIsWorkFallback ? null : asStateCode(selectedState),
+      workZipState: asStateCode(workLocation?.state),
+    }),
+    [userInputs.residenceState, currentZip, entryByZip, selection.stateIsWorkFallback, selectedState, workLocation],
+  )
+  const autoState = taxState?.state ?? null
 
   const formInputs = useMemo<AffordabilityInputs>(
     () => ({ ...userInputs, residenceState: userInputs.residenceState ?? autoState }),
@@ -135,7 +146,6 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     [settledInputs, autoState],
   )
 
-  const entryByZip = useMemo(() => new Map(allEntries.map((e) => [e.zip, e])), [allEntries])
   const entriesByState = useMemo(() => groupByState(allEntries), [allEntries])
 
   const commuteTimes =
@@ -414,6 +424,12 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       currentZip,
       workZip: workLocation?.zip ?? null,
       commuteMinutes: work.minutes,
+      propertyTaxRate: userInputs.propertyTaxRate,
+      annualInsurance: userInputs.annualInsurance,
+      hoaMonthly: userInputs.hoaMonthly,
+      manualMaxPrice: userInputs.manualMaxPrice,
+      monthlySpending: userInputs.monthlySpending,
+      includeSpending: userInputs.includeSpending,
       view,
       state: view ? selectedState : null,
       zip: view === 'zip' ? selectedZip : null,
@@ -585,7 +601,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     <YouPanel
       userInputs={userInputs}
       formInputs={formInputs}
-      autoStateSource={autoState}
+      autoStateSource={taxState && userInputs.residenceState === null ? describeTaxStateSource(taxState) : null}
       maxPrice={maxPrice}
       local={localView}
       budget={budget}

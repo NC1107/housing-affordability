@@ -8,6 +8,7 @@ It is pure TypeScript with no dependencies, so the UI can call it directly.
 - Federal income tax with the 2026 brackets and standard deductions from Rev. Proc. 2025-32 (including the 2025 law changes).
 - Social Security (6.2% up to the $184,500 wage base), Medicare (1.45%), and the 0.9% additional Medicare tax over $200,000 (single, head of household) or $250,000 (married filing jointly).
 - State income tax for all 50 states and DC, driven by one typed table in `stateData.ts`.
+- California SDI at the 2026 rate of 1.3% of all wages, with no wage cap (`CA_SDI_RATE` in `stateTax.ts`).
 - `preTaxDeductions` are treated as retirement-style contributions: they lower federal and state taxable wages, do not reduce FICA wages, and are subtracted from take-home pay.
 - All amounts are rounded to cents. `effectiveRate` is a fraction of gross income.
 
@@ -26,6 +27,6 @@ Head of household uses each state's single schedule.
 - Dependents are not modeled.
 - Income-based phase-outs of state deductions and exemptions are ignored except for Connecticut's exemption, so Wisconsin's standard deduction and Maryland's exemption apply in full at every income.
 - Tax benefit recapture in Connecticut and New York is ignored.
-- Oregon's federal tax subtraction, Pennsylvania's treatment of retirement deferrals, and state disability or family leave payroll taxes (California SDI, New York SDI and PFL, Washington PFML, and similar) are not modeled.
+- Oregon's federal tax subtraction, Pennsylvania's treatment of retirement deferrals, and the other state disability or family leave payroll taxes (New York SDI and PFL, Washington PFML, and similar) are not modeled; they are far smaller than California's.
 - Washington's capital gains tax does not apply to wages, so Washington is treated as having no income tax.
 - Income is assumed to be W-2 wages for one earner or a couple filing jointly with no other income.

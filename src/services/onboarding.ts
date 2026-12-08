@@ -9,10 +9,11 @@ import { formatCurrency } from '../utils/format'
 
 export const ONBOARDING_STORAGE_KEY = 'affordzip:onboarding-done'
 
-/** Every query parameter a share link can carry, so any one of them marks the visit as a returning view. */
+/** Every share parameter, in the fragment or the older query string, a share link can carry, so any one of them marks the visit as a returning view. */
 const SHARE_PARAMS = [
   'inc', 'fst', 'fil', 'ten', 'cp', 'cash', 'dp', 'cc', 'rent', 'fdti', 'dti',
   'cur', 'rate', 'term', 'debt', 'work', 'mins', 'view', 'state', 'zip',
+  'ptr', 'ins', 'hoa', 'max', 'spend', 'sp',
 ] as const
 
 type ReadableStorage = Pick<Storage, 'getItem'>

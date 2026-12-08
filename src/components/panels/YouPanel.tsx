@@ -94,7 +94,7 @@ export function TakeHomeCard({ budget }: { budget: HousingBudget | null }) {
           <InfoTip label="About the take-home estimate">
             {Math.round(takeHome.effectiveRate * 100)}% of gross goes to tax.
             {!budget.stateTaxIncluded && ' Pick a state, set a work ZIP or open a state to include state tax.'}
-            {' '}Local taxes, credits and deductions are not modeled.
+            {' '}California SDI is included. Local taxes, other state payroll taxes, credits and deductions are not modeled.
           </InfoTip>
         </span>
         <span className="text-lg font-semibold text-gray-900">{formatCurrency(takeHome.takeHomeMonthly)}/mo</span>
@@ -114,6 +114,7 @@ export function TakeHomeCard({ budget }: { budget: HousingBudget | null }) {
             ['Federal income tax', `${formatCurrency(takeHome.federal)}/yr`],
             ['Social Security and Medicare', `${formatCurrency(payroll)}/yr`],
             ['State income tax', budget.stateTaxIncluded ? `${formatCurrency(takeHome.state)}/yr` : 'not included'],
+            ...(takeHome.statePayroll > 0 ? [['California SDI (1.3%)', `${formatCurrency(takeHome.statePayroll)}/yr`] as const] : []),
           ] as const).map(([term, value]) => (
             <div key={term} className="flex justify-between">
               <dt>{term}</dt>

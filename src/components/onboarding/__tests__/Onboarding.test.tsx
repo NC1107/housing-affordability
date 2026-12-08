@@ -53,6 +53,38 @@ async function toStandingStep(user: ReturnType<typeof userEvent.setup>, income =
 
 afterEach(cleanup)
 
+describe('Onboarding state of residence', () => {
+  const noState = { ...BASE, residenceState: null }
+
+  it('does not default to no state tax: it asks for a state before continuing', async () => {
+    const { user } = setup({ inputs: noState })
+    expect(screen.getByLabelText('State')).toHaveValue('')
+    expect(screen.queryByRole('option', { name: /no state tax/i })).toBeNull()
+    await user.type(screen.getByLabelText(/annual income/i), '80000')
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose your state')
+    expect(screen.getByText('Step 1 of 4: Your income')).toBeInTheDocument()
+  })
+
+  it('continues once a state is chosen and includes its tax', async () => {
+    const { user, props } = setup({ inputs: noState })
+    await user.type(screen.getByLabelText(/annual income/i), '80000')
+    await user.selectOptions(screen.getByLabelText('State'), 'MD')
+    expect(props.onApply).toHaveBeenCalledWith({ residenceState: 'MD' })
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(screen.getByText('Step 2 of 4: Rent or buy')).toBeInTheDocument()
+  })
+
+  it('lets a visitor skip state tax explicitly and says so', async () => {
+    const { user } = setup({ inputs: noState })
+    await user.type(screen.getByLabelText(/annual income/i), '80000')
+    await user.selectOptions(screen.getByLabelText('State'), 'skip')
+    expect(screen.getByText(/state tax skipped/i)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(screen.getByText('Step 2 of 4: Rent or buy')).toBeInTheDocument()
+  })
+})
+
 describe('Onboarding dialog semantics', () => {
   it('is a labelled modal dialog with focus on the first field and a visible Skip', () => {
     setup()

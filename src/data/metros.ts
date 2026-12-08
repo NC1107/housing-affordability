@@ -144,11 +144,17 @@ export function toolHref(page: Pick<MetroPage, 'state'>, income: number): string
     currentZip: null,
     workZip: null,
     commuteMinutes: DEFAULT_COMMUTE_MINUTES,
+    propertyTaxRate: null,
+    annualInsurance: null,
+    hoaMonthly: 0,
+    manualMaxPrice: null,
+    monthlySpending: 0,
+    includeSpending: false,
     view: 'state',
     state: page.state,
     zip: null,
   })
-  return `/?${query}`
+  return `/#${query}`
 }
 
 /** The lowest tested income at which at least one ZIP is comfortable to buy, else the highest tested. */

@@ -1,18 +1,17 @@
-import type { LayerSpecification, Map as MapLibreMap, SourceSpecification } from 'maplibre-gl'
+import type { LayerSpecification, Map as MapLibreMap, SourceSpecification, TransformStyleFunction } from 'maplibre-gl'
 import {
-  STATE_FILL_COLOR,
   STATE_FILL_OPACITY,
-  STATE_LINE_COLOR,
   STATE_LINE_WIDTH,
-  TIER_FILL,
-  TIER_LINE,
-  ZIP_FILL_COLOR,
-  ZIP_FOCUS_COLOR,
-  ZIP_FOCUS_WIDTH,
+  stateFillColor,
+  stateLineColor,
+  zipFillColor,
   zipFillOpacity,
+  zipFocusColor,
   zipOutlineColor,
   zipOutlineOpacity,
+  ZIP_FOCUS_WIDTH,
 } from '../utils/mapExpressions'
+import { MAP_PALETTES, type MapTheme } from '../utils/mapPalette'
 import { EMPTY_COLLECTION, SOURCE } from './constants'
 
 export function overlaySources(): Record<string, SourceSpecification> {
@@ -29,32 +28,33 @@ function tierDotValue<T>(values: Record<'affordable' | 'stretch' | 'unaffordable
   return ['match', dotTier, 'affordable', values.affordable, 'stretch', values.stretch, values.unaffordable]
 }
 
-export function overlayLayers(): LayerSpecification[] {
+export function overlayLayers(theme: MapTheme = 'light'): LayerSpecification[] {
+  const palette = MAP_PALETTES[theme]
   return [
     {
       id: 'states-fill',
       type: 'fill',
       source: SOURCE.states,
-      paint: { 'fill-color': STATE_FILL_COLOR, 'fill-opacity': STATE_FILL_OPACITY },
+      paint: { 'fill-color': stateFillColor(palette), 'fill-opacity': STATE_FILL_OPACITY },
     },
     {
       id: 'states-line',
       type: 'line',
       source: SOURCE.states,
-      paint: { 'line-color': STATE_LINE_COLOR, 'line-width': STATE_LINE_WIDTH },
+      paint: { 'line-color': stateLineColor(palette), 'line-width': STATE_LINE_WIDTH },
     },
     {
       id: 'zcta-fill',
       type: 'fill',
       source: SOURCE.zcta,
-      paint: { 'fill-color': ZIP_FILL_COLOR, 'fill-opacity': zipFillOpacity(false) },
+      paint: { 'fill-color': zipFillColor(palette), 'fill-opacity': zipFillOpacity(false) },
     },
     {
       id: 'zcta-line',
       type: 'line',
       source: SOURCE.zcta,
       paint: {
-        'line-color': zipOutlineColor(false),
+        'line-color': zipOutlineColor(false, palette),
         'line-opacity': zipOutlineOpacity(false),
         'line-width': 1,
       },
@@ -63,7 +63,7 @@ export function overlayLayers(): LayerSpecification[] {
       id: 'zcta-focus',
       type: 'line',
       source: SOURCE.zcta,
-      paint: { 'line-color': ZIP_FOCUS_COLOR, 'line-width': ZIP_FOCUS_WIDTH },
+      paint: { 'line-color': zipFocusColor(palette), 'line-width': ZIP_FOCUS_WIDTH },
     },
     {
       id: 'zip-dots',
@@ -73,30 +73,70 @@ export function overlayLayers(): LayerSpecification[] {
         'circle-radius': tierDotValue({ affordable: 6, stretch: 5, unaffordable: 4 }),
         'circle-opacity': 0.85,
         'circle-stroke-width': 1,
-        'circle-color': tierDotValue(TIER_FILL),
-        'circle-stroke-color': tierDotValue(TIER_LINE),
+        'circle-color': tierDotValue(palette.tierFill),
+        'circle-stroke-color': tierDotValue(palette.tierLine),
       },
     },
   ] as unknown as LayerSpecification[]
 }
 
-function firstSymbolLayerId(map: MapLibreMap): string | undefined {
-  return map.getStyle().layers.find((layer) => layer.type === 'symbol')?.id
+/**
+ * Index of the first label layer after every road, boundary and fill, so place names stay on top.
+ * Some basemaps put a few symbol layers early (water names), which must not pull the overlay beneath the roads.
+ */
+export function overlayAnchorIndex(layers: readonly { type: string }[]): number {
+  const lastShape = layers.findLastIndex((layer) => layer.type !== 'symbol')
+  const anchor = layers.findIndex((layer, i) => i > lastShape && layer.type === 'symbol')
+  return anchor === -1 ? layers.length : anchor
 }
 
-export function addOverlay(map: MapLibreMap): void {
+export function addOverlay(map: MapLibreMap, theme: MapTheme = 'light'): void {
   for (const [id, source] of Object.entries(overlaySources())) map.addSource(id, source)
-  // Inserted below the first label layer so place names stay legible above every fill and outline.
-  const before = firstSymbolLayerId(map)
-  for (const layer of overlayLayers()) map.addLayer(layer, before)
+  // Inserted below the label layers so place names stay legible above every fill and outline.
+  const layers = map.getStyle().layers
+  const before = layers[overlayAnchorIndex(layers)]?.id
+  for (const layer of overlayLayers(theme)) map.addLayer(layer, before)
+}
+
+/** The dark basemap's labels are dim gray, which disappears against bright tier fills. */
+function brightenLabels(layers: LayerSpecification[]): LayerSpecification[] {
+  return layers.map((layer) =>
+    layer.type === 'symbol' && layer.layout && 'text-field' in layer.layout
+      ? { ...layer, paint: { ...layer.paint, 'text-color': '#e5e7eb', 'text-halo-color': '#0c0c0c', 'text-halo-width': 1.5 } }
+      : layer,
+  )
+}
+
+export function basemapTransform(theme: MapTheme): TransformStyleFunction {
+  return (_previous, next) => (theme === 'dark' ? { ...next, layers: brightenLabels(next.layers) } : next)
+}
+
+const OVERLAY_SOURCE_IDS = Object.values(SOURCE) as string[]
+
+/**
+ * Swaps the basemap in place. The overlay sources keep their data and the layers are rebuilt in the new
+ * palette, so the camera and loaded ZIP shapes survive a theme change.
+ */
+export function swapBasemap(map: MapLibreMap, styleUrl: string, theme: MapTheme): void {
+  map.setStyle(styleUrl, {
+    diff: false,
+    transformStyle: (previous, incoming) => {
+      const next = basemapTransform(theme)(previous, incoming)
+      const sources = { ...next.sources }
+      for (const id of OVERLAY_SOURCE_IDS) if (previous?.sources[id]) sources[id] = previous.sources[id]
+      const layers = [...next.layers]
+      layers.splice(overlayAnchorIndex(layers), 0, ...overlayLayers(theme))
+      return { ...next, sources, layers }
+    },
+  })
 }
 
 export function setVisible(map: MapLibreMap, layerIds: readonly string[], visible: boolean): void {
   for (const id of layerIds) map.setLayoutProperty(id, 'visibility', visible ? 'visible' : 'none')
 }
 
-export function setCommuteStyling(map: MapLibreMap, commute: boolean): void {
+export function setCommuteStyling(map: MapLibreMap, commute: boolean, theme: MapTheme = 'light'): void {
   map.setPaintProperty('zcta-fill', 'fill-opacity', zipFillOpacity(commute))
-  map.setPaintProperty('zcta-line', 'line-color', zipOutlineColor(commute))
+  map.setPaintProperty('zcta-line', 'line-color', zipOutlineColor(commute, MAP_PALETTES[theme]))
   map.setPaintProperty('zcta-line', 'line-opacity', zipOutlineOpacity(commute))
 }

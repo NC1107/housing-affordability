@@ -3,9 +3,10 @@ import { AttributionControl, Map as MapLibreMap, Marker, NavigationControl, setW
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { tierByZip as buildTierByZip } from '../utils/mapExpressions'
-import { CONTIGUOUS_US, OPENFREEMAP_STYLE_URL, SOURCE, STATE_LAYERS, ZIP_LAYERS } from './constants'
+import { basemapStyleUrl, CONTIGUOUS_US, SOURCE, STATE_LAYERS, ZIP_LAYERS } from './constants'
 import { bindInteractions, type InteractionContext, type Interactions } from './interactions'
-import { addOverlay, setCommuteStyling, setVisible } from './layers'
+import { addOverlay, basemapTransform, setCommuteStyling, setVisible, swapBasemap } from './layers'
+import { useResolvedTheme } from '../theme/useTheme'
 import type { MapViewProps } from './types'
 import { deriveMapView } from './types'
 import { useFeatureState } from './useFeatureState'
@@ -27,6 +28,10 @@ function MapCanvas(props: MapViewProps) {
   const markerRef = useRef<Marker | null>(null)
   const [map, setMap] = useState<MapLibreMap | null>(null)
   const [mapError, setMapError] = useState<string | null>(null)
+  const theme = useResolvedTheme()
+  const themeRef = useRef(theme)
+  themeRef.current = theme
+  const appliedTheme = useRef(theme)
 
   const view = deriveMapView(showChoropleth, zctaGeoJson, zipMarkers.length)
   const showZipLayers = view.kind === 'zip-polygons'
@@ -71,7 +76,8 @@ function MapCanvas(props: MapViewProps) {
     try {
       instance = new MapLibreMap({
         container,
-        style: OPENFREEMAP_STYLE_URL,
+        style: basemapStyleUrl(themeRef.current),
+        transformStyle: basemapTransform(themeRef.current),
         bounds: CONTIGUOUS_US,
         fitBoundsOptions: { padding: 10 },
         attributionControl: false,
@@ -94,7 +100,7 @@ function MapCanvas(props: MapViewProps) {
     instance.addControl(new NavigationControl({ showCompass: false }), 'top-right')
 
     instance.on('load', () => {
-      addOverlay(instance)
+      addOverlay(instance, themeRef.current)
       interactionsRef.current = bindInteractions(instance, context)
       setMap(instance)
     })
@@ -127,8 +133,17 @@ function MapCanvas(props: MapViewProps) {
   }, [map, showChoropleth, showZipLayers])
 
   useEffect(() => {
-    if (map) setCommuteStyling(map, commute)
-  }, [map, commute])
+    if (map) setCommuteStyling(map, commute, theme)
+  }, [map, commute, theme])
+
+  useEffect(() => {
+    if (!map || appliedTheme.current === theme) return
+    appliedTheme.current = theme
+    swapBasemap(map, basemapStyleUrl(theme), theme)
+    // A new style drops feature state and visibility, so the effects keyed on `map` run again once it has loaded.
+    setMap(null)
+    map.once('style.load', () => setMap(map))
+  }, [map, theme])
 
   useEffect(() => {
     if (suppressPopup) interactionsRef.current?.popup.remove()

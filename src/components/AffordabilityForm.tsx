@@ -200,7 +200,7 @@ export default function AffordabilityForm({ inputs, effectiveInputs, autoStateSo
               onClick={() => onChange({ tenure: t })}
               aria-pressed={inputs.tenure === t}
               className={`flex-1 px-3 py-1.5 text-sm font-medium transition-colors ${i > 0 ? 'border-l border-gray-300' : ''}
-                ${inputs.tenure === t ? 'bg-blue-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-50'}`}
+                ${inputs.tenure === t ? 'bg-blue-600 text-on-accent' : 'bg-white text-gray-700 hover:bg-gray-50'}`}
             >
               {t === 'buy' ? 'Buy' : 'Rent'}
             </button>

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import '../index.css'
 import Analytics from '../components/Analytics.astro'
 import { SITE } from '../data/site'
+import { THEME_INIT_SCRIPT } from '../theme/theme'
 
 interface Props {
   title: string
@@ -18,6 +19,8 @@ const ogImage = new URL(SITE.ogImage, SITE.url).href
 const CAPTURE_SHARE_PARAMS = "window.__AFFORDZIP_SEARCH__=location.search;if(location.search)history.replaceState(null,'',location.pathname+location.hash)"
 // security.csp hashes only processed scripts, so this inline one must be registered or the browser blocks it.
 if (toolPage) Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(CAPTURE_SHARE_PARAMS).digest('base64')}`)
+// Every page runs the theme script, so each one needs its hash.
+Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(THEME_INIT_SCRIPT).digest('base64')}`)
 const fullTitle = path === '/' ? title : `${title} | ${SITE.name}`
 ---
 
@@ -35,6 +38,7 @@ const fullTitle = path === '/' ? title : `${title} | ${SITE.name}`
     <title>{fullTitle}</title>
     <meta name="description" content={description} />
     <meta name="theme-color" content={SITE.themeColor} />
+    <script is:inline set:html={THEME_INIT_SCRIPT} />
     <meta name="google-adsense-account" content={SITE.adsensePublisherId} />
     <link rel="canonical" href={canonical} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />

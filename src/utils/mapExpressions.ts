@@ -1,46 +1,27 @@
 import type { ExpressionSpecification } from 'maplibre-gl'
 import type { ZipMarker, ZipTier } from '../types'
+import { MAP_PALETTES, type ChoroplethStep, type MapPalette } from './mapPalette'
 
-// Tiers differ in lightness as well as hue, so they stay apart under deuteranopia, protanopia and tritanopia.
-export const TIER_FILL: Record<ZipTier, string> = {
-  affordable: '#2b8cbe',
-  stretch: '#f6d04d',
-  unaffordable: '#8c1c3e',
-}
+const LIGHT = MAP_PALETTES.light
 
-export const TIER_LINE: Record<ZipTier, string> = {
-  affordable: '#1f6f99',
-  stretch: '#b8901a',
-  unaffordable: '#6b1530',
-}
-
-export const NO_DATA_FILL = '#d1d5db'
+export const TIER_FILL = LIGHT.tierFill
+export const TIER_LINE = LIGHT.tierLine
+export const NO_DATA_FILL = LIGHT.noDataFill
 export const NO_DATA_FILL_OPACITY = 0.3
-export const NO_DATA_LINE = '#9ca3af'
-export const STATE_NO_DATA_FILL = '#e5e7eb'
-export const REACH_LINE = '#60a5fa'
-export const FOCUS_LINE = '#111827'
-export const SELECTED_LINE = '#1d4ed8'
+export const NO_DATA_LINE = LIGHT.noDataLine
+export const STATE_NO_DATA_FILL = LIGHT.stateNoDataFill
+export const REACH_LINE = LIGHT.reachLine
+export const FOCUS_LINE = LIGHT.focusLine
+export const SELECTED_LINE = LIGHT.selectedLine
 
 export const TIER_FILL_OPACITY = 0.55
 export const TIER_FILL_OPACITY_COMMUTE = 0.4
 export const OUTSIDE_REACH_OPACITY = 0.03
 
-export interface ChoroplethStep {
-  min: number
-  color: string
-  label: string
-}
+export type { ChoroplethStep }
 
-/** Sequential single-hue ramp, ordered from the lowest share to the highest, lightness falling at each step. */
-export const CHOROPLETH_STEPS: ChoroplethStep[] = [
-  { min: 0, color: '#f7f4b0', label: '0-9%' },
-  { min: 10, color: '#bfe3b0', label: '10-19%' },
-  { min: 20, color: '#6cc4b4', label: '20-39%' },
-  { min: 40, color: '#2f95b5', label: '40-59%' },
-  { min: 60, color: '#2a5fa5', label: '60-79%' },
-  { min: 80, color: '#1b2f7a', label: '80-100%' },
-]
+/** Sequential single-hue ramp, ordered from the lowest share to the highest. */
+export const CHOROPLETH_STEPS: ChoroplethStep[] = LIGHT.choropleth
 
 export function affordabilityColor(pct: number): string {
   let color = CHOROPLETH_STEPS[0].color
@@ -64,8 +45,10 @@ function tierMatch(values: Record<ZipTier, string>, fallback: string): Expressio
   ] as unknown as ExpressionSpecification
 }
 
-export const ZIP_FILL_COLOR = tierMatch(TIER_FILL, NO_DATA_FILL)
-export const ZIP_LINE_COLOR = tierMatch(TIER_LINE, NO_DATA_LINE)
+export const zipFillColor = (p: MapPalette = LIGHT) => tierMatch(p.tierFill, p.noDataFill)
+export const zipLineColor = (p: MapPalette = LIGHT) => tierMatch(p.tierLine, p.noDataLine)
+export const ZIP_FILL_COLOR = zipFillColor()
+export const ZIP_LINE_COLOR = zipLineColor()
 
 export function zipFillOpacity(commute: boolean): ExpressionSpecification {
   const expression = commute
@@ -74,8 +57,8 @@ export function zipFillOpacity(commute: boolean): ExpressionSpecification {
   return expression as unknown as ExpressionSpecification
 }
 
-export function zipOutlineColor(commute: boolean): ExpressionSpecification {
-  const expression = commute ? ['case', isReached, REACH_LINE, ZIP_LINE_COLOR] : ZIP_LINE_COLOR
+export function zipOutlineColor(commute: boolean, p: MapPalette = LIGHT): ExpressionSpecification {
+  const expression = commute ? ['case', isReached, p.reachLine, zipLineColor(p)] : zipLineColor(p)
   return expression as unknown as ExpressionSpecification
 }
 
@@ -85,17 +68,20 @@ export function zipOutlineOpacity(commute: boolean): ExpressionSpecification | n
 }
 
 export const ZIP_FOCUS_WIDTH = ['case', isSelected, 3.5, isHovered, 2.5, 0] as unknown as ExpressionSpecification
-export const ZIP_FOCUS_COLOR = ['case', isSelected, SELECTED_LINE, FOCUS_LINE] as unknown as ExpressionSpecification
+export const zipFocusColor = (p: MapPalette = LIGHT) => ['case', isSelected, p.selectedLine, p.focusLine] as unknown as ExpressionSpecification
+export const ZIP_FOCUS_COLOR = zipFocusColor()
 
 const statePct = ['number', ['coalesce', ['feature-state', 'pct'], -1]] as unknown as ExpressionSpecification
 
-export const STATE_FILL_COLOR = [
-  'step', statePct, STATE_NO_DATA_FILL,
-  ...CHOROPLETH_STEPS.flatMap((step) => [step.min, step.color]),
+export const stateFillColor = (p: MapPalette = LIGHT) => [
+  'step', statePct, p.stateNoDataFill,
+  ...p.choropleth.flatMap((step) => [step.min, step.color]),
 ] as unknown as ExpressionSpecification
+export const STATE_FILL_COLOR = stateFillColor()
 
 export const STATE_FILL_OPACITY = ['case', ['>=', statePct, 0], 0.75, 0.5] as unknown as ExpressionSpecification
-export const STATE_LINE_COLOR = ['case', isHovered, FOCUS_LINE, '#374151'] as unknown as ExpressionSpecification
+export const stateLineColor = (p: MapPalette = LIGHT) => ['case', isHovered, p.focusLine, p.stateLine] as unknown as ExpressionSpecification
+export const STATE_LINE_COLOR = stateLineColor()
 export const STATE_LINE_WIDTH = ['case', isHovered, 3, 1] as unknown as ExpressionSpecification
 
 export function tierByZip(markers: ZipMarker[]): Map<string, ZipTier> {

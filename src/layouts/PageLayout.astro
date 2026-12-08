@@ -1,6 +1,7 @@
 ---
 import BaseLayout from './BaseLayout.astro'
 import SiteFooter from '../components/SiteFooter.astro'
+import ThemeToggle from '../components/ThemeToggle'
 import { SITE } from '../data/site'
 
 interface Props {
@@ -17,11 +18,14 @@ const { title, description, path, wide = false } = Astro.props
   <slot name="head" slot="head" />
   <div class="flex min-h-screen flex-col">
     <header class="border-b border-gray-200 px-4">
-      <div class:list={['mx-auto flex items-center justify-between py-3', wide ? 'max-w-4xl' : 'max-w-3xl']}>
+      <div class:list={['mx-auto flex items-center justify-between gap-3 py-3', wide ? 'max-w-4xl' : 'max-w-3xl']}>
         <a href="/" class="text-lg font-bold text-gray-900">{SITE.name}</a>
-        <nav aria-label="Primary" class="flex items-center gap-4 text-sm font-medium">
-          <a href="/metro" class="text-gray-700 hover:text-gray-900">Metro guides</a>
-          <a href="/" class="text-blue-700 hover:text-blue-900">Open the map</a>
+        <nav aria-label="Primary" class="flex items-center gap-3 whitespace-nowrap text-sm font-medium sm:gap-4">
+          <a href="/metro" class="hidden text-gray-700 hover:text-gray-900 sm:inline">Metro guides</a>
+          <a href="/" class="text-blue-700 hover:text-blue-900">Open <span class="hidden sm:inline">the </span>map</a>
+          <ThemeToggle client:only="react">
+            <div slot="fallback" class="h-8 w-[5.75rem]" aria-hidden="true"></div>
+          </ThemeToggle>
         </nav>
       </div>
     </header>

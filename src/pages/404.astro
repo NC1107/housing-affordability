@@ -1,0 +1,14 @@
+---
+import PageLayout from '../layouts/PageLayout.astro'
+---
+
+<PageLayout
+  title="Page not found"
+  description="This page does not exist. Open the AffordZip map or browse the metro guides."
+  path="/404"
+>
+  <meta slot="head" name="robots" content="noindex" />
+  <h1>Page not found</h1>
+  <p class="lede">That address does not lead anywhere on AffordZip.</p>
+  <p><a href="/">Open the map</a> or browse the <a href="/metro">metro guides</a>.</p>
+</PageLayout>

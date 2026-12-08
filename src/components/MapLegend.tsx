@@ -2,14 +2,9 @@ import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { AffordabilityInputs, Tenure } from '../types'
 import type { LegendMode } from '../map/types'
-import {
-  CHOROPLETH_STEPS,
-  NO_DATA_FILL,
-  NO_DATA_FILL_OPACITY,
-  NO_DATA_LINE,
-  REACH_LINE,
-  TIER_FILL,
-} from '../utils/mapExpressions'
+import { NO_DATA_FILL_OPACITY } from '../utils/mapExpressions'
+import { MAP_PALETTES, type MapPalette } from '../utils/mapPalette'
+import { useResolvedTheme } from '../theme/useTheme'
 
 interface MapLegendProps {
   mode: LegendMode
@@ -27,12 +22,13 @@ function startsExpanded(): boolean {
 export default function MapLegend({ mode, affordability, tenure = 'buy', commuteActive = false }: MapLegendProps) {
   const [expanded, setExpanded] = useState(startsExpanded)
   const bodyId = useId()
+  const palette = MAP_PALETTES[useResolvedTheme()]
   if (mode === 'hidden') return null
 
   const title = mode === 'choropleth' ? 'Share of ZIPs affordable or stretch' : `${tenure === 'rent' ? 'Rent' : 'Home price'} vs your budget`
   const previewColors = mode === 'choropleth'
-    ? [CHOROPLETH_STEPS[0].color, CHOROPLETH_STEPS[3].color, CHOROPLETH_STEPS[5].color]
-    : [TIER_FILL.affordable, TIER_FILL.stretch, TIER_FILL.unaffordable]
+    ? [palette.choropleth[0].color, palette.choropleth[3].color, palette.choropleth[5].color]
+    : [palette.tierFill.affordable, palette.tierFill.stretch, palette.tierFill.unaffordable]
 
   return (
     <div
@@ -60,36 +56,36 @@ export default function MapLegend({ mode, affordability, tenure = 'buy', commute
         </svg>
       </button>
       <div id={bodyId} hidden={!expanded} className="space-y-1 border-t border-gray-200 px-2.5 py-2">
-        {mode === 'choropleth' ? <ChoroplethRows /> : <ZipRows affordability={affordability} tenure={tenure} commuteActive={commuteActive} />}
+        {mode === 'choropleth' ? <ChoroplethRows palette={palette} /> : <ZipRows palette={palette} affordability={affordability} tenure={tenure} commuteActive={commuteActive} />}
       </div>
     </div>
   )
 }
 
-function ChoroplethRows() {
+function ChoroplethRows({ palette }: { palette: MapPalette }) {
   return (
     <>
-      {[...CHOROPLETH_STEPS].reverse().map((step) => (
+      {[...palette.choropleth].reverse().map((step) => (
         <LegendRow key={step.label} swatch={<Swatch color={step.color} />} label={step.label} />
       ))}
-      <LegendRow swatch={<NoDataSwatch />} label="No data" />
+      <LegendRow swatch={<NoDataSwatch palette={palette} />} label="No data" />
       <p className="pt-1 text-[11px] leading-tight text-gray-500">Click a state to see its ZIP codes</p>
     </>
   )
 }
 
-function ZipRows({ affordability, tenure, commuteActive }: { affordability?: AffordabilityInputs; tenure: Tenure; commuteActive: boolean }) {
+function ZipRows({ palette, affordability, tenure, commuteActive }: { palette: MapPalette; affordability?: AffordabilityInputs; tenure: Tenure; commuteActive: boolean }) {
   const comfortPct = affordability?.comfortPct ?? 30
   const cost = tenure === 'rent' ? 'Rent' : 'Price'
   return (
     <>
-      <LegendRow swatch={<Swatch color={TIER_FILL.affordable} />} label="Affordable" note={`${cost} within ${comfortPct}% of take-home`} />
-      <LegendRow swatch={<Swatch color={TIER_FILL.stretch} />} label="Stretch" note="Above budget, within lender max" />
-      <LegendRow swatch={<Swatch color={TIER_FILL.unaffordable} />} label="Unaffordable" note="Above lender max" />
-      <LegendRow swatch={<NoDataSwatch />} label="No data" note="No housing data for this ZIP" />
+      <LegendRow swatch={<Swatch color={palette.tierFill.affordable} />} label="Affordable" note={`${cost} within ${comfortPct}% of take-home`} />
+      <LegendRow swatch={<Swatch color={palette.tierFill.stretch} />} label="Stretch" note="Above budget, within lender max" />
+      <LegendRow swatch={<Swatch color={palette.tierFill.unaffordable} />} label="Unaffordable" note="Above lender max" />
+      <LegendRow swatch={<NoDataSwatch palette={palette} />} label="No data" note="No housing data for this ZIP" />
       {commuteActive && (
         <LegendRow
-          swatch={<span className="block h-3.5 w-3.5 rounded-sm border" style={{ borderColor: REACH_LINE }} />}
+          swatch={<span className="block h-3.5 w-3.5 rounded-sm border" style={{ borderColor: palette.reachLine }} />}
           label="Within drive time"
           note="Outlined in blue"
         />
@@ -102,10 +98,10 @@ function Swatch({ color }: { color: string }) {
   return <span className="block h-3.5 w-3.5 rounded-sm" style={{ backgroundColor: color }} />
 }
 
-function NoDataSwatch() {
+function NoDataSwatch({ palette }: { palette: MapPalette }) {
   return (
-    <span className="block h-3.5 w-3.5 overflow-hidden rounded-sm border" style={{ borderColor: NO_DATA_LINE }}>
-      <span className="block h-full w-full" style={{ backgroundColor: NO_DATA_FILL, opacity: NO_DATA_FILL_OPACITY }} />
+    <span className="block h-3.5 w-3.5 overflow-hidden rounded-sm border" style={{ borderColor: palette.noDataLine }}>
+      <span className="block h-full w-full" style={{ backgroundColor: palette.noDataFill, opacity: NO_DATA_FILL_OPACITY }} />
     </span>
   )
 }

@@ -116,7 +116,7 @@ export default function LoanFields({ inputs, referencePrice, onChange }: LoanFie
               onClick={() => onChange({ loanTermYears: years })}
               aria-pressed={inputs.loanTermYears === years}
               className={`flex-1 px-3 py-1.5 text-sm font-medium transition-colors ${i > 0 ? 'border-l border-gray-300' : ''}
-                ${inputs.loanTermYears === years ? 'bg-blue-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-50'}`}
+                ${inputs.loanTermYears === years ? 'bg-blue-600 text-on-accent' : 'bg-white text-gray-700 hover:bg-gray-50'}`}
             >
               {years} yr
             </button>

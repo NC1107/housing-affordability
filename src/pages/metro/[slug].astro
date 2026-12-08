@@ -4,7 +4,7 @@ import { SITE } from '../../data/site'
 import { describeVintages, formatMetaDate, readDataMeta } from '../../data/dataMeta'
 import { loadMetroPages, suggestedIncome, toolHref, type MetroPage } from '../../data/metros'
 import { METRO_DEFAULTS, type TierSide, type ZipPick } from '../../services/metro'
-import { describeIncome, describeLocalCosts, describeLowest, describeOwnership, describeSpread, formatShare, placeLabel, propertyTaxLabel } from '../../services/metroCopy'
+import { describeCoverage, describeIncome, describeLocalCosts, describeLowest, describeOwnership, describeSpread, formatShare, placeLabel, propertyTaxLabel } from '../../services/metroCopy'
 import { breadcrumbSchema, jsonLdScript, metroDatasetSchema } from '../../services/metroSchema'
 import { formatBounded, formatCurrency } from '../../utils/format'
 import SearchHomes from '../../components/SearchHomes'
@@ -36,7 +36,8 @@ const national = costTables ? { taxRate: costTables.nationalTaxRate, insurance: 
 const stateInsurance = costTables
   ? page.states.flatMap((code) => (costTables.stateInsurance[code] === undefined ? [] : [{ state: code, premium: costTables.stateInsurance[code] }]))
   : []
-const spreadText = describeSpread(page.label, summary.zipCount, insights)
+const spreadText = describeSpread(page.label, summary.buyZipCount, insights)
+const coverageText = describeCoverage(summary)
 const ownershipText = describeOwnership(page.label, insights, downPct)
 const costsText = describeLocalCosts(page.label, insights, national, stateInsurance, { insuranceYear: costTables?.insuranceSource.year ?? null, states: page.states })
 const payment = insights.ownership.payment
@@ -68,7 +69,7 @@ const stats = [
   { label: 'Median home value', value: formatCurrency(summary.medianHomeValue), note: 'across the metro\'s ZIPs' },
   { label: 'Median rent', value: formatCurrency(summary.medianRent), note: 'per month, across ZIPs' },
   { label: 'Income to buy the median', value: summary.finding.incomeToBuyMedian ? formatCurrency(summary.finding.incomeToBuyMedian) : 'Above $2,000,000', note: summary.finding.incomeToBuyMedianMarried ? `single filer, ${downPct}% down; married filing jointly about ${formatCurrency(summary.finding.incomeToBuyMedianMarried)}` : `single filer, ${downPct}% down` },
-  { label: 'ZIPs analyzed', value: String(summary.zipCount), note: `in ${page.title}` },
+  { label: 'ZIPs with data', value: String(summary.zipCount), note: summary.buyZipCount === summary.zipCount && summary.rentZipCount === summary.zipCount ? `in ${page.title}` : `${summary.buyZipCount} with a home value, ${summary.rentZipCount} with a rent` },
 ]
 ---
 
@@ -91,6 +92,7 @@ const stats = [
     Across them the median home value is {formatCurrency(summary.medianHomeValue)} and the median rent is {formatCurrency(summary.medianRent)} a month.
     {lowestSentence}
   </p>
+  <p class="text-sm text-gray-500">{coverageText}</p>
   <p class="text-sm text-gray-500">
     Home values are Census ACS 5-year estimates{acsWindow ? ` (${acsWindow})` : ''}, brought forward to the {meta.hpiYear ?? 'latest'} level with the FHFA house price index.
     Rents are ACS median gross rents, brought forward with the CPI.
@@ -125,7 +127,7 @@ const stats = [
 
   {insights.values && (
     <>
-      <h2>Prices run from {formatCurrency(insights.values.p10)} to {formatCurrency(insights.values.p90)} across {summary.zipCount} ZIPs</h2>
+      <h2>The middle 80% of the {summary.buyZipCount} priced ZIPs cost {formatCurrency(insights.values.p10)} to {formatCurrency(insights.values.p90)}</h2>
       <p>{spreadText}</p>
       <div class="-mx-4 mt-3 overflow-x-auto px-4" tabindex="0" role="region" aria-label="Home value spread table">
         <table class="w-full min-w-[32rem] border-collapse text-sm" data-testid="spread-table">
@@ -158,9 +160,9 @@ const stats = [
     </>
   )}
 
-  <h2>How many of the {summary.zipCount} ZIPs fit each income</h2>
+  <h2>How many ZIPs fit each income</h2>
   <p>
-    Counts of ZIP codes by tier, for a single filer in {stateName}, {downPct}% down, a {METRO_DEFAULTS.interestRate}% rate and no other debts.
+    Counts of ZIP codes by tier, using the {summary.buyZipCount} ZIPs with a home value to buy and the {summary.rentZipCount} with a rent to rent, for a single filer in {stateName}, {downPct}% down, a {METRO_DEFAULTS.interestRate}% rate and no other debts.
     Affordable keeps the payment within {METRO_DEFAULTS.comfortPct}% of take-home pay, stretch is above that but within a lender's 43% debt-to-income limit, and out of reach is above both.
   </p>
   <div class="-mx-4 mt-3 overflow-x-auto px-4" tabindex="0" role="region" aria-label="Affordability by income table">

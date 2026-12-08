@@ -28,7 +28,7 @@ const yearlyTax = (ratePct: number) => (SAMPLE_PRICE * ratePct) / 100
 <section id="guide" aria-labelledby="guide-title" data-testid="home-guide" class="page-prose mx-auto max-w-3xl px-4 py-12">
   <h2 id="guide-title" class="!mt-0">How AffordZip finds the ZIP codes you can afford</h2>
   <p>
-    AffordZip compares your budget with the median home value and rent of {formatNumber(f.zipCount)} ZIP codes.
+    AffordZip compares your budget with the median home value and rent of {formatNumber(f.zipCount)} ZIP codes, {formatNumber(f.zipsWithValue)} of which have a home value; the rest have only a rent.
     Every figure on this page comes from the same public Census and FHFA data and the same formulas the map uses.
   </p>
 

@@ -110,6 +110,15 @@ describe('buildPlacements', () => {
     expect(buildPlacements(county, place).get('10001')).toEqual({ state: 'NY', countyFips: '36061', name: 'New York, NY', placeFips: '3651000' })
   })
 
+  it('names a ZIP that lies outside every place after its county, so no ZIP is listed by number alone', () => {
+    const rural = [
+      `${zctaCols}|OID_COUNTY_20|GEOID_COUNTY_20|NAMELSAD_COUNTY_20|AREALAND_COUNTY_20|AREAWATER_COUNTY_20|MTFCC_COUNTY_20|CLASSFP_COUNTY_20|FUNCSTAT_COUNTY_20|AREALAND_PART|AREAWATER_PART`,
+      '1|78661|ZCTA5 78661|1|1|G|B5|S|2|48055|Caldwell County|1|1|G|H1|A|500|0',
+    ].join('\n')
+    const none = `${zctaCols}|OID_PLACE_20|GEOID_PLACE_20|NAMELSAD_PLACE_20|AREALAND_PLACE_20|AREAWATER_PLACE_20|MTFCC_PLACE_20|CLASSFP_PLACE_20|FUNCSTAT_PLACE_20|AREALAND_PART|AREAWATER_PART`
+    expect(buildPlacements(rural, none).get('78661')).toEqual({ state: 'TX', countyFips: '48055', name: 'Caldwell County, TX' })
+  })
+
   it('strips legal suffixes from place names', () => {
     expect(cleanPlaceName('Austin city')).toBe('Austin')
     expect(cleanPlaceName('Hamden town')).toBe('Hamden')

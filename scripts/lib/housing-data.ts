@@ -54,7 +54,7 @@ export interface Placement {
   state: string
   countyFips: string
   name?: string
-  /** Census place GEOID, for cities that are their own taxing unit. */
+  /** The incorporated place or CDP, or the county when the ZIP lies outside every place, so a ZIP is never listed by number alone. */
   placeFips?: string
 }
 
@@ -405,7 +405,8 @@ export function buildPlacements(countyText: string, placeText: string): Map<stri
     placements.set(zip, {
       state,
       countyFips: county.geoid,
-      ...(place && placeState ? { name: `${cleanPlaceName(place.name)}, ${placeState}`, placeFips: place.geoid } : {}),
+      name: place && placeState ? `${cleanPlaceName(place.name)}, ${placeState}` : `${county.name}, ${state}`,
+      ...(place && placeState ? { placeFips: place.geoid } : {}),
     })
   }
   return placements

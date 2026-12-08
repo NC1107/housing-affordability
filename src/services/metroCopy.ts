@@ -181,3 +181,10 @@ export function describeLocalCosts(
 export function propertyTaxLabel(rate: number, lowerBound: boolean, estimated = false): string {
   return lowerBound ? `Property tax, ${formatTaxRate(rate, true)}` : `Property tax at ${formatTaxRate(rate, false, estimated)}`
 }
+
+/** Why the counts on a metro page differ: a ZIP can have a home value, a rent or both. */
+export function describeCoverage(counts: { zipCount: number; buyZipCount: number; rentZipCount: number }): string {
+  const { zipCount, buyZipCount, rentZipCount } = counts
+  if (buyZipCount === zipCount && rentZipCount === zipCount) return `All ${zipCount} ZIPs have both a home value and a rent.`
+  return `${zipCount} ZIPs have housing data: ${buyZipCount} with a home value and ${rentZipCount} with a rent. Buying tables count the ${buyZipCount}, renting tables the ${rentZipCount}.`
+}

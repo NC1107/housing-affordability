@@ -93,7 +93,12 @@ export interface Finding {
 
 export interface MetroSummary {
   state: StateCode
+  /** ZIPs in the metro with a home value or a rent. */
   zipCount: number
+  /** ZIPs with a home value, the denominator of every buying figure. */
+  buyZipCount: number
+  /** ZIPs with a rent, the denominator of every renting figure. */
+  rentZipCount: number
   medianHomeValue: number | null
   medianRent: number | null
   incomes: IncomeSummary[]
@@ -272,6 +277,8 @@ export function summarizeMetro(zips: MetroZip[], state: StateCode): MetroSummary
   return {
     state,
     zipCount: zips.length,
+    buyZipCount: buyPicks.length,
+    rentZipCount: rentPicks.length,
     medianHomeValue,
     medianRent,
     incomes,

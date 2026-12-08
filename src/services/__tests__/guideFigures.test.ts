@@ -25,6 +25,13 @@ const records = [
 describe('computeGuideFigures', () => {
   const figures = computeGuideFigures(records, tables)
 
+  it('counts ZIPs with a rent only once in the ZIP total and apart from the ZIPs with a home value', () => {
+    const withRentOnly: HousingRecord = { zip: '10005', lat: 0, lon: 0, state: 'OH', medianHomeValue: null, medianRent: 900 }
+    const mixed = computeGuideFigures([...records, withRentOnly], tables)
+    expect(mixed.zipCount).toBe(5)
+    expect(mixed.zipsWithValue).toBe(4)
+  })
+
   it('splits every ZIP into exactly one tier', () => {
     const { shareAffordable, shareStretch, shareOutOfReach } = figures.example
     expect(shareAffordable + shareStretch + shareOutOfReach).toBeCloseTo(1)

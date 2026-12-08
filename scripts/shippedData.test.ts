@@ -51,6 +51,8 @@ describe('shipped housing data', () => {
     expect(share((r) => r.medianHomeValue !== null)).toBeGreaterThan(0.85)
     expect(share((r) => r.state !== undefined)).toBeGreaterThan(0.99)
     expect(share((r) => r.name !== undefined)).toBeGreaterThan(0.8)
+    expect(records.filter((r) => r.state !== undefined && r.name === undefined).map((r) => r.zip)).toEqual([])
+    expect(records.find((r) => r.zip === '78661')!.name).toMatch(/, TX$/)
   })
 
   it('keeps City in the names of cities whose name ends with it', () => {

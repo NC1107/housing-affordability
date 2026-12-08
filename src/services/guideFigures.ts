@@ -17,7 +17,10 @@ export interface StateExtreme {
 }
 
 export interface GuideFigures {
+  /** ZIPs with a home value or a rent. */
   zipCount: number
+  /** ZIPs with a home value, the count the map's headline and coverage tile use. */
+  zipsWithValue: number
   medianHomeValue: number
   medianRent: number
   example: {
@@ -90,6 +93,7 @@ export function computeGuideFigures(records: readonly HousingRecord[], tables: L
 
   return {
     zipCount: records.filter((record) => record.medianHomeValue !== null || record.medianRent !== null).length,
+    zipsWithValue: records.filter((record) => record.medianHomeValue !== null).length,
     medianHomeValue,
     medianRent,
     example: {

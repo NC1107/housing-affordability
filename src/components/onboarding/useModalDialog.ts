@@ -2,8 +2,19 @@ import { useEffect, useRef, type KeyboardEvent, type RefObject } from 'react'
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
+/** A closed info-tip bubble is display:none in the top layer, so its link must not count as the last stop. */
+function inClosedPopover(el: HTMLElement): boolean {
+  const popover = el.closest('[popover]')
+  if (!popover) return false
+  try {
+    return !popover.matches(':popover-open')
+  } catch {
+    return false
+  }
+}
+
 function focusableIn(root: HTMLElement): HTMLElement[] {
-  return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.getClientRects().length > 0 || el === document.activeElement)
+  return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !el.closest('[hidden], [inert]') && !inClosedPopover(el))
 }
 
 /**

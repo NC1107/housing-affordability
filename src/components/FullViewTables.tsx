@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from 'react'
+import { formatDrive } from '../services/rushHour'
 import { buildZipRows, matchesZipFilter, type ZipRow } from '../services/zipRows'
 import type { AffordabilityInputs, AffordabilityTier, HousingDataEntry, StateAffordability, Tenure } from '../types'
 import { useResolvedTheme } from '../theme/useTheme'
@@ -28,7 +29,7 @@ function TierBadge({ tier, lowConfidence }: { tier: AffordabilityTier; lowConfid
   )
 }
 
-function zipColumns(opts: { tenure: Tenure; showDrive: boolean; showIncome: boolean; showTrend: boolean; compact: boolean }): Column<ZipRow>[] {
+function zipColumns(opts: { tenure: Tenure; showDrive: boolean; rushHour: boolean; showIncome: boolean; showTrend: boolean; compact: boolean }): Column<ZipRow>[] {
   const columns: Column<ZipRow>[] = [
     { key: 'zip', label: 'ZIP', sticky: true, sort: (r) => r.zip, csv: (r) => r.zip, cell: (r) => (
         <span className="font-mono text-gray-900">
@@ -123,13 +124,15 @@ function zipColumns(opts: { tenure: Tenure; showDrive: boolean; showIncome: bool
   if (opts.showDrive) {
     columns.push({
       key: 'drive',
-      label: 'Drive',
-      title: 'Estimated drive time to your work ZIP from OpenStreetMap routing, without traffic',
-      csvLabel: 'Drive minutes',
+      label: opts.rushHour ? 'Rush drive' : 'Drive',
+      title: opts.rushHour
+        ? 'Estimated rush hour drive time to your work ZIP: OpenStreetMap routing scaled by the Urban Mobility Report travel time index'
+        : 'Estimated drive time to your work ZIP from OpenStreetMap routing, without traffic',
+      csvLabel: opts.rushHour ? 'Rush hour drive minutes' : 'Drive minutes',
       align: 'right',
       sort: (r) => r.driveMinutes,
       csv: (r) => r.driveMinutes,
-      cell: (r) => (r.driveMinutes === null ? NONE : r.driveMinutes === 0 ? 'Work' : `${r.driveMinutes} min`),
+      cell: (r) => (r.driveMinutes === null ? NONE : r.driveMinutes === 0 ? 'Work' : formatDrive(r.driveMinutes, opts.rushHour)),
     })
   }
   return columns
@@ -140,6 +143,7 @@ interface ZipFullTableProps {
   tierByZip: ReadonlyMap<string, AffordabilityTier>
   affordability: AffordabilityInputs
   commuteTimes: Record<string, number> | null
+  rushHour: boolean
   onZipClick: (lat: number, lon: number, zip: string) => void
   onPick: () => void
   pinnedZip: string | null
@@ -150,7 +154,7 @@ const tierOf = (row: ZipRow) => row.tier
 const lowConfidenceRow = (row: ZipRow) => row.lowConfidence
 const rowKey = (row: ZipRow) => row.zip
 
-export function ZipFullTable({ entries, tierByZip, affordability, commuteTimes, onZipClick, onPick, pinnedZip }: ZipFullTableProps) {
+export function ZipFullTable({ entries, tierByZip, affordability, commuteTimes, rushHour, onZipClick, onPick, pinnedZip }: ZipFullTableProps) {
   const rows = useMemo(() => buildZipRows(entries, tierByZip, affordability, commuteTimes, pinnedZip), [entries, tierByZip, affordability, commuteTimes, pinnedZip])
   const tenure = affordability.tenure
   const narrow = useLayoutMode() === 'narrow'
@@ -158,6 +162,7 @@ export function ZipFullTable({ entries, tierByZip, affordability, commuteTimes, 
     const all = zipColumns({
       tenure,
       showDrive: commuteTimes !== null,
+      rushHour,
       showIncome: rows.some((r) => r.medianHouseholdIncome !== null),
       showTrend: rows.some((r) => r.appreciation5yr !== null),
       compact: narrow,
@@ -166,7 +171,7 @@ export function ZipFullTable({ entries, tierByZip, affordability, commuteTimes, 
     if (!narrow) return all
     const first = ['zip', tenure === 'rent' ? 'rent' : 'value', 'tier', 'payment']
     return [...first.flatMap((key) => all.filter((c) => c.key === key)), ...all.filter((c) => !first.includes(c.key))]
-  }, [rows, tenure, commuteTimes, narrow])
+  }, [rows, tenure, commuteTimes, rushHour, narrow])
   const activate = useCallback(
     (row: ZipRow) => {
       onZipClick(row.lat, row.lon, row.zip)

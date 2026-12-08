@@ -8,6 +8,12 @@ import { AGE_RESTRICTED_ZIPS } from '../shared/ageRestricted'
 import { OLDER_POPULATION_MEDIAN_AGE } from '../shared/dataContract'
 import { STATE_TAX_RULES } from '../services/tax/stateData'
 import { DEFAULT_BREAK_EVEN as be } from '../services/breakEven'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import manifest from '../data/dataManifest.json'
+import { resolveDataFile } from '../shared/dataContract'
+import { RUSH_HOUR_KEY, urbanAreaOfZip, type RushHourFile } from '../shared/rushHour'
+import { RUSH_HOUR_BIAS, rushHourFactor } from '../services/rushHour'
 
 const meta = readDataMeta()
 const rent = meta.rentAdjustment
@@ -23,6 +29,18 @@ const topCodedSources = [...new Set(Object.values(TOP_CODED_TAX_ESTIMATES).map((
 const localRule = (id: string) => LOCAL_INCOME_TAX_RULES[id]
 const michiganFlaggedCities = Object.values(LOCAL_INCOME_TAX_RULES).filter((rule) => rule.state === 'MI' && !rule.modeled).map((rule) => rule.name)
 const ageRestrictedZips = Object.entries(AGE_RESTRICTED_ZIPS)
+const rushHourData = JSON.parse(readFileSync(join(process.cwd(), 'public', 'data', resolveDataFile(manifest, RUSH_HOUR_KEY)), 'utf8')) as RushHourFile
+const rushExample = (label: string, zip: string) => {
+  const tti = urbanAreaOfZip(rushHourData, zip)?.tti ?? null
+  return { label, tti, factor: rushHourFactor(tti) }
+}
+const rushExamples = [
+  rushExample('Los Angeles', '90012'),
+  rushExample('Washington, DC', '20001'),
+  rushExample('Houston', '77002'),
+  rushExample('Denver', '80202'),
+  rushExample('Missoula', '59801'),
+]
 const percent = (factor: number) => `${((factor - 1) * 100).toFixed(1)} percent`
 ---
 
@@ -181,6 +199,54 @@ const percent = (factor: number) => `${((factor - 1) * 100).toFixed(1)} percent`
     They are <strong>estimated drive times</strong> from OpenStreetMap routing without traffic. They run longer than mapping apps' no-traffic estimates and shorter than a rush-hour drive.
     Each time runs between ZIP centers, so a home at the edge of a ZIP can be faster or slower than shown.
     Times are available for driving only, and a work ZIP may be missing until its data has been generated.
+  </p>
+
+  <h2 id="rush-hour">Rush hour estimate</h2>
+  <p>
+    The Rush hour switch next to the drive-time slider scales every drive time to an estimate of a typical rush hour drive.
+    It is an estimate, and labelled that way wherever it appears.
+  </p>
+  <p>
+    <strong>Source.</strong>
+    The Travel Time Index in the <a href="https://mobility.tamu.edu/umr/">Texas A&amp;M Transportation Institute Urban Mobility Report</a>, {rushHourData.edition},
+    from its <a href="https://tti.tamu.edu/documents/umr/data/complete-data-2025-umr-by-tti.xlsx">complete data workbook</a>.
+    The report covers {rushHourData.year} for 494 U.S. urban areas and builds on crowdsourced speed data from INRIX for freeways and arterial streets.
+  </p>
+  <p>
+    <strong>What the index means.</strong>
+    It is the travel time in the peak period divided by the travel time at free-flow speeds, so 1.30 turns a 20 minute free-flow trip into 26 minutes.
+    The peak period is 6 a.m. to 10 a.m. and 3 p.m. to 7 p.m., and the index averages every 15 minute interval in those eight hours, so it is not the worst hour.
+    Free-flow is the speed at low-volume times, about 10 p.m. to 5 a.m.
+    It covers freeways and arterial streets together, includes delay from crashes and breakdowns, and is an annual average across an urban area, not a specific route.
+    The national average of all 494 areas is {rushHourData.nationalTti.toFixed(2)}.
+  </p>
+  <p>
+    <strong>Which index a work ZIP gets.</strong>
+    Each work ZIP takes the index of the urban area that matches its metropolitan area, found by matching the Census metro title to the report's urban area names within the same states.
+    A metropolitan area the report does not list gets the average of the report's other urban areas, {rushHourData.remainingTti.toFixed(2)}.
+    A ZIP outside any metropolitan area, and a smaller micropolitan area, is not measured by the report, so it is given no adjustment.
+    Connecticut has no match yet because the Census metro definitions there use planning regions that our ZIP data does not map to.
+  </p>
+  <p>
+    <strong>Method.</strong>
+    Our drive times already run slower than a mapping app's no-traffic time: 90210 to 90012 takes 41 minutes here against about 25 to 30 in an app, and 77494 to 77002 takes 50 against about 35.
+    That is {RUSH_HOUR_BIAS} times or more, so multiplying our times by the full index would count that slowness twice.
+    We treat our time as the free-flow time times {RUSH_HOUR_BIAS}, which makes the rush hour time our time times the index divided by {RUSH_HOUR_BIAS}.
+    The result is never lower than the plain estimate.
+  </p>
+  <p><code>rush hour minutes = round(minutes x max(1, index / {RUSH_HOUR_BIAS}))</code></p>
+  <ul>
+    {rushExamples.map((example) => (
+      <li>{example.label}: index {example.tti === null ? 'not measured' : example.tti.toFixed(2)}, multiplier {example.factor.toFixed(2)}.</li>
+    ))}
+  </ul>
+  <p>
+    <strong>Known bias.</strong>
+    The {RUSH_HOUR_BIAS} comes from two reference trips in the two largest metros, with the mapping app times read as published ranges, not measured here, so it is rough and may differ in smaller areas and for short trips.
+    Where an area's index is below {RUSH_HOUR_BIAS}, which is most of them, the switch changes nothing, because our plain estimate is already about as slow as a typical rush hour drive there.
+    A higher bias would show more rush hour delay.
+    The index is an area average over the whole peak period, so a specific route at the worst hour can be much slower, and the switch does not model that.
+    Because the precomputed drive times stop at 60 minutes, rush hour times above 60 minutes are simply out of range of the slider.
   </p>
 
   <h2>Mortgage math</h2>

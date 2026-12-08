@@ -290,8 +290,8 @@ test.describe('Glossary page', () => {
     await page.goto('/glossary')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Glossary')
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://affordzip.com/glossary')
-    await expect(page.getByTestId('glossary-entry')).toHaveCount(20)
-    for (const id of ['take-home', 'comfortable-price', 'lender-max', 'dti-front', 'dti-back', 'pmi', 'closing-costs', 'stretch', 'over-budget', 'property-tax-effective-rate', 'hpi', 'acs', 'margin-of-error', 'drive-time-estimate', 'price-to-income', 'rent-vs-buy', 'homeowners-insurance', 'hoa', 'data-coverage', 'appreciation']) {
+    await expect(page.getByTestId('glossary-entry')).toHaveCount(21)
+    for (const id of ['take-home', 'comfortable-price', 'lender-max', 'dti-front', 'dti-back', 'pmi', 'closing-costs', 'stretch', 'over-budget', 'property-tax-effective-rate', 'hpi', 'acs', 'margin-of-error', 'drive-time-estimate', 'price-to-income', 'rent-vs-buy', 'homeowners-insurance', 'hoa', 'data-coverage', 'appreciation', 'rush-hour-estimate']) {
       expect((await page.locator(`#${id}`).innerText()).length, id).toBeGreaterThan(150)
     }
     await expect(page.locator('footer a[href="/glossary"]')).toBeVisible()

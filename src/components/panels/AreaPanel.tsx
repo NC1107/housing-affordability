@@ -18,6 +18,7 @@ import TierBadge, { TIER_WORD } from '../TierBadge'
 import { TabList, TabPanel, type TabDef } from '../layout/Tabs'
 import BudgetDetails from './BudgetDetails'
 import { comparisonText } from './ZipDetail'
+import { formatDrive } from '../../services/rushHour'
 
 export type AreaTab = 'summary' | 'zips' | 'compare'
 
@@ -58,6 +59,8 @@ export interface AreaPanelProps {
   onAddCurrentZip: () => void
   /** Drive minutes by ZIP while a commute filter is on. */
   commuteTimes: Record<string, number> | null
+  /** The drive times are rush hour estimates. */
+  rushHour: boolean
   onZipClick: (lat: number, lon: number, zip: string) => void
   tab: AreaTab
   onTab: (tab: AreaTab) => void
@@ -231,7 +234,7 @@ interface CompareCell {
 const signed = (diff: number, unit = '') => (diff === 0 ? 'same' : `${diff > 0 ? '+' : '-'}${formatCurrency(Math.abs(diff))}${unit}`)
 
 function CompareTab(props: AreaPanelProps) {
-  const { compareEntries, affordability, hasIncome, tierByZip, currentZip, commuteTimes } = props
+  const { compareEntries, affordability, hasIncome, tierByZip, currentZip, commuteTimes, rushHour } = props
   const addCurrent = !currentZip && (
     <button type="button" onClick={props.onAddCurrentZip} className="ctl w-full rounded-lg border border-edge bg-white px-3 text-sm font-medium text-blue-700 hover:bg-gray-50">
       Add your current ZIP
@@ -303,10 +306,10 @@ function CompareTab(props: AreaPanelProps) {
       : []),
     ...(commuteTimes
       ? [{
-          label: 'Drive to work',
+          label: rushHour ? 'Drive to work at rush hour' : 'Drive to work',
           cells: compareEntries.map((entry) => {
             const minutes = commuteTimes[entry.zip]
-            return { text: minutes === undefined ? 'No data' : minutes === 0 ? 'Work ZIP' : `${minutes} min` }
+            return { text: minutes === undefined ? 'No data' : formatDrive(minutes, rushHour) }
           }),
         }]
       : []),

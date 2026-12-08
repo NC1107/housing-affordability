@@ -276,4 +276,24 @@ describe('Where you stand', () => {
     expect(await screen.findByText(/Commute times are not available for work ZIP 10003/)).toBeInTheDocument()
     expect(screen.getByText('ZIPs everywhere')).toBeInTheDocument()
   })
+
+  it('scales the drive times to rush hour when the switch is on: 20 minutes at 1.5 becomes 30 and 10 becomes 15', async () => {
+    const { user, props } = setup({
+      inputs: { ...BASE, annualIncome: 75000 },
+      onWorkChange: vi.fn(),
+      loadRushHour: async () => ({ status: 'ready', estimate: { factor: 1.5, tti: 2.1, areaName: 'Test' } }),
+    })
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(screen.getByLabelText('Rush hour')).toBeDisabled()
+    await user.type(screen.getByLabelText(/^Work location/), '10003{Enter}')
+    await waitFor(() => expect(screen.getByLabelText('Longest drive')).toBeEnabled())
+    await user.click(screen.getByLabelText('Rush hour'))
+    expect(props.onWorkChange).toHaveBeenLastCalledWith({ zip: '10003', minutes: 45, rushHour: true })
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(await screen.findByText(/within 45 minutes of 10003 at rush hour/)).toBeInTheDocument()
+    expect(screen.getByText(/about 15 min/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'See the map' }))
+    expect(props.onFinish).toHaveBeenCalledWith('map', expect.objectContaining({ workZip: '10003', rushHour: true }))
+  })
 })

@@ -15,6 +15,7 @@ interface ShareRestoreOptions {
   onSelectState: (stateCode: string) => void
   onSelectZip: (entry: HousingDataEntry) => void
   onCommuteMinutes: (minutes: number) => void
+  onRushHour: (value: boolean) => void
   /** Resolves true when the commute filter was applied, false when it had to be left off. */
   onWorkZip: (zip: string) => Promise<boolean>
 }
@@ -35,6 +36,7 @@ export function useShareRestore({
   onSelectState,
   onSelectZip,
   onCommuteMinutes,
+  onRushHour,
   onWorkZip,
 }: ShareRestoreOptions): ShareRestoreHandle {
   const pendingView = useRef(share.view || share.workZip ? share : null)
@@ -46,8 +48,9 @@ export function useShareRestore({
     if (!ready || !share.workZip || workRestored.current) return
     workRestored.current = true
     onCommuteMinutes(share.commuteMinutes)
+    onRushHour(share.rushHour)
     void onWorkZip(share.workZip).then((applied) => setWorkOutcome(applied ? 'applied' : 'dropped'))
-  }, [ready, share, onCommuteMinutes, onWorkZip])
+  }, [ready, share, onCommuteMinutes, onRushHour, onWorkZip])
 
   useEffect(() => {
     const pending = pendingView.current

@@ -136,9 +136,20 @@
   {
     "id": "drive-time-estimate",
     "term": "Estimated drive time",
-    "short": "A routed estimate on OpenStreetMap roads, longer than a no-traffic mapping app and shorter than rush hour.",
-    "definition": "Estimated drive time is computed ahead of time by routing between ZIP centers on OpenStreetMap road data. It does not include live or rush-hour traffic, and it is measured center to center, so your exact door-to-door trip will differ. In practice it tends to run longer than the no-traffic estimate in a mapping app and shorter than a real rush-hour commute.",
-    "related": []
+    "short": "A routed estimate on OpenStreetMap roads, longer than a no-traffic mapping app and often close to a typical rush hour drive.",
+    "definition": "Estimated drive time is computed ahead of time by routing between ZIP centers on OpenStreetMap road data. It does not include live or rush-hour traffic, and it is measured center to center, so your exact door-to-door trip will differ. In practice it runs about 1.4 times the no-traffic estimate in a mapping app, which is often close to a typical rush-hour commute. The Rush hour switch scales it further only where the area's rush-hour index is higher than that.",
+    "related": [
+      "rush-hour-estimate"
+    ]
+  },
+  {
+    "id": "rush-hour-estimate",
+    "term": "Rush hour estimate",
+    "short": "Drive times scaled by the Texas A&M Travel Time Index for the work area. An estimate, and often little change.",
+    "definition": "The Travel Time Index in the Texas A&M Transportation Institute Urban Mobility Report is the average peak-period travel time on freeways and arterial streets divided by the time at free-flow speeds, for each urban area. We divide it by 1.4, the amount our routes already run slower than a mapping app's no-traffic time, and multiply our drive time by the result, never going below the original. Where an area's index is under 1.4, rush hour shows the same time as the plain estimate. It is an area average, not the worst day or the worst hour.",
+    "related": [
+      "drive-time-estimate"
+    ]
   },
   {
     "id": "price-to-income",

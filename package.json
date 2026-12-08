@@ -10,6 +10,7 @@
     "fetch-data": "tsx scripts/fetch-housing-data.ts",
     "build-metros": "tsx scripts/fetch-housing-data.ts --metros-only",
     "build-zcta": "tsx scripts/build-zcta.ts",
+    "build-rush-hour": "tsx scripts/build-rush-hour.ts",
     "build-us-map": "tsx scripts/build-us-map.ts",
     "bench-data": "tsx scripts/bench-housing-data.ts",
     "precompute-commute": "tsx scripts/commute/precompute.ts",

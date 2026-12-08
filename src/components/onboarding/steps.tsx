@@ -2,6 +2,7 @@ import { useId, type ReactNode } from 'react'
 import { useCommittedInput } from '../../hooks/useCommittedInput'
 import { describeDebtImpact, getHousingBudget } from '../../services/budget'
 import { MAX_COMMUTE_MINUTES, MIN_COMMUTE_MINUTES, COMMUTE_STEP } from '../../services/commute'
+import { RUSH_HOUR_DISCLAIMER, RUSH_HOUR_LABEL } from '../../services/rushHour'
 import { STATE_CODES, type FilingStatus, type StateCode } from '../../services/tax'
 import type { Standing } from '../../services/onboarding'
 import type { AffordabilityInputs, Tenure } from '../../types'
@@ -169,10 +170,12 @@ interface WorkStepProps {
   minutes: number
   onZip: (zip: string | null) => void
   onMinutes: (minutes: number) => void
+  rushHour: boolean
+  onRushHour: (value: boolean) => void
   status: ReactNode
 }
 
-export function WorkStep({ workZip, state, minutes, onZip, onMinutes, status }: WorkStepProps) {
+export function WorkStep({ workZip, state, minutes, onZip, onMinutes, rushHour, onRushHour, status }: WorkStepProps) {
   const id = useId()
   return (
     <div className={FIELDS_CLASS}>
@@ -194,6 +197,20 @@ export function WorkStep({ workZip, state, minutes, onZip, onMinutes, status }: 
           onChange={(e) => onMinutes(Number(e.target.value))}
           className="range-input h-6 w-full disabled:cursor-not-allowed pointer-coarse:h-11"
         />
+        <div className="mt-1 flex items-center gap-1">
+          <label className="flex min-h-6 cursor-pointer items-center gap-2 text-sm text-gray-700 pointer-coarse:min-h-11">
+            <input
+              type="checkbox"
+              checked={rushHour}
+              disabled={!workZip}
+              onChange={(e) => onRushHour(e.target.checked)}
+              data-testid="onboarding-rush-hour"
+              className="size-4 accent-blue-600"
+            />
+            {RUSH_HOUR_LABEL}
+          </label>
+          <InfoTip term="rush-hour-estimate" label="About the rush hour estimate">{RUSH_HOUR_DISCLAIMER}</InfoTip>
+        </div>
       </div>
       {status}
     </div>
@@ -225,19 +242,21 @@ interface StandingStepProps {
   inputs: AffordabilityInputs
   workZip: string | null
   minutes: number
+  /** Drive times are rush hour estimates. */
+  rushHour?: boolean
   loading: boolean
   /** The national figures are still downloading, so no number can be shown yet. */
   dataLoading?: boolean
   note: string | null
 }
 
-export function StandingStep({ standing, inputs, workZip, minutes, loading, dataLoading = false, note }: StandingStepProps) {
+export function StandingStep({ standing, inputs, workZip, minutes, rushHour = false, loading, dataLoading = false, note }: StandingStepProps) {
   if (dataLoading) return <p role="status" aria-busy="true" className="text-sm text-gray-700">Loading ZIP data...</p>
   if (!standing) return <p className="text-sm text-gray-700">Enter your income to see where you stand.</p>
   const renting = standing.tenure === 'rent'
   const money = (value: number) => (renting ? `${formatCurrency(value)} / month` : formatCurrency(value))
   const debtNote = inputs.monthlyDebts > 0 ? describeDebtImpact(inputs)?.reason : null
-  const scope = standing.scopedToCommute ? `within ${minutes} minutes of ${workZip}` : 'everywhere'
+  const scope = standing.scopedToCommute ? `within ${minutes} minutes of ${workZip}${rushHour ? ' at rush hour' : ''}` : 'everywhere'
 
   return (
     <div className="grid gap-4" aria-busy={loading}>
@@ -291,7 +310,7 @@ export function StandingStep({ standing, inputs, workZip, minutes, loading, data
               <li key={area.zip} className="flex justify-between gap-3 rounded-lg border border-gray-200 px-3 py-2">
                 <span>{area.name === area.zip ? `ZIP ${area.zip}` : `${area.name}, ${area.state}`}{area.name !== area.zip && <span className="text-gray-700"> {area.zip}</span>}</span>
                 <span className="shrink-0 text-gray-700">
-                  {money(area.value)}{area.driveMinutes !== null && `, ${area.driveMinutes} min`}
+                  {money(area.value)}{area.driveMinutes !== null && `, ${rushHour ? 'about ' : ''}${area.driveMinutes} min`}
                 </span>
               </li>
             ))}

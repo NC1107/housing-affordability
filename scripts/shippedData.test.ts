@@ -15,6 +15,7 @@ import {
 } from '../src/shared/dataContract'
 import { decodeNationalFile, decodeSearchFile, decodeStateFile, decodeTierFile, shardCodes } from '../src/shared/housingFile'
 import { computeAreaStats } from '../src/shared/housingStats'
+import { RUSH_HOUR_KEY, urbanAreaOfZip, type RushHourFile } from '../src/shared/rushHour'
 import { PUBLIC_DATA_DIR } from './lib/dataFiles'
 
 const { meta, records } = readHousingData()
@@ -300,5 +301,38 @@ describe('split housing files', () => {
   it('ships a search index with the same ZIPs, names and states', () => {
     const search = decodeSearchFile(readJson(HOUSING_SEARCH_KEY))
     expect(search).toEqual(withValue.map((r) => ({ zip: r.zip, ...(r.state ? { state: r.state } : {}), ...(r.name ? { name: r.name } : {}) })))
+  })
+})
+
+describe('shipped rush hour data', () => {
+  const rushHour = JSON.parse(readFileSync(join(PUBLIC_DATA_DIR, resolveDataFile(manifest, RUSH_HOUR_KEY)), 'utf8')) as RushHourFile
+
+  it('maps metro ZIPs to the published Travel Time Index of their urban area', () => {
+    const tti = (zip: string) => urbanAreaOfZip(rushHour, zip)?.tti
+    expect(tti('20001')).toBe(1.31)
+    expect(tti('90012')).toBe(1.64)
+    expect(tti('77002')).toBe(1.36)
+    expect(tti('80202')).toBe(1.35)
+    expect(tti('59801')).toBe(1.15)
+  })
+
+  it('gives a metropolitan area the report does not list the average of its other areas', () => {
+    expect(rushHour.areas[0]).toEqual(['Other urban areas, report average', rushHour.remainingTti])
+    expect(rushHour.remainingTti).toBe(1.12)
+    expect(rushHour.nationalTti).toBe(1.26)
+  })
+
+  it('keeps runs sorted and non-overlapping, with every index pointing at an area', () => {
+    for (const [i, [first, last, index]] of rushHour.runs.entries()) {
+      expect(first).toBeLessThanOrEqual(last)
+      expect(rushHour.areas[index]).toBeDefined()
+      if (i > 0) expect(first).toBeGreaterThan(rushHour.runs[i - 1][1])
+    }
+  })
+
+  it('covers the metropolitan half of ZIPs, leaving rural ones without an adjustment', () => {
+    const covered = records.filter((r) => urbanAreaOfZip(rushHour, r.zip) !== null).length
+    expect(covered / records.length).toBeGreaterThan(0.45)
+    expect(covered).toBeLessThan(records.length)
   })
 })

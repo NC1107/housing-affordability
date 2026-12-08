@@ -37,12 +37,13 @@ export interface ZipPopupInfo {
   name: string | undefined
   tier: ZipTier | undefined
   minutes: number | undefined
+  rushHour?: boolean
 }
 
-export function zipPopupContent({ zip, name, tier, minutes }: ZipPopupInfo): HTMLElement {
+export function zipPopupContent({ zip, name, tier, minutes, rushHour = false }: ZipPopupInfo): HTMLElement {
   const root = element('div', undefined, bold(zip))
   if (name) root.append(` ${name}`)
   if (tier) root.append(element('br'), tier)
-  if (minutes !== undefined) root.append(element('br'), minutes === 0 ? 'Work ZIP' : `${minutes} min drive`)
+  if (minutes !== undefined) root.append(element('br'), minutes === 0 ? 'Work ZIP' : rushHour ? `about ${minutes} min drive at rush hour` : `${minutes} min drive`)
   return root
 }

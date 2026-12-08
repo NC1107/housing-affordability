@@ -13,6 +13,7 @@ const visitor: ShareState = {
   currentRent: 1_400,
   workZip: '43215',
   commuteMinutes: 30,
+  rushHour: false,
   view: 'state',
   state: 'OH',
   zip: null,

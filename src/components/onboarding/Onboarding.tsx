@@ -1,6 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { describeCommuteLookup, lookupCommuteTimes, type CommuteLookup } from '../../services/commute'
+import { applyRushHour, lookupRushHour, type RushHourLookup } from '../../services/rushHour'
+import { useRushHourEstimate } from '../../hooks/useRushHourEstimate'
 import { standingLocalCosts } from './standingLocal'
 import { computeStanding, markOnboardingDone } from '../../services/onboarding'
 import type { AffordabilityInputs, TierEntry } from '../../types'
@@ -16,6 +18,7 @@ export interface OnboardingResult {
   /** Null when the visitor chose to show everywhere. */
   workZip: string | null
   commuteMinutes: number
+  rushHour: boolean
 }
 
 export interface OnboardingProps {
@@ -31,10 +34,12 @@ export interface OnboardingProps {
   workZip: string | null
   /** Starting longest drive, in minutes. */
   commuteMinutes: number
+  /** Starting rush hour choice; drive times are scaled to rush hour while on. */
+  rushHour?: boolean
   /** Called with just the fields that changed, as soon as each is committed, so the app behind can follow live. */
   onApply: (patch: Partial<AffordabilityInputs>) => void
   /** Called when the work ZIP or drive time changes; they are not affordability inputs. */
-  onWorkChange?: (work: { zip: string | null; minutes: number }) => void
+  onWorkChange?: (work: { zip: string | null; minutes: number; rushHour: boolean }) => void
   /** Called with the zero-based step each time it changes, so the app behind can show the same stage. */
   onStepChange?: (step: number, stepCount: number) => void
   /** Called once from the last step. The finished flag is already stored. */
@@ -45,6 +50,7 @@ export interface OnboardingProps {
   storage?: Pick<Storage, 'setItem'> | null
   /** Replaceable so tests and previews need no network. */
   loadCommute?: (zip: string) => Promise<CommuteLookup>
+  loadRushHour?: (zip: string) => Promise<RushHourLookup>
 }
 
 const STEPS = [
@@ -74,6 +80,7 @@ export default function Onboarding({
   onNeedEntries,
   workZip: initialWorkZip,
   commuteMinutes: initialMinutes,
+  rushHour: initialRushHour = false,
   onApply,
   onWorkChange,
   onStepChange,
@@ -81,11 +88,13 @@ export default function Onboarding({
   onSkip,
   storage,
   loadCommute = lookupCommuteTimes,
+  loadRushHour = lookupRushHour,
 }: OnboardingProps) {
   const [step, setStep] = useState(0)
   const [inputs, setInputs] = useState(initialInputs)
   const [workZip, setWorkZip] = useState(initialWorkZip)
   const [minutes, setMinutes] = useState(initialMinutes)
+  const [rushHour, setRushHour] = useState(initialRushHour)
   const [lookup, setLookup] = useState<{ zip: string; result: CommuteLookup } | null>(null)
   const [incomeMissing, setIncomeMissing] = useState(false)
   const [stateSkipped, setStateSkipped] = useState(false)
@@ -96,7 +105,7 @@ export default function Onboarding({
   const headingRef = useRef<HTMLHeadingElement>(null)
   const headingId = useId()
 
-  const result = (): OnboardingResult => ({ inputs, workZip, commuteMinutes: minutes })
+  const result = (): OnboardingResult => ({ inputs, workZip, commuteMinutes: minutes, rushHour })
   const close = (finish: () => void) => {
     markOnboardingDone(storage === undefined ? defaultStorage() : storage)
     finish()
@@ -129,7 +138,13 @@ export default function Onboarding({
 
   const commute = workZip && lookup?.zip === workZip ? lookup.result : null
   const loadingCommute = workZip !== null && commute === null
-  const commuteTimes = commute?.status === 'ready' ? commute.times : null
+  const rush = useRushHourEstimate(workZip, rushHour, loadRushHour)
+  const freeFlowTimes = commute?.status === 'ready' ? commute.times : null
+  const rushEstimate = rush.status === 'ready' ? rush.estimate : null
+  const commuteTimes = useMemo(
+    () => (freeFlowTimes && rushEstimate ? applyRushHour(freeFlowTimes, rushEstimate.factor) : freeFlowTimes),
+    [freeFlowTimes, rushEstimate],
+  )
   useEffect(() => {
     onStepChange?.(step, STEPS.length)
   }, [step, onStepChange])
@@ -146,10 +161,11 @@ export default function Onboarding({
     [step, inputs, entries, entriesLoading, commuteTimes, minutes, workZip],
   )
 
-  function changeWork(zip: string | null, nextMinutes = minutes) {
+  function changeWork(zip: string | null, nextMinutes = minutes, nextRushHour = rushHour) {
     setWorkZip(zip)
     setMinutes(nextMinutes)
-    onWorkChange?.({ zip, minutes: nextMinutes })
+    setRushHour(nextRushHour)
+    onWorkChange?.({ zip, minutes: nextMinutes, rushHour: nextRushHour })
   }
 
   function next() {
@@ -215,10 +231,12 @@ export default function Onboarding({
               minutes={minutes}
               onZip={(zip) => changeWork(zip)}
               onMinutes={(m) => changeWork(workZip, m)}
+              rushHour={rushHour}
+              onRushHour={(value) => changeWork(workZip, minutes, value)}
               status={commuteNote ? <p role="status" className="text-xs text-gray-700">{commuteNote}</p> : null}
             />
           )}
-          {lastStep && <StandingStep standing={standing} inputs={inputs} workZip={workZip} minutes={minutes} loading={loadingCommute} dataLoading={entriesLoading} note={commuteNote} />}
+          {lastStep && <StandingStep standing={standing} inputs={inputs} workZip={workZip} minutes={minutes} rushHour={rushEstimate !== null} loading={loadingCommute} dataLoading={entriesLoading} note={commuteNote} />}
           {lastStep && (
             <div className="mt-3 flex flex-wrap gap-x-2">
               <button type="button" onClick={() => close(() => onFinish('search', result()))} className={LINK_BUTTON}>Search homes</button>

@@ -92,6 +92,7 @@ export function bindInteractions(map: MapLibreMap, context: { current: Interacti
         name: props.entryByZip.get(zip)?.name,
         tier: tierByZip.get(zip),
         minutes: props.commuteTimes?.[zip],
+        rushHour: props.rushHour,
       }))
     } else if (popup.isOpen()) {
       popup.setLngLat(e.lngLat)

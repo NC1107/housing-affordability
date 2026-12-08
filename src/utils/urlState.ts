@@ -24,6 +24,8 @@ export interface ShareState {
   currentZip: string | null
   workZip: string | null
   commuteMinutes: number
+  /** Drive times scaled to rush hour; only meaningful, and only shared, with a work ZIP. */
+  rushHour: boolean
   /** Own property tax rate in percent and insurance in dollars a year; null uses the local figures. */
   propertyTaxRate: number | null
   annualInsurance: number | null
@@ -146,6 +148,7 @@ export function decodeShareState(search: string, defaults: AffordabilityInputs):
     currentZip: parseZip(params.get('cur')),
     workZip: parseZip(params.get('work')),
     commuteMinutes: minutes !== null ? clampCommuteMinutes(minutes) : DEFAULT_COMMUTE_MINUTES,
+    rushHour: params.get('rush') === '1' && parseZip(params.get('work')) !== null,
     propertyTaxRate: taxRate !== null && taxRate >= 0 ? clamp(Math.round(taxRate * 100) / 100, 0, 10) : null,
     annualInsurance: insurance !== null && insurance >= 0 ? clamp(Math.round(insurance), 0, MAX_INSURANCE) : null,
     hoaMonthly: hoa !== null ? clamp(roundTo(hoa, HOA_STEP), 0, MAX_HOA) : defaults.hoaMonthly,
@@ -186,6 +189,7 @@ export function encodeShareState(state: ShareState): string {
   if (workZip) {
     params.set('work', workZip)
     params.set('mins', String(clampCommuteMinutes(state.commuteMinutes)))
+    if (state.rushHour) params.set('rush', '1')
   }
   if (state.propertyTaxRate !== null) params.set('ptr', String(clamp(Math.round(state.propertyTaxRate * 100) / 100, 0, 10)))
   if (state.annualInsurance !== null) params.set('ins', String(clamp(Math.round(state.annualInsurance), 0, MAX_INSURANCE)))
@@ -244,7 +248,7 @@ export function describeShareContents(state: ShareState): string {
   if (state.hoaMonthly > 0) parts.push('HOA dues')
   if (state.manualMaxPrice !== null) parts.push('your own price limit')
   if (state.monthlySpending > 0 || state.includeSpending) parts.push('monthly spending')
-  if (state.workZip) parts.push(`work ZIP ${state.workZip} with a ${clampCommuteMinutes(state.commuteMinutes)} minute drive filter`)
+  if (state.workZip) parts.push(`work ZIP ${state.workZip} with a ${clampCommuteMinutes(state.commuteMinutes)} minute drive filter${state.rushHour ? ' at rush hour' : ''}`)
   if (state.currentZip) parts.push(`current ZIP ${state.currentZip}`)
   if (state.view === 'zip' && state.zip) parts.push(`the open ZIP ${state.zip}`)
   const compared = parseZipList((state.compare ?? []).join(',')).length

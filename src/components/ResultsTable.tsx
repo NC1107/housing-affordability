@@ -13,6 +13,8 @@ export type ResultsListing =
       tierByZip: ReadonlyMap<string, AffordabilityTier>
       highlightedZip: string | null
       commuteTimes: Record<string, number> | null
+      /** The drive times are rush hour estimates, not free-flow times. */
+      rushHour: boolean
       onZipClick: (lat: number, lon: number, zip: string) => void
       hasIncome: boolean
       tenure: Tenure
@@ -45,6 +47,7 @@ export default function ResultsTable({ listing, full }: { listing: ResultsListin
         tierByZip={listing.tierByZip}
         affordability={full.affordability}
         commuteTimes={listing.commuteTimes}
+        rushHour={listing.rushHour}
         onZipClick={listing.onZipClick}
         onPick={full.onPick}
         pinnedZip={listing.pinnedZip}
@@ -63,6 +66,7 @@ export default function ResultsTable({ listing, full }: { listing: ResultsListin
       onZipClick={listing.onZipClick}
       highlightedZip={listing.highlightedZip}
       commuteTimes={listing.commuteTimes}
+      rushHour={listing.rushHour}
       pinnedZip={listing.pinnedZip}
     />
   )

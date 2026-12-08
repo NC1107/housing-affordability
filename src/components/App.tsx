@@ -33,6 +33,8 @@ import { findWorkLocation, housingStore, joinNames, requestNational, requestSear
 import { computeAreaStats } from '../shared/housingStats'
 import { resolveLocalCosts } from '../services/localCosts'
 import { describeCommuteLookup, loadCommuteMeta, lookupCommuteTimes, reachableZips } from '../services/commute'
+import { applyRushHour, lookupRushHour } from '../services/rushHour'
+import { useRushHourEstimate } from '../hooks/useRushHourEstimate'
 import { DEFAULT_AFFORDABILITY } from '../services/defaults'
 import { getHousingBudget } from '../services/budget'
 import { getEffectiveMaxPrice } from '../services/mortgage'
@@ -216,8 +218,15 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   }, [shards, failed])
   const stateOfZip = useCallback((zip: string) => national?.router.stateOf(zip) ?? null, [national])
 
-  const commuteTimes =
+  const freeFlowTimes =
     work.commute.status === 'loaded' && work.commute.lookup.status === 'ready' ? work.commute.lookup.times : null
+  const rushState = useRushHourEstimate(workLocation?.zip ?? null, work.rushHour)
+  const rushEstimate = rushState.status === 'ready' ? rushState.estimate : null
+  // Rush hour minutes above 60 fall outside the precomputed free-flow range on purpose: they simply never pass the slider.
+  const commuteTimes = useMemo(
+    () => (freeFlowTimes && rushEstimate ? applyRushHour(freeFlowTimes, rushEstimate.factor) : freeFlowTimes),
+    [freeFlowTimes, rushEstimate],
+  )
   const commuteActive = workLocation !== null && commuteTimes !== null
   const reachable = useMemo(
     () => (commuteTimes ? reachableZips(commuteTimes, settledMinutes) : null),
@@ -500,6 +509,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   }, [drawerOpen])
 
   const handleCommuteMinutes = useCallback((minutes: number) => dispatch({ type: 'SET_COMMUTE_MINUTES', minutes }), [])
+  const handleRushHour = useCallback((value: boolean) => dispatch({ type: 'SET_RUSH_HOUR', value }), [])
   const handleShowUnaffordable = useCallback((value: boolean) => dispatch({ type: 'SET_SHOW_UNAFFORDABLE', value }), [])
 
   const restoreZip = useCallback((e: HousingDataEntry) => handleZipSelect(e.lat, e.lon, e.zip), [handleZipSelect])
@@ -526,6 +536,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     onSelectState: handleStateClick,
     onSelectZip: restoreZip,
     onCommuteMinutes: handleCommuteMinutes,
+    onRushHour: handleRushHour,
     onWorkZip: restoreWorkZip,
   })
 
@@ -643,6 +654,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       compare: compareZips,
       workZip: workLocation?.zip ?? null,
       commuteMinutes: work.minutes,
+      rushHour: work.rushHour,
       propertyTaxRate: userInputs.propertyTaxRate,
       annualInsurance: userInputs.annualInsurance,
       hoaMonthly: userInputs.hoaMonthly,
@@ -653,7 +665,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       state: view ? selectedState : null,
       zip: view === 'zip' ? selectedZip : null,
     }
-  }, [userInputs, searched, selectedState, selectedZip, workLocation, work.minutes, currentZip, compareZips])
+  }, [userInputs, searched, selectedState, selectedZip, workLocation, work.minutes, work.rushHour, currentZip, compareZips])
 
   useEffect(() => {
     saveSessionInputs(safeSessionStorage(), encodeShareState({ ...shareState, compare: [] }))
@@ -754,10 +766,11 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
             tenure: settledInputs.tenure,
             highlightedZip,
             commuteTimes: commuteActive ? commuteTimes : null,
+            rushHour: rushEstimate !== null,
             onZipClick: handleZipSelect,
             pinnedZip: pinnedEntry?.zip ?? null,
           },
-    [showStateRanking, stateData, settledInputs.tenure, settledHasIncome, handleStateClick, listedEntries, listedTiers, highlightedZip, commuteActive, commuteTimes, handleZipSelect, pinnedEntry, scopeCounts],
+    [showStateRanking, stateData, settledInputs.tenure, settledHasIncome, handleStateClick, listedEntries, listedTiers, highlightedZip, commuteActive, commuteTimes, rushEstimate, handleZipSelect, pinnedEntry, scopeCounts],
   )
 
   const mapMessage = useMemo(() => {
@@ -843,6 +856,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     onCompareClear: clearCompare,
     onAddCurrentZip: focusCurrentZip,
     commuteTimes: commuteActive ? commuteTimes : null,
+    rushHour: rushEstimate !== null,
     onZipClick: handleZipSelect,
     tab: areaTab,
     onTab: setAreaTab,
@@ -864,6 +878,9 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       onWorkZipClear={handleWorkZipClear}
       commuteMinutes={work.minutes}
       onCommuteMinutes={handleCommuteMinutes}
+      rushHour={work.rushHour}
+      rushHourState={rushState}
+      onRushHour={handleRushHour}
       commuteLoading={work.commute.status === 'loading'}
       commuteMessage={commuteMessage ?? droppedCommuteNotice}
       reachableCount={reachable && searched ? (settledHasIncome ? scopeCounts.withData : scopeCounts.inArea) : null}
@@ -883,7 +900,8 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       onBack={handleCloseZip}
       onSetWorkZip={(zip) => void handleWorkZipFromUi(zip)}
       isWorkZip={selectedZipInfo.zip === workLocation?.zip}
-      driveMinutes={commuteActive ? commuteTimes?.[selectedZipInfo.zip] ?? null : null}
+      driveMinutes={commuteActive ? freeFlowTimes?.[selectedZipInfo.zip] ?? null : null}
+      rushMinutes={commuteActive && rushEstimate ? commuteTimes?.[selectedZipInfo.zip] ?? null : null}
       inCompare={selectedInCompare}
       onToggleCompare={() => toggleCompare(selectedZipInfo.zip)}
     />
@@ -995,6 +1013,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
         entryByZip={entryByZip}
         reachable={commuteActive ? reachable : null}
         commuteTimes={commuteActive ? commuteTimes : null}
+        rushHour={rushEstimate !== null}
         highlightedZip={highlightedZip}
         onZipClick={handleZipMarkerClick}
         workLocation={workLocation}
@@ -1055,12 +1074,13 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   const handleOnboardingStep = useCallback((step: number, stepCount: number) => setOnboardingStage(step === stepCount - 1 ? 'area' : 'you'), [])
 
   const handleOnboardingWork = useCallback(
-    ({ zip, minutes }: { zip: string | null; minutes: number }) => {
+    ({ zip, minutes, rushHour }: { zip: string | null; minutes: number; rushHour: boolean }) => {
       handleCommuteMinutes(minutes)
+      handleRushHour(rushHour)
       if (zip) void handleWorkZipSubmit(zip)
       else handleWorkZipClear()
     },
-    [handleCommuteMinutes, handleWorkZipSubmit, handleWorkZipClear],
+    [handleCommuteMinutes, handleRushHour, handleWorkZipSubmit, handleWorkZipClear],
   )
 
   const showAreaTab = useCallback(
@@ -1096,8 +1116,14 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
         showAreaTab('compare')
         return
       }
-      const [lookup] = await Promise.all([result.workZip ? lookupCommuteTimes(result.workZip) : null, requestTiers(), requestSearch()])
-      const times = lookup?.status === 'ready' ? lookup.times : null
+      const [lookup, rush] = await Promise.all([
+        result.workZip ? lookupCommuteTimes(result.workZip) : null,
+        result.workZip && result.rushHour ? lookupRushHour(result.workZip) : null,
+        requestTiers(),
+        requestSearch(),
+      ])
+      const freeFlow = lookup?.status === 'ready' ? lookup.times : null
+      const times = freeFlow && rush?.status === 'ready' ? applyRushHour(freeFlow, rush.estimate.factor) : freeFlow
       const { tiers: scored, search: names } = housingStore.getSnapshot()
       const top = scored && names ? computeStanding(result.inputs, joinNames(scored, names), {
             commuteTimes: times,
@@ -1126,6 +1152,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
         onNeedEntries: requestOnboardingEntries,
         workZip: workLocation?.zip ?? null,
         commuteMinutes: work.minutes,
+        rushHour: work.rushHour,
         onApply: changeInputs,
         onWorkChange: handleOnboardingWork,
         onStepChange: handleOnboardingStep,

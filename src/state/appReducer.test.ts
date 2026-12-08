@@ -36,6 +36,15 @@ describe('appReducer work location', () => {
     expect(next.work.minutes).toBe(45)
   })
 
+  it('keeps the rush hour choice across work ZIP changes and clearing', () => {
+    const on = appReducer(initialAppState, { type: 'SET_RUSH_HOUR', value: true })
+    expect(on.work.rushHour).toBe(true)
+    const withWork = appReducer(on, { type: 'SET_WORK_LOCATION', location: denver })
+    expect(withWork.work.rushHour).toBe(true)
+    expect(appReducer(withWork, { type: 'CLEAR_WORK_LOCATION' }).work.rushHour).toBe(true)
+    expect(appReducer(withWork, { type: 'SET_RUSH_HOUR', value: false }).work.rushHour).toBe(false)
+  })
+
   it('available commute times keep the commute view without selecting a state', () => {
     const nationwide = { ...drilled, selection: { ...drilled.selection, state: null } }
     const withWork = appReducer(nationwide, { type: 'SET_WORK_LOCATION', location: denver })

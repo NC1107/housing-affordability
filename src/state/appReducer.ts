@@ -17,7 +17,7 @@ export interface AppState {
     /** The state is only the closest view for a work ZIP, so it must not set the tax residence. */
     stateIsWorkFallback: boolean
   }
-  work: { location: WorkLocation | null; minutes: number; commute: CommuteState }
+  work: { location: WorkLocation | null; minutes: number; rushHour: boolean; commute: CommuteState }
   showUnaffordable: boolean
 }
 
@@ -35,13 +35,14 @@ export type AppAction =
   | { type: 'CLEAR_WORK_LOCATION' }
   | { type: 'COMMUTE_LOADED'; zip: string; lookup: CommuteLookup; nonce: number }
   | { type: 'SET_COMMUTE_MINUTES'; minutes: number }
+  | { type: 'SET_RUSH_HOUR'; value: boolean }
   | { type: 'SET_SHOW_UNAFFORDABLE'; value: boolean }
 
 export const initialAppState: AppState = {
   stateGeoJson: null,
   zcta: { loading: false, geoJson: null, error: null },
   selection: { state: null, zip: null, highlightedZip: null, focusZip: null, stateIsWorkFallback: false },
-  work: { location: null, minutes: DEFAULT_COMMUTE_MINUTES, commute: { status: 'idle' } },
+  work: { location: null, minutes: DEFAULT_COMMUTE_MINUTES, rushHour: false, commute: { status: 'idle' } },
   showUnaffordable: true,
 }
 
@@ -132,6 +133,9 @@ export function appReducer(state: AppState, action: AppAction): AppState {
 
     case 'SET_COMMUTE_MINUTES':
       return { ...state, work: { ...state.work, minutes: action.minutes } }
+
+    case 'SET_RUSH_HOUR':
+      return { ...state, work: { ...state.work, rushHour: action.value } }
 
     case 'SET_SHOW_UNAFFORDABLE':
       return { ...state, showUnaffordable: action.value }

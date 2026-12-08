@@ -44,6 +44,7 @@ const base: ShareState = {
   currentZip: '27603',
   workZip: '80202',
   commuteMinutes: 45,
+  rushHour: false,
   propertyTaxRate: null,
   annualInsurance: null,
   hoaMonthly: 0,
@@ -153,6 +154,18 @@ describe('share URL state', () => {
     const without = new URLSearchParams(encodeShareState({ ...base, workZip: null }))
     expect(without.has('work')).toBe(false)
     expect(without.has('mins')).toBe(false)
+  })
+
+  it('carries the rush hour choice only with a work ZIP, and says so in the confirmation', () => {
+    const on = { ...base, rushHour: true }
+    expect(new URLSearchParams(encodeShareState(on)).get('rush')).toBe('1')
+    expect(new URLSearchParams(encodeShareState(base)).has('rush')).toBe(false)
+    expect(new URLSearchParams(encodeShareState({ ...on, workZip: null })).has('rush')).toBe(false)
+    expect(decodeShareState('work=80202&rush=1', defaults).rushHour).toBe(true)
+    expect(decodeShareState('rush=1', defaults).rushHour).toBe(false)
+    expect(decodeShareState('work=80202&rush=yes', defaults).rushHour).toBe(false)
+    expect(describeShareContents(on)).toContain('minute drive filter at rush hour')
+    expect(describeShareContents(base)).not.toContain('rush hour')
   })
 
   it('sanitizes the work ZIP and snaps drive minutes to the slider', () => {

@@ -2,7 +2,7 @@ import { test, expect } from './fixtures'
 import type { Page } from 'playwright/test'
 import { INCOME_LABEL, mapOf as map, shareParams, openFullTable, openTakeHomeBreakdown, setWorkZip, takeHomeMonthly, typeIncome, wakeMap } from './helpers'
 
-const COMMUTE_NOTE = "Estimated from OpenStreetMap routing without traffic. Times run longer than mapping apps' no-traffic estimates and shorter than rush hour."
+const COMMUTE_NOTE = "Estimated from OpenStreetMap routing without traffic data. Times run longer than mapping apps' no-traffic estimates, often close to a typical rush hour drive."
 
 async function runIncomeSearch(page: Page, income = '75000') {
   await typeIncome(page, income)

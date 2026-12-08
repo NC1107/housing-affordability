@@ -15,6 +15,7 @@ import Controls from '../Controls'
 import InfoTip from '../InfoTip'
 import WorkLocationField from '../WorkLocationField'
 import ZipField from '../ZipField'
+import type { RushHourState } from '../../hooks/useRushHourEstimate'
 
 const FILING_OPTIONS: { value: FilingStatus; label: string }[] = [
   { value: 'single', label: 'Single' },
@@ -39,6 +40,9 @@ export interface YouPanelProps {
   onWorkZipClear: () => void
   commuteMinutes: number
   onCommuteMinutes: (minutes: number) => void
+  rushHour: boolean
+  rushHourState: RushHourState
+  onRushHour: (value: boolean) => void
   commuteLoading: boolean
   commuteMessage: string | null
   reachableCount: number | null
@@ -227,6 +231,9 @@ export default function YouPanel(props: YouPanelProps) {
             <Controls
               minutes={props.commuteMinutes}
               onMinutesChange={props.onCommuteMinutes}
+              rushHour={props.rushHour}
+              rushHourState={props.rushHourState}
+              onRushHourChange={props.onRushHour}
               loading={props.commuteLoading}
               message={props.commuteMessage}
               reachableCount={props.reachableCount}

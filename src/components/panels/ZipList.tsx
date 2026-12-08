@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { AffordabilityTier, HousingDataEntry, Tenure } from '../../types'
 import { isLowConfidence, isTopCoded } from '../../shared/dataContract'
 import { formatBounded } from '../../utils/format'
+import { formatDrive } from '../../services/rushHour'
 import TierBadge from '../TierBadge'
 
 type SortKey = 'price' | 'rent' | 'zip' | 'drive'
@@ -17,6 +18,7 @@ interface ZipListProps {
   onZipClick: (lat: number, lon: number, zip: string) => void
   highlightedZip: string | null
   commuteTimes: Record<string, number> | null
+  rushHour: boolean
   pinnedZip: string | null
 }
 
@@ -28,10 +30,11 @@ interface RowProps {
   highlighted: boolean
   pinned: boolean
   drive: number | undefined
+  rushHour: boolean
   onZipClick: ZipListProps['onZipClick']
 }
 
-const Row = memo(function Row({ entry, tier, hasIncome, tenure, highlighted, pinned, drive, onZipClick }: RowProps) {
+const Row = memo(function Row({ entry, tier, hasIncome, tenure, highlighted, pinned, drive, rushHour, onZipClick }: RowProps) {
   const ref = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (highlighted) ref.current?.scrollIntoView({ block: 'nearest' })
@@ -65,7 +68,7 @@ const Row = memo(function Row({ entry, tier, hasIncome, tenure, highlighted, pin
         <span className="shrink-0 text-right text-sm tabular-nums text-gray-900">
           <span className="block font-semibold">{rentFirst ? rent : value}</span>
           <span className="block text-xs text-gray-600">
-            {drive !== undefined ? (drive === 0 ? 'Work ZIP' : `${drive} min`) : rentFirst ? '' : rent}
+            {drive !== undefined ? formatDrive(drive, rushHour) : rentFirst ? '' : rent}
           </span>
         </span>
       </button>
@@ -73,7 +76,7 @@ const Row = memo(function Row({ entry, tier, hasIncome, tenure, highlighted, pin
   )
 })
 
-export default function ZipList({ entries, tierByZip, hasIncome, tenure, onZipClick, highlightedZip, commuteTimes, pinnedZip }: ZipListProps) {
+export default function ZipList({ entries, tierByZip, hasIncome, tenure, onZipClick, highlightedZip, commuteTimes, rushHour, pinnedZip }: ZipListProps) {
   const [sortKey, setSortKey] = useState<SortKey>(tenure === 'rent' ? 'rent' : 'price')
   const [limit, setLimit] = useState(PAGE_SIZE)
 
@@ -116,7 +119,7 @@ export default function ZipList({ entries, tierByZip, hasIncome, tenure, onZipCl
         >
           <option value="price">Lowest home value</option>
           <option value="rent">Lowest rent</option>
-          {commuteTimes && <option value="drive">Shortest drive</option>}
+          {commuteTimes && <option value="drive">{rushHour ? 'Shortest rush hour drive' : 'Shortest drive'}</option>}
           <option value="zip">ZIP code</option>
         </select>
       </div>
@@ -134,6 +137,7 @@ export default function ZipList({ entries, tierByZip, hasIncome, tenure, onZipCl
             highlighted={entry.zip === highlightedZip}
             pinned={entry.zip === pinnedZip}
             drive={commuteTimes?.[entry.zip]}
+            rushHour={rushHour}
             onZipClick={onZipClick}
           />
         ))}

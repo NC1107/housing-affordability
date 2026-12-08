@@ -21,7 +21,10 @@ interface ZipDetailProps {
   onBack: () => void
   onSetWorkZip?: (zip: string) => void
   isWorkZip: boolean
+  /** Free-flow minutes to the work ZIP. */
   driveMinutes: number | null
+  /** The rush hour estimate for the same trip, present only while rush hour is on. */
+  rushMinutes?: number | null
   inCompare: boolean
   onToggleCompare: () => void
 }
@@ -32,6 +35,12 @@ export function comparisonText(label: string, comparison: RentComparison): strin
   return `${formatCurrency(gap)} ${comparison.difference > 0 ? 'more' : 'less'} a month than ${label} (${formatCurrency(comparison.rent)})`
 }
 
+function driveRow(minutes: number, rush: number | null): { value: string; suffix?: string } {
+  if (minutes === 0) return { value: 'Work ZIP' }
+  if (rush === null) return { value: `${minutes} min` }
+  return { value: `${minutes} min`, suffix: rush === minutes ? ', about the same at rush hour' : `, about ${rush} at rush hour` }
+}
+
 function DataRow({ label, value, suffix, info }: { label: string; value: string; suffix?: string; info?: ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-2 text-sm">
@@ -39,7 +48,7 @@ function DataRow({ label, value, suffix, info }: { label: string; value: string;
         {label}
         {info}
       </span>
-      <span className="font-semibold text-gray-900">
+      <span className="text-right font-semibold text-gray-900">
         {value}
         {suffix && <span className="font-normal text-gray-600">{suffix}</span>}
       </span>
@@ -115,7 +124,7 @@ function RentVsBuyBlock({ entry, inputs }: { entry: HousingDataEntry; inputs: Af
   )
 }
 
-export default function ZipDetail({ entry, affordability, hasIncome, backLabel, onBack, onSetWorkZip, isWorkZip, driveMinutes, inCompare, onToggleCompare }: ZipDetailProps) {
+export default function ZipDetail({ entry, affordability, hasIncome, backLabel, onBack, onSetWorkZip, isWorkZip, driveMinutes, rushMinutes = null, inCompare, onToggleCompare }: ZipDetailProps) {
   const headingRef = useRef<HTMLHeadingElement>(null)
 
   useEffect(() => {
@@ -202,7 +211,7 @@ export default function ZipDetail({ entry, affordability, hasIncome, backLabel, 
             info={<InfoTip term="appreciation" />}
           />
         )}
-        {driveMinutes != null && <DataRow label="Drive to work" value={driveMinutes === 0 ? 'Work ZIP' : `${driveMinutes} min`} info={<InfoTip term="drive-time-estimate" />} />}
+        {driveMinutes != null && <DataRow label="Drive to work" {...driveRow(driveMinutes, rushMinutes)} info={<InfoTip term="drive-time-estimate" />} />}
         {entry.medianHouseholdIncome != null && <DataRow label="Median household income" value={formatCurrency(entry.medianHouseholdIncome)} />}
         {isAgeRestrictedZip(entry.quality) && (
           <div data-testid="age-restricted-note" className="text-sm text-gray-800">

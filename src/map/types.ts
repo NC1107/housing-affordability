@@ -31,6 +31,8 @@ export interface MapViewProps {
   entryByZip: Map<string, HousingDataEntry>
   reachable: Set<string> | null
   commuteTimes: Record<string, number> | null
+  /** The drive times in commuteTimes are rush hour estimates. */
+  rushHour: boolean
   highlightedZip: string | null
   onZipClick: (zip: string) => void
   workLocation: WorkLocation | null

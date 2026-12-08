@@ -239,7 +239,7 @@ export function StandingStep({ standing, inputs, workZip, minutes, loading, note
           <ol className="grid gap-1 text-sm text-gray-900">
             {standing.areas.map((area) => (
               <li key={area.zip} className="flex justify-between gap-3 rounded-lg border border-gray-200 px-3 py-2">
-                <span>{area.name}, {area.state} <span className="text-gray-700">{area.zip}</span></span>
+                <span>{area.name === area.zip ? `ZIP ${area.zip}` : `${area.name}, ${area.state}`}{area.name !== area.zip && <span className="text-gray-700"> {area.zip}</span>}</span>
                 <span className="shrink-0 text-gray-700">
                   {money(area.value)}{area.driveMinutes !== null && `, ${area.driveMinutes} min`}
                 </span>

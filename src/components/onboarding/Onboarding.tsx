@@ -178,15 +178,17 @@ export default function Onboarding({
           {lastStep && <StandingStep standing={standing} inputs={inputs} workZip={workZip} minutes={minutes} loading={loadingCommute} note={commuteNote} />}
         </div>
 
-        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-200 px-4 py-3 sm:px-6">
-          {step > 0 ? <button type="button" onClick={() => setStep(step - 1)} className={SECONDARY}>Back</button> : <span />}
-          {step === 2 && (
-            <button type="button" onClick={() => { changeWork(null); setStep(3) }} className={SECONDARY}>Skip, show everywhere</button>
+        <footer className="grid grid-cols-2 gap-2 border-t border-gray-200 px-4 py-3 sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:px-6">
+          {step > 0 && (
+            <button type="button" onClick={() => setStep(step - 1)} className={`${lastStep ? 'order-last col-span-2 sm:order-none sm:col-auto' : ''} ${SECONDARY}`}>Back</button>
           )}
-          {!lastStep && <button type="button" onClick={next} className={PRIMARY}>Continue</button>}
+          {step === 2 && (
+            <button type="button" onClick={() => { changeWork(null); setStep(3) }} className={`order-first col-span-2 sm:order-none sm:col-auto ${SECONDARY}`}>Skip, show everywhere</button>
+          )}
+          {!lastStep && <button type="button" onClick={next} className={`${PRIMARY} ${step === 0 ? 'col-span-2' : ''}`}>Continue</button>}
           {lastStep && (
-            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-              <button type="button" onClick={() => close(() => onFinish('map', result()))} className={PRIMARY}>See the map</button>
+            <div className="contents sm:flex sm:gap-2">
+              <button type="button" onClick={() => close(() => onFinish('map', result()))} className={`col-span-2 ${PRIMARY}`}>See the map</button>
               <button type="button" onClick={() => close(() => onFinish('search', result()))} className={SECONDARY}>Search homes</button>
               <button type="button" onClick={() => close(() => onFinish('compare', result()))} className={SECONDARY}>Compare areas</button>
             </div>

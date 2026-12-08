@@ -35,11 +35,11 @@ export default function TierBar({ shares, counts }: TierBarProps) {
           shares[key] > 0 ? <span key={key} style={{ ...colors(key), width: `${shares[key]}%` }} className={`block h-full ${SWATCH} border-y-0`} /> : null,
         )}
       </div>
-      <ul className="mt-2 grid gap-1 text-sm text-gray-900 sm:grid-cols-3">
+      <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-900">
         {ROWS.map(({ key, word }) => (
           <li key={key} className="flex items-center gap-2">
             <span aria-hidden="true" style={colors(key)} className={`size-3 shrink-0 rounded-full ${SWATCH}`} />
-            <span>
+            <span className="whitespace-nowrap">
               <span className="font-semibold">{word}</span> {shares[key]}%
               <span className="text-gray-600"> ({counts[key].toLocaleString('en-US')})</span>
             </span>

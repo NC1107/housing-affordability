@@ -1,4 +1,5 @@
-import { forwardRef, useImperativeHandle, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { escapeOwnedElsewhere } from '../../utils/escapeOwner'
 
 export type Snap = 'peek' | 'half' | 'full'
 
@@ -95,12 +96,18 @@ const BottomSheet = forwardRef<BottomSheetHandle, BottomSheetProps>(function Bot
     }
   }
 
-  function onSheetKey(event: KeyboardEvent) {
-    if (event.key !== 'Escape' || peeking) return
-    event.stopPropagation()
-    onSnap('peek')
-    handleRef.current?.focus()
-  }
+  // The sheet is not modal, so Esc folds it away wherever focus is, unless a smaller layer owns that Esc.
+  useEffect(() => {
+    if (peeking) return
+    function onKey(event: globalThis.KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented || escapeOwnedElsewhere()) return
+      const focusWasInside = sheetRef.current?.contains(document.activeElement) ?? false
+      onSnap('peek')
+      if (focusWasInside || document.activeElement === document.body) handleRef.current?.focus()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [peeking, onSnap])
 
   const inertProps = (peeking ? { inert: '' } : {}) as Record<string, string>
 
@@ -108,7 +115,6 @@ const BottomSheet = forwardRef<BottomSheetHandle, BottomSheetProps>(function Bot
     <section
       ref={sheetRef}
       aria-label={label}
-      onKeyDown={onSheetKey}
       style={{ height: liveHeight ?? SNAP_HEIGHT[snap], minHeight: PEEK_HEIGHT }}
       className={`absolute inset-x-0 bottom-0 z-30 flex flex-col rounded-t-2xl border-t border-gray-200 bg-white shadow-[0_-8px_24px_rgb(0_0_0/0.15)]
         ${liveHeight === null ? 'transition-[height] duration-300 ease-out motion-reduce:transition-none' : ''}`}
@@ -125,7 +131,7 @@ const BottomSheet = forwardRef<BottomSheetHandle, BottomSheetProps>(function Bot
           aria-expanded={!peeking}
           onClick={cycle}
           onKeyDown={onHandleKey}
-          className="mx-auto flex h-6 w-full items-center justify-center rounded-t-2xl pointer-coarse:h-8 focus-visible:-outline-offset-2"
+          className="mx-auto flex h-6 w-full items-center justify-center rounded-t-2xl pointer-coarse:h-11 focus-visible:-outline-offset-2"
         >
           <span aria-hidden="true" className="h-1 w-10 rounded-full bg-gray-400" />
         </button>

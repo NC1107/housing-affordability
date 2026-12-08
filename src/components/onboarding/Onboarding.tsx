@@ -1,6 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { describeCommuteLookup, lookupCommuteTimes, type CommuteLookup } from '../../services/commute'
+import { getLocalCostTables } from '../../services/housingData'
+import { resolveLocalCosts } from '../../services/localCosts'
 import { computeStanding, markOnboardingDone } from '../../services/onboarding'
 import type { AffordabilityInputs, HousingDataEntry } from '../../types'
 import { HousingStep, IncomeStep, StandingStep, WorkStep } from './steps'
@@ -117,7 +119,11 @@ export default function Onboarding({
   const loadingCommute = workZip !== null && commute === null
   const commuteTimes = commute?.status === 'ready' ? commute.times : null
   const standing = useMemo(
-    () => (step === STEPS.length - 1 ? computeStanding(inputs, entries, { commuteTimes, maxMinutes: minutes }) : null),
+    () => {
+      if (step !== STEPS.length - 1) return null
+      const local = resolveLocalCosts({ state: inputs.residenceState ?? undefined }, getLocalCostTables())
+      return computeStanding(inputs, entries, { commuteTimes, maxMinutes: minutes, local })
+    },
     [step, inputs, entries, commuteTimes, minutes],
   )
 

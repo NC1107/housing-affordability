@@ -25,7 +25,7 @@ export default function CollapsibleSection({
         aria-expanded={expanded}
         aria-controls={panelId}
         className="w-full flex items-center justify-between text-sm font-semibold
-                   text-gray-700 hover:text-gray-900 py-2 md:py-1 group"
+                   text-gray-700 hover:text-gray-900 py-2 md:py-1 min-h-6 pointer-coarse:min-h-11 group"
       >
         <span className="flex items-center gap-2">
           {title}

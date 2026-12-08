@@ -19,6 +19,7 @@ import { computeStanding, shouldShowOnboarding } from '../services/onboarding'
 import type { OnboardingAction, OnboardingResult } from './onboarding/Onboarding'
 import type { AppProps } from './onboardingSlot'
 import { applyShareState, buildShareUrl, decodeShareState, describeShareContents, type ShareState } from '../utils/urlState'
+import { escapeOwnedElsewhere } from '../utils/escapeOwner'
 import { readCapturedSearch } from '../utils/capturedSearch'
 import { formatCurrency, formatNumber } from '../utils/format'
 import { stateName } from '../utils/stateNames'
@@ -47,7 +48,7 @@ const CONTIGUOUS_US_BOUNDS: LngLatBounds = [[-125, 24], [-66, 50]]
 // Context only: ZIPs farther than this from the open area add noise and pull focus from it.
 const FIELD_RING_KM = 50
 const KM_PER_DEGREE = 111
-const PEEK_INSET_PX = 96
+const PEEK_INSET_PX = 104
 const DRAWER_WIDTH_PX = 360
 const MAX_COMPARED = 4
 
@@ -105,6 +106,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   const [compareZips, setCompareZips] = useState<string[]>([])
   const [onboardingOpen, setOnboardingOpen] = useState(() => shouldShowOnboarding({ search: readCapturedSearch() }, safeLocalStorage()))
   const sheetRef = useRef<BottomSheetHandle>(null)
+  const mainRef = useRef<HTMLElement>(null)
   const areaHeadingRef = useRef<HTMLHeadingElement>(null)
   const narrow = mode === 'narrow'
   const medium = mode === 'medium'
@@ -337,6 +339,20 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       ;(row ?? fallback)?.focus()
     })
   }, [selectedZip, mode])
+
+  // Esc closes the open drawer wherever focus is, unless something smaller (a tip, the legend, the search list or a dialog) owns that Esc.
+  useEffect(() => {
+    if (!drawerOpen) return
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (escapeOwnedElsewhere()) return
+      const focusWasInside = document.getElementById('area-drawer')?.contains(document.activeElement)
+      setDrawerOpen(false)
+      if (focusWasInside) document.getElementById('step-area')?.focus()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [drawerOpen])
 
   const handleCommuteMinutes = useCallback((minutes: number) => dispatch({ type: 'SET_COMMUTE_MINUTES', minutes }), [])
   const handleShowUnaffordable = useCallback((value: boolean) => dispatch({ type: 'SET_SHOW_UNAFFORDABLE', value }), [])
@@ -629,7 +645,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
 
   const inset = useMemo(
     () => ({
-      bottom: narrow ? (snap === 'half' ? Math.round(window.innerHeight / 2) : PEEK_INSET_PX) : 0,
+      bottom: narrow ? (snap === 'half' ? Math.round((mainRef.current?.clientHeight ?? window.innerHeight) / 2) : PEEK_INSET_PX) : 0,
       right: medium && drawerOpen ? DRAWER_WIDTH_PX : 0,
     }),
     [narrow, medium, snap, drawerOpen],
@@ -672,11 +688,6 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
           aria-label="Area"
           id="area-drawer"
           {...(drawerOpen ? {} : ({ inert: '' } as Record<string, string>))}
-          onKeyDown={(e) => {
-            if (e.key !== 'Escape' || !drawerOpen) return
-            setDrawerOpen(false)
-            document.getElementById('step-area')?.focus()
-          }}
           className={`absolute inset-y-0 right-0 z-20 flex w-[var(--column-right)] max-w-full flex-col border-l border-gray-200 bg-white shadow-2xl transition-transform duration-300 motion-reduce:transition-none ${drawerOpen ? 'translate-x-0' : 'translate-x-full'}`}
         >
           <div className="flex shrink-0 items-center justify-between border-b border-gray-200 px-4 py-1">
@@ -771,11 +782,11 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     return (
       <div className="relative flex h-full flex-col overflow-hidden bg-white">
         <header className="flex h-[var(--topbar-height)] shrink-0 items-center gap-2 border-b border-gray-200 bg-white px-3">
-          <h1 className="shrink-0 text-lg font-bold leading-none text-gray-900"><a href="/">AffordZip</a></h1>
+          <h1 className="shrink-0 text-lg font-bold leading-none text-gray-900"><a href="/" className="inline-flex min-h-6 items-center rounded pointer-coarse:min-h-11">AffordZip</a></h1>
           <div className="min-w-0 flex-1">{search}</div>
           <ThemeButton />
         </header>
-        <main className="relative flex min-h-0 flex-1 flex-col">
+        <main ref={mainRef} className="relative flex min-h-0 flex-1 flex-col">
           {mapNode}
           <BottomSheet ref={sheetRef} snap={snap} onSnap={setSnap} peekLine={peekLine} label="Results panel">
             {selectedZipInfo ? (

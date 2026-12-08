@@ -208,6 +208,8 @@ function MapCanvas(props: MapViewProps) {
         data-field-count={fieldActive ? fieldEntries.length : 0}
         data-zoom={camera.zoom.toFixed(2)}
         data-center={camera.center}
+        data-inset-bottom={inset?.bottom ?? 0}
+        data-inset-right={inset?.right ?? 0}
       />
       {mapError && (
         <div role="alert" className="absolute inset-0 flex items-center justify-center bg-gray-100 p-6 text-center text-sm text-gray-700">

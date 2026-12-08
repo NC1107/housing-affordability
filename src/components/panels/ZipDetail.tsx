@@ -100,7 +100,9 @@ export default function ZipDetail({ entry, affordability, hasIncome, backLabel, 
   const lowConfidence = !isReliable(entry.quality, 'value') || !isReliable(entry.quality, 'rent')
 
   function onKeyDown(event: KeyboardEvent) {
-    if (event.key === 'Escape') onBack()
+    if (event.key !== 'Escape') return
+    event.preventDefault()
+    onBack()
   }
 
   return (

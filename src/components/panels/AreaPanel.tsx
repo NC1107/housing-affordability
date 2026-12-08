@@ -64,12 +64,12 @@ export interface AreaPanelProps {
 function Tile({ label, value, info, sub }: { label: string; value: string; info?: ReactNode; sub?: string }) {
   return (
     <div className="min-w-0 rounded-xl border border-gray-200 bg-gray-50 p-3">
-      <div className="flex items-center gap-1 text-xs text-gray-700">
-        <span className="truncate">{label}</span>
+      <div className="flex items-start gap-1 text-xs leading-snug text-gray-700">
+        <span className="min-w-0">{label}</span>
         {info}
       </div>
-      <div className="truncate text-lg font-semibold text-gray-900">{value}</div>
-      {sub && <div className="truncate text-xs text-gray-700">{sub}</div>}
+      <div className="text-lg font-semibold text-gray-900">{value}</div>
+      {sub && <div className="text-xs text-gray-700">{sub}</div>}
     </div>
   )
 }

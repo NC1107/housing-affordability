@@ -9,7 +9,7 @@
   --topbar-height: 3rem;
   --column-left: 20rem;
   --column-right: 22.5rem;
-  --sheet-peek: 6rem;
+  --sheet-peek: 6.5rem;
   --target-touch: 2.75rem;
   --target-min: 1.5rem;
   --control-height: 2.25rem;
@@ -89,6 +89,11 @@ html {
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
   outline: 2px solid var(--color-blue-600);
   outline-offset: 2px;
+}
+
+:is(h1, h2, h3, h4, h5, h6, div, section, article, main)[tabindex='-1']:focus-visible {
+  /* Containers that only take focus from script, so a heading or dialog that just opened shows no box. */
+  outline: none;
 }
 
 .dark :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {

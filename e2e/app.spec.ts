@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures'
 import type { Page } from 'playwright/test'
-import { INCOME_LABEL, mapOf as map, openFullTable, openTakeHomeBreakdown, setWorkZip, takeHomeMonthly, typeIncome, verdictCounts } from './helpers'
+import { INCOME_LABEL, mapOf as map, openFullTable, openTakeHomeBreakdown, setWorkZip, takeHomeMonthly, typeIncome } from './helpers'
 
 const COMMUTE_NOTE = "Estimated from OpenStreetMap routing without traffic. Times run longer than mapping apps' no-traffic estimates and shorter than rush hour."
 

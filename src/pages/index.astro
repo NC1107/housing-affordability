@@ -2,6 +2,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro'
 import SiteFooter from '../components/SiteFooter.astro'
 import App from '../components/App'
+import HomeGuide from '../components/HomeGuide.astro'
 import { SITE } from '../data/site'
 import { describeVintages, readDataMeta } from '../data/dataMeta'
 ---
@@ -19,6 +20,7 @@ import { describeVintages, readDataMeta } from '../data/dataMeta'
     </div>
     <SiteFooter compact dataNote={describeVintages(readDataMeta())} />
   </div>
+  <HomeGuide />
   <noscript>
     <p style="padding: 1rem">
       AffordZip is an interactive map and needs JavaScript.

@@ -6,15 +6,19 @@ import { STATE_CODES, type StateCode } from '../services/tax'
 import { DEFAULT_COMMUTE_MINUTES } from '../services/commute'
 import { DEFAULT_AFFORDABILITY } from '../services/defaults'
 import { encodeShareState } from '../utils/urlState'
+import { computeMetroInsights, type MetroInsights } from '../services/metroInsights'
 import { METRO_DEFAULTS, median, nearestMetros, summarizeMetro, type MetroSummary, type MetroZip } from '../services/metro'
 
 /**
- * The 20 largest metropolitan statistical areas by July 1, 2023 population, from the Census Bureau
+ * The 50 largest metropolitan statistical areas by July 1, 2023 population, from the Census Bureau
  * Vintage 2023 estimates (CBSA-EST2023-ALLDATA), which use the same 2023 delineation as metros.json.
  */
 export const TOP_METRO_CBSA_CODES = [
   '35620', '31080', '16980', '19100', '26420', '12060', '47900', '37980', '33100', '38060',
   '14460', '40140', '41860', '19820', '42660', '33460', '45300', '41740', '19740', '12580',
+  '36740', '16740', '41180', '41700', '38900', '12420', '38300', '40900', '29820', '17140',
+  '28140', '18140', '17410', '26900', '34980', '41940', '47260', '27260', '39300', '33340',
+  '39580', '36420', '31140', '40060', '32820', '41620', '13820', '23420', '24340', '15380',
 ] as const
 
 export const METRO_POPULATION_SOURCE = {
@@ -44,6 +48,7 @@ export interface MetroPage {
   state: StateCode
   states: string[]
   summary: MetroSummary
+  insights: MetroInsights
   neighbors: Array<{ slug: string; label: string }>
 }
 
@@ -54,6 +59,11 @@ function readBuildJson<T>(file: string): T {
 function asStateCode(code: string | undefined): StateCode {
   if (code && (STATE_CODES as readonly string[]).includes(code)) return code as StateCode
   throw new Error(`Unsupported state code for metro page: ${code}`)
+}
+
+/** Census titles that join two names with a slash read badly in a heading. */
+function shortCity(city: string): string {
+  return city.split('/')[0]
 }
 
 let cache: MetroPage[] | null = null
@@ -93,10 +103,11 @@ export function loadMetroPages(): MetroPage[] {
       slug: metro.slug,
       title: metro.name,
       principalCity: metro.principalCity,
-      label: `${metro.principalCity} metro`,
+      label: `${shortCity(metro.principalCity)} metro`,
       state,
       states: metro.states,
       summary: summarizeMetro(zips, state),
+      insights: computeMetroInsights(zips, state),
       neighbors: [],
     }
   })

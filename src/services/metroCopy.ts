@@ -1,5 +1,6 @@
 import { formatCurrency } from '../utils/format'
-import type { Finding, IncomeSummary, TierSide, ZipPick } from './metro'
+import type { IncomeSummary, TierSide, ZipPick } from './metro'
+import type { MetroInsights } from './metroInsights'
 
 export type Tenure = 'buy' | 'rent'
 
@@ -84,36 +85,70 @@ export function describeIncome(summary: IncomeSummary, previous?: IncomeSummary)
   }
 }
 
-export interface FindingCopy {
-  title: string
-  text: string
+const moneyList = (picks: ZipPick[]) => picks.map((pick) => `${placeLabel(pick)} (${formatCurrency(pick.value)})`).join(', ')
+
+/** How widely ZIP prices spread inside one metro, from the percentile and band figures. */
+export function describeSpread(label: string, zipCount: number, insights: MetroInsights): string {
+  const { values, valueSpreadRatio, bands, priciest, topCodedZips } = insights
+  if (!values || valueSpreadRatio === null) return `There is not enough home value data to describe the spread of prices in the ${label}.`
+  const near = bands.find((band) => band.label === '90% to 110%')
+  const low = bands[0]
+  const high = bands[bands.length - 1]
+  const parts = [
+    `Across ${zipCount} ZIPs, the 10th percentile home value is ${formatCurrency(values.p10)} and the 90th is ${formatCurrency(values.p90)}, so the upper end costs ${valueSpreadRatio.toFixed(1)} times the lower end.`,
+    `The middle half of ZIPs sit between ${formatCurrency(values.p25)} and ${formatCurrency(values.p75)}.`,
+  ]
+  if (near && low && high) {
+    parts.push(`${near.count} ZIPs (${formatShare(near.count, bands.reduce((sum, band) => sum + band.count, 0))}) are within 10% of the ${formatCurrency(values.p50)} median, ${low.count} are under 60% of it and ${high.count} are above 250%.`)
+  }
+  if (priciest.length) parts.push(`The priciest reliable ZIPs are ${moneyList(priciest)}.`)
+  if (topCodedZips > 0) {
+    parts.push(`${topCodedZips} ${topCodedZips === 1 ? 'ZIP is' : 'ZIPs are'} reported by the survey only as ${formatCurrency(2_000_000)} or more, so the top of the range is understated.`)
+  }
+  return parts.join(' ')
 }
 
-/** The one computed highlight for a metro, worded for whichever rule selected it. */
-export function describeFinding(finding: Finding, metroLabel: string): FindingCopy {
-  const income = finding.incomeToBuyMedian
-  if (finding.kind === 'rent-vs-buy' && finding.monthlyCostOfMedianHome !== null && finding.medianRent !== null) {
-    const gap = finding.monthlyCostOfMedianHome - finding.medianRent
-    return {
-      title: 'Owning costs far more per month than renting here',
-      text: `Owning the median-priced ZIP in the ${metroLabel} costs about ${formatCurrency(finding.monthlyCostOfMedianHome)} a month with 10% down, against a median rent of ${formatCurrency(finding.medianRent)}: a gap of ${formatCurrency(gap)} a month, or ${(finding.ownVersusRent ?? 0).toFixed(1)} times the rent.`,
-    }
+/** Owning against renting the median home, then ZIP by ZIP. */
+export function describeOwnership(label: string, insights: MetroInsights, downPct: number): string {
+  const { payment, medianRent, gap, zipsWithBoth, zipsWhereOwningCostsNoMore, zipsWhereOwningWithinQuarter } = insights.ownership
+  if (!payment || medianRent === null || gap === null) return `There is not enough rent and value data to compare owning with renting in the ${label}.`
+  const ratio = payment.total / medianRent
+  const direction = gap >= 0
+    ? `${formatCurrency(gap)} a month more than the median rent of ${formatCurrency(medianRent)}, or ${ratio.toFixed(1)} times it`
+    : `${formatCurrency(-gap)} a month less than the median rent of ${formatCurrency(medianRent)}, or ${Math.round(ratio * 100)}% of it`
+  const pmi = payment.pmi > 0 ? `, ${formatCurrency(Math.round(payment.pmi))} mortgage insurance` : ''
+  const zipLine = zipsWhereOwningCostsNoMore === 0
+    ? `Owning costs more than renting in every one of the ${zipsWithBoth} ZIPs with both figures, and comes within 25% of the rent in ${zipsWhereOwningWithinQuarter}.`
+    : `Owning costs no more than renting in ${zipsWhereOwningCostsNoMore} of ${zipsWithBoth} ZIPs (${formatShare(zipsWhereOwningCostsNoMore, zipsWithBoth)}), and comes within 25% of the rent in ${zipsWhereOwningWithinQuarter}.`
+  return `Owning the median home at ${downPct}% down costs about ${formatCurrency(Math.round(payment.total))} a month: ${formatCurrency(Math.round(payment.principal))} principal and interest, ${formatCurrency(Math.round(payment.tax))} property tax, ${formatCurrency(Math.round(payment.insurance))} insurance${pmi}. That is ${direction}. ${zipLine}`
+}
+
+/** The local tax and insurance figures behind every payment on the page, set against the national ones. */
+export function describeLocalCosts(
+  label: string,
+  insights: MetroInsights,
+  national: { taxRate: number; insurance: number } | null,
+  stateInsurance: Array<{ state: string; premium: number }>,
+): string {
+  const { tax, insurance, ownership } = insights
+  const parts = [
+    `ZIPs in the ${label} use a county effective property tax rate of ${tax.rateMedian.toFixed(2)}% at the median, ranging from ${tax.rateP10.toFixed(2)}% at the 10th percentile to ${tax.rateP90.toFixed(2)}% at the 90th.`,
+  ]
+  if (tax.annualOnMedianHome !== null) parts.push(`On the median home that is about ${formatCurrency(Math.round(tax.annualOnMedianHome))} a year.`)
+  if (national) {
+    const taxDiff = ((tax.rateMedian - national.taxRate) / national.taxRate) * 100
+    const insDiff = ((insurance.median - national.insurance) / national.insurance) * 100
+    const relative = (diff: number) => (Math.abs(diff) < 1 ? 'in line with' : `${Math.round(Math.abs(diff))}% ${diff > 0 ? 'above' : 'below'}`)
+    parts.push(`That rate is ${relative(taxDiff)} the ${national.taxRate.toFixed(2)}% national figure.`)
+    parts.push(`Homeowners insurance is assumed at ${formatCurrency(insurance.median)} a year, ${relative(insDiff)} the ${formatCurrency(national.insurance)} national average.`)
+  } else {
+    parts.push(`Homeowners insurance is assumed at ${formatCurrency(insurance.median)} a year.`)
   }
-  if (finding.kind === 'cheapest-zip' && finding.cheapest && finding.medianHomeValue !== null) {
-    const needed = finding.cheapest.incomeToBuy
-    return {
-      title: 'A wide price range inside one metro',
-      text: `The lowest-priced ZIP, ${placeLabel(finding.cheapest)}, has a median home value of ${formatCurrency(finding.cheapest.value)}, less than half the ${formatCurrency(finding.medianHomeValue)} median across the metro's ZIPs.${needed ? ` Buying there is comfortably affordable from about ${formatCurrency(needed)} a year.` : ''}`,
-    }
+  if (stateInsurance.length > 1) {
+    parts.push(`The metro spans ${stateInsurance.length} states with different premiums: ${stateInsurance.map((entry) => `${entry.state} ${formatCurrency(entry.premium)}`).join(', ')}.`)
   }
-  if (income === null) {
-    return {
-      title: 'The median home is out of reach at any income we tested',
-      text: `Even at the highest income we model, the median-priced ZIP in the ${metroLabel} is not comfortably affordable to buy with 10% down.`,
-    }
+  if (ownership.taxAndInsuranceShare !== null) {
+    parts.push(`Together tax and insurance are ${Math.round(ownership.taxAndInsuranceShare * 100)}% of the monthly payment on the median home.`)
   }
-  return {
-    title: `About ${formatCurrency(income)} a year to buy the median home`,
-    text: `A single filer needs roughly ${formatCurrency(income)} a year to keep the payment on the median-priced ZIP in the ${metroLabel} within 30% of take-home pay, with 10% down.${finding.incomeToRentMedian ? ` The median rent of ${formatCurrency(finding.medianRent ?? 0)} is comfortable from about ${formatCurrency(finding.incomeToRentMedian)} a year.` : ''}`,
-  }
+  return parts.join(' ')
 }

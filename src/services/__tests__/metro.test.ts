@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest'
 import { getHousingBudget } from '../budget'
 import { calculateFullMonthlyPayment, getAffordabilityTier } from '../mortgage'
 import { incomeNeeded, makeMetroInputs, median, nearestMetros, summarizeMetro, type MetroZip, type TierSide } from '../metro'
-import { describeFinding, describeLowest, describeTierSide, formatShare } from '../metroCopy'
+import { computeMetroInsights } from '../metroInsights'
+import { describeLocalCosts, describeLowest, describeOwnership, describeSpread, describeTierSide, formatShare } from '../metroCopy'
 
 const zips: MetroZip[] = [
   { zip: '80001', name: 'Alpha, TX', medianHomeValue: 120_000, medianRent: 900 },
@@ -198,12 +199,23 @@ describe('copy', () => {
     expect(formatShare(0, 400)).toBe('0%')
   })
 
-  it('words each finding kind with its numbers', () => {
-    const summary = summarizeMetro(zips, 'TX')
-    const copy = describeFinding({ ...summary.finding, kind: 'income-to-buy' }, 'Test metro')
-    expect(copy.title).toMatch(/^About \$[\d,]+ a year to buy the median home$/)
-    expect(describeFinding({ ...summary.finding, kind: 'rent-vs-buy' }, 'Test metro').text).toContain('times the rent')
-    expect(describeFinding({ ...summary.finding, kind: 'cheapest-zip' }, 'Test metro').text).toContain('Alpha, TX 80001')
+  it('words the spread, ownership and local cost sections from the insights', () => {
+    const insights = computeMetroInsights(zips, 'TX')
+    const spread = describeSpread('Test metro', zips.length, insights)
+    expect(spread).toContain('times the lower end')
+    expect(spread).toContain('Delta, TX 80004 ($900,000)')
+    expect(describeOwnership('Test metro', insights, 10)).toMatch(/Owning the median home at 10% down costs about \$[\d,]+ a month/)
+    const costs = describeLocalCosts('Test metro', insights, { taxRate: 0.94, insurance: 1737 }, [{ state: 'TX', premium: 4000 }])
+    expect(costs).toContain('county effective property tax rate')
+    expect(costs).not.toContain('spans')
+  })
+
+  it('counts the ZIPs in each value band and where owning beats renting', () => {
+    const insights = computeMetroInsights(zips, 'TX')
+    expect(insights.bands.reduce((sum, band) => sum + band.count, 0)).toBe(5)
+    expect(insights.ownership.zipsWithBoth).toBe(4)
+    expect(insights.ownership.zipsWhereOwningCostsNoMore).toBeLessThanOrEqual(insights.ownership.zipsWithBoth)
+    expect(insights.values?.p50).toBe(300_000)
   })
 })
 

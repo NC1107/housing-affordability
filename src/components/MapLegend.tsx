@@ -1,95 +1,123 @@
-import type { AffordabilityInputs } from '../types'
-import { NO_DATA_FILL, TIER_FILL } from '../utils/mapExpressions'
+import { useId, useState } from 'react'
+import type { ReactNode } from 'react'
+import type { AffordabilityInputs, Tenure } from '../types'
+import type { LegendMode } from '../map/types'
+import {
+  CHOROPLETH_STEPS,
+  NO_DATA_FILL,
+  NO_DATA_FILL_OPACITY,
+  NO_DATA_LINE,
+  REACH_LINE,
+  TIER_FILL,
+} from '../utils/mapExpressions'
 
 interface MapLegendProps {
-  mode: 'choropleth' | 'zip' | 'hidden'
+  mode: LegendMode
   affordability?: AffordabilityInputs
+  tenure?: Tenure
   commuteActive?: boolean
 }
 
-export default function MapLegend({ mode, affordability, commuteActive = false }: MapLegendProps) {
+const WIDE_SCREEN_QUERY = '(min-width: 1280px)'
+
+function startsExpanded(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia(WIDE_SCREEN_QUERY).matches
+}
+
+export default function MapLegend({ mode, affordability, tenure = 'buy', commuteActive = false }: MapLegendProps) {
+  const [expanded, setExpanded] = useState(startsExpanded)
+  const bodyId = useId()
   if (mode === 'hidden') return null
+
+  const title = mode === 'choropleth' ? 'Share of ZIPs affordable or stretch' : `${tenure === 'rent' ? 'Rent' : 'Home price'} vs your budget`
+  const previewColors = mode === 'choropleth'
+    ? [CHOROPLETH_STEPS[0].color, CHOROPLETH_STEPS[3].color, CHOROPLETH_STEPS[5].color]
+    : [TIER_FILL.affordable, TIER_FILL.stretch, TIER_FILL.unaffordable]
 
   return (
     <div
-      className="absolute bottom-16 right-2 md:bottom-4 md:right-4 bg-white/95 backdrop-blur-sm border border-gray-300 rounded-lg shadow-lg p-2 md:p-3 z-10 text-xs md:text-sm max-w-[200px] md:max-w-[260px]"
+      className="absolute bottom-16 right-2 z-10 w-[min(15rem,calc(100%-1rem))] rounded-lg border border-gray-300 bg-white/95 text-gray-700 shadow-lg backdrop-blur-sm md:bottom-8 md:right-3"
       role="region"
       aria-label="Map legend"
     >
-      {mode === 'choropleth' ? (
-        <ChoroplethLegend />
-      ) : (
-        <ZipLegend affordability={affordability} commuteActive={commuteActive} />
-      )}
+      <button
+        type="button"
+        onClick={() => setExpanded((open) => !open)}
+        aria-expanded={expanded}
+        aria-controls={bodyId}
+        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-gray-900 focus-visible:outline-2 focus-visible:outline-blue-600"
+      >
+        <span className="flex-1 leading-tight">{title}</span>
+        {!expanded && (
+          <span className="flex gap-0.5" aria-hidden="true">
+            {previewColors.map((color) => (
+              <span key={color} className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: color }} />
+            ))}
+          </span>
+        )}
+        <svg className={`h-3 w-3 shrink-0 text-gray-500 transition-transform ${expanded ? '' : 'rotate-180'}`} viewBox="0 0 12 12" aria-hidden="true">
+          <path d="M2 4.5 6 8.5 10 4.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      <div id={bodyId} hidden={!expanded} className="space-y-1 border-t border-gray-200 px-2.5 py-2">
+        {mode === 'choropleth' ? <ChoroplethRows /> : <ZipRows affordability={affordability} tenure={tenure} commuteActive={commuteActive} />}
+      </div>
     </div>
   )
 }
 
-function ChoroplethLegend() {
+function ChoroplethRows() {
   return (
-    <div className="space-y-1 md:space-y-2">
-      <div className="text-[10px] md:text-xs font-semibold text-gray-900">Share of ZIPs affordable or stretch</div>
-      <div className="space-y-0.5 md:space-y-1">
-        <LegendItem color="#15803d" label="80-100%" />
-        <LegendItem color="#22c55e" label="60-79%" />
-        <LegendItem color="#86efac" label="40-59%" />
-        <LegendItem color="#fbbf24" label="20-39%" />
-        <LegendItem color="#f97316" label="10-19%" />
-        <LegendItem color="#dc2626" label="0-9%" />
-      </div>
-      <div className="text-[9px] md:text-xs text-gray-500 mt-1 md:mt-2 pt-1 md:pt-2 border-t border-gray-200 hidden md:block">
-        Click a state to see ZIP codes
-      </div>
-    </div>
+    <>
+      {[...CHOROPLETH_STEPS].reverse().map((step) => (
+        <LegendRow key={step.label} swatch={<Swatch color={step.color} />} label={step.label} />
+      ))}
+      <LegendRow swatch={<NoDataSwatch />} label="No data" />
+      <p className="pt-1 text-[11px] leading-tight text-gray-500">Click a state to see its ZIP codes</p>
+    </>
   )
 }
 
-function ZipLegend({ affordability, commuteActive }: { affordability?: AffordabilityInputs; commuteActive: boolean }) {
+function ZipRows({ affordability, tenure, commuteActive }: { affordability?: AffordabilityInputs; tenure: Tenure; commuteActive: boolean }) {
   const comfortPct = affordability?.comfortPct ?? 30
-  const front = affordability?.frontDtiPct ?? 28
-  const back = affordability?.backDtiPct ?? 36
+  const cost = tenure === 'rent' ? 'Rent' : 'Price'
   return (
-    <div className="space-y-1 md:space-y-2">
-      <div className="text-[10px] md:text-xs font-semibold text-gray-900">
-        {affordability?.tenure === 'rent' ? 'Rent' : 'Home price'} vs your budget
-      </div>
-      <div className="space-y-0.5 md:space-y-1">
-        <LegendItem color={TIER_FILL.affordable} label="Affordable" sublabel={`Within ${comfortPct}% of take-home pay`} />
-        <LegendItem color={TIER_FILL.stretch} label="Stretch" sublabel={`Above that, within the lender max (${front}/${back} DTI)`} />
-        <LegendItem color={TIER_FILL.unaffordable} label="Unaffordable" sublabel="Above the lender max" />
-        <LegendItem color={NO_DATA_FILL} label="No data" border="dashed" />
-        {commuteActive && <LegendItem color="#2563eb" label="Within drive time" border="outline" />}
-      </div>
-      <div className="hidden md:block text-xs text-gray-500 mt-2 pt-2 border-t border-gray-200">
-        Estimates from your income inputs
-      </div>
-    </div>
+    <>
+      <LegendRow swatch={<Swatch color={TIER_FILL.affordable} />} label="Affordable" note={`${cost} within ${comfortPct}% of take-home`} />
+      <LegendRow swatch={<Swatch color={TIER_FILL.stretch} />} label="Stretch" note="Above budget, within lender max" />
+      <LegendRow swatch={<Swatch color={TIER_FILL.unaffordable} />} label="Unaffordable" note="Above lender max" />
+      <LegendRow swatch={<NoDataSwatch />} label="No data" note="No housing data for this ZIP" />
+      {commuteActive && (
+        <LegendRow
+          swatch={<span className="block h-3.5 w-3.5 rounded-sm border" style={{ borderColor: REACH_LINE }} />}
+          label="Within drive time"
+          note="Outlined in blue"
+        />
+      )}
+    </>
   )
 }
 
-interface LegendItemProps {
-  color: string
-  label: string
-  sublabel?: string
-  border?: 'solid' | 'dashed' | 'outline'
+function Swatch({ color }: { color: string }) {
+  return <span className="block h-3.5 w-3.5 rounded-sm" style={{ backgroundColor: color }} />
 }
 
-function LegendItem({ color, label, sublabel, border = 'solid' }: LegendItemProps) {
-  const swatchStyle =
-    border === 'solid'
-      ? { backgroundColor: color }
-      : border === 'outline'
-        ? { borderColor: color }
-        : undefined
-  const swatchBorder =
-    border === 'dashed' ? 'border-2 border-dashed border-gray-400' : border === 'outline' ? 'border-2' : ''
+function NoDataSwatch() {
   return (
-    <div className="flex items-center gap-1.5 md:gap-2 text-[10px] md:text-xs">
-      <div className={`w-3 h-3 md:w-4 md:h-4 rounded flex-shrink-0 ${swatchBorder}`} style={swatchStyle} aria-hidden="true" />
-      <div>
-        <div className="text-gray-700 font-medium leading-tight">{label}</div>
-        {sublabel && <div className="text-gray-500 text-[9px] md:text-[10px] leading-tight hidden md:block">{sublabel}</div>}
-      </div>
+    <span className="block h-3.5 w-3.5 overflow-hidden rounded-sm border" style={{ borderColor: NO_DATA_LINE }}>
+      <span className="block h-full w-full" style={{ backgroundColor: NO_DATA_FILL, opacity: NO_DATA_FILL_OPACITY }} />
+    </span>
+  )
+}
+
+function LegendRow({ swatch, label, note }: { swatch: ReactNode; label: string; note?: string }) {
+  return (
+    <div className="flex min-h-7 items-center gap-2">
+      <span className="shrink-0" aria-hidden="true">{swatch}</span>
+      <span className="min-w-0 text-xs leading-tight">
+        <span className="font-medium text-gray-800">{label}</span>
+        {note && <span className="block text-[11px] text-gray-500">{note}</span>}
+      </span>
     </div>
   )
 }

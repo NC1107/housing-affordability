@@ -9,6 +9,7 @@ import { FIELD_CLASS } from './form/fields'
 import LoanFields from './form/LoanFields'
 import AdvancedFields from './form/AdvancedFields'
 import ManualPriceField from './form/ManualPriceField'
+import InfoTip from './InfoTip'
 
 interface AffordabilityFormProps {
   inputs: AffordabilityInputs
@@ -119,7 +120,16 @@ function BuyResults({ inputs, effectiveInputs, budget, maxPrice, onChange }: Buy
   return (
     <div className="space-y-2 rounded-lg border border-blue-200 bg-blue-50 p-3" data-testid="buy-results">
       <div className="flex justify-between text-sm">
-        <span className="text-gray-600">Comfortable price</span>
+        <span className="text-gray-600">
+          Comfortable price
+          <span className="ml-1">
+            <InfoTip term="lender-max" label="About the lender max and affordable tiers">
+              The lender max uses {inputs.frontDtiPct}% (housing) and {inputs.backDtiPct}% (housing plus debts) of gross income.
+              Affordable means within {inputs.comfortPct}% of take-home pay.
+              {inputs.includeSpending && inputs.monthlySpending > 0 && ' Tiers are lowered when cash flow after living expenses is thin.'}
+            </InfoTip>
+          </span>
+        </span>
         <span className="font-semibold text-gray-900">{formatCurrency(calculateComfortablePrice(effectiveInputs))}</span>
       </div>
       <div className="-mt-1 text-xs text-gray-500">
@@ -146,11 +156,6 @@ function BuyResults({ inputs, effectiveInputs, budget, maxPrice, onChange }: Buy
 
       <CashFlow inputs={inputs} budget={budget} />
 
-      <div className="text-xs text-gray-500">
-        The lender max uses {inputs.frontDtiPct}% (housing) and {inputs.backDtiPct}% (housing plus debts) of gross income.
-        Affordable means within {inputs.comfortPct}% of take-home pay.
-        {inputs.includeSpending && inputs.monthlySpending > 0 && ' Tiers are lowered when cash flow after living expenses is thin.'}
-      </div>
     </div>
   )
 }

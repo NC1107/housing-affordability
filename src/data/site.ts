@@ -16,6 +16,7 @@ export const FOOTER_LINKS = [
   { href: '/metro', label: 'Metro guides' },
   { href: '/methodology', label: 'Methodology' },
   { href: '/sources', label: 'Sources' },
+  { href: '/glossary', label: 'Glossary' },
   { href: '/about', label: 'About' },
   { href: '/privacy', label: 'Privacy' },
   { href: '/terms', label: 'Terms' },

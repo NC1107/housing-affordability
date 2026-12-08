@@ -14,7 +14,9 @@ test.describe('Metro pages', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Where can you afford to live in the Denver metro?')
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://affordzip.com/metro/denver-co')
     await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(2)
-    await expect(page.locator('main script:not([type="application/ld+json"])')).toHaveCount(0)
+    // The only inline scripts allowed in the page body are Astro's hashed island bootstrap, never page code.
+    const inline = await page.locator('main script:not([type="application/ld+json"])').evaluateAll((els) => els.map((el) => el.textContent ?? ''))
+    for (const code of inline) expect(code).toContain('self.Astro')
 
     const rows = page.getByTestId('metro-table').locator('tbody tr')
     await expect(rows).toHaveCount(4)

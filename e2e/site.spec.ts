@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures'
 
-const STATIC_PAGES = ['/methodology', '/sources', '/about', '/privacy', '/terms']
+const STATIC_PAGES = ['/methodology', '/sources', '/glossary', '/about', '/privacy', '/terms']
 const DISCLAIMER = 'Estimates only, not financial, lending or legal advice.'
 
 test.describe('Static pages and head', () => {
@@ -53,6 +53,7 @@ test.describe('Shareable URL state', () => {
     await page.goto('/?inc=90000&view=zip&state=NC&zip=27601')
     await expect(page.locator('text=North Carolina Housing Data')).toBeVisible({ timeout: 20000 })
     await expect(page.getByText('Raleigh, NC').first()).toBeVisible()
+    await page.getByRole('dialog').getByRole('button', { name: 'About these tiers' }).click()
     await expect(page.getByText('Based on $90,000 annual income')).toBeVisible()
   })
 

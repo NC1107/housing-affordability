@@ -89,7 +89,7 @@ Hard rules (Fair Housing):
 
 In the order the money is likely to arrive:
 
-1. **B2B sponsorships and embeds:** a flat "Presented by" slot on a metro page for a local lender or realtor ($100-500/month), and hosted embeds for relocation firms, HR relocation teams, local news and apartment communities ($50-300/month).
+1. **B2B sponsorships and embeds:** a flat "Sponsored" slot on a metro page, ZIP detail panel or results summary for a local lender or realtor ($100-500/month), and hosted embeds for relocation firms, HR relocation teams, local news and apartment communities ($50-300/month).
    Flat fees only, never per lead, to avoid RESPA referral-fee exposure.
    Validate with 20 cold emails once the first metro pages are live.
 2. **Affiliates:** mortgage comparison (Credible, LendingTree), renters insurance (Lemonade), moving quotes.
@@ -100,6 +100,45 @@ In the order the money is likely to arrive:
    Plan on $8-18 RPM at first.
 4. **Email capture:** a free emailed affordability report in exchange for an address, feeding a moving and mortgage sequence.
    The v1 $5-9 paid report is dropped.
+
+## Sponsorship terms (local agent slot)
+
+These are the rules for selling the Sponsored local agent slot described in section B5 of the redesign spec.
+The slot renders nothing until a contract is signed and the sponsor is added to `src/data/sponsors.json`.
+They exist to keep the product on the right side of RESPA Section 8, state license law and the Fair Housing Act.
+Have a lawyer review the contract and rate card before the first sale.
+
+- **Flat fee per area and period.**
+  The price is one fixed amount for one area (a state, or a ZIP3 inside a state) for one calendar month or quarter.
+  It never depends on clicks, leads, contacts, referrals or closings, and it does not rise or fall with them.
+  This is the RESPA Section 8 (12 CFR 1024.14(g)) line: a fee for advertising at fair market value, never a payment for referrals.
+- **One public rate card.**
+  The same price list is published on the site for every area and is the only price list.
+  No negotiated discounts, no bundles tied to volume, and no price that varies by the sponsor's expected business.
+- **Open to any licensee.**
+  Any agent in good standing who holds an active license in the area and meets the content rules below may buy the slot.
+  There is one sponsor per area and period, sold first come first served, and a waiting list opens when an area is taken.
+  No demographic targeting of any kind (Fair Housing Act Section 3604(c): the publisher is liable too).
+- **Written contract with indemnity.**
+  Each sale has a signed agreement that states the area, period and fee, requires an active license, and makes the sponsor responsible for the accuracy and legality of their content.
+  The sponsor indemnifies AffordZip against claims arising from their content and conduct.
+  Either side can end it for cause, with a pro rata refund when AffordZip ends it.
+- **Ad copy review.**
+  AffordZip reviews every card before it goes live and on every change.
+  It rejects unsubstantiated claims, reviews or testimonials the sponsor cannot document (FTC 16 CFR 255 and 465), and any language that states a preference or limitation on a protected class.
+  The equal housing opportunity statement is always shown.
+- **License disclosures by state.**
+  The card must show the agent's name, the brokerage's name, the license number and the license state, and the sponsor must supply whatever else their state requires.
+  Examples to check per state: California B&P 10140.6, Texas TREC rule 535.155 with the Information About Brokerage Services notice, New York 19 NYCRR 175.25.
+  A lender sponsor would additionally need its NMLS ID, Equal Housing Lender, and Regulation Z 1026.24 compliant APR statements, and lender ads stay apart from site payment figures.
+  That is a separate product and not covered by this slot.
+- **No per-lead pricing, no lead forms, no data.**
+  The card has no form and no field for visitor data, and nothing the visitor typed is passed to the sponsor.
+  The only outbound path is a plain link marked `rel="sponsored noopener"`.
+  The sponsor never changes any result, ranking or tier, and never appears over the map.
+- **Labeling.**
+  The card carries a visible "Sponsored" label next to it, never "Presented by" or "Recommended".
+  AffordZip takes no transaction-contingent pay of any kind, because that would be an unlicensed referral fee under most state real estate laws.
 
 ## Distribution
 

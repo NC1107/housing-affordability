@@ -21,7 +21,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `npx astro build --outDir dist-e2e && npx astro preview --outDir dist-e2e --port ${port} --ignore-lock`,
+    command: `PUBLIC_AFFORDZIP_FIXTURE_SPONSOR=1 npx astro build --outDir dist-e2e && npx astro preview --outDir dist-e2e --port ${port} --ignore-lock`,
     port,
     reuseExistingServer: !!process.env.E2E_REUSE_SERVER,
     timeout: 240000,

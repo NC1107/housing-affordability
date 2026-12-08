@@ -7,6 +7,8 @@ import { METRO_DEFAULTS, type TierSide, type ZipPick } from '../../services/metr
 import { describeFinding, describeIncome, describeLowest, formatShare, placeLabel } from '../../services/metroCopy'
 import { breadcrumbSchema, jsonLdScript, metroDatasetSchema } from '../../services/metroSchema'
 import { formatCurrency } from '../../utils/format'
+import SearchHomes from '../../components/SearchHomes'
+import SponsorCard from '../../components/SponsorCard'
 import { STATE_NAMES } from '../../utils/stateNames'
 
 export function getStaticPaths() {
@@ -27,6 +29,7 @@ const finding = describeFinding(summary.finding, page.label)
 const lowestSentence = describeLowest(summary.cheapestZips[0] ?? null, summary.incomes[0]?.rent.cheapest ?? null)
 const stateName = STATE_NAMES[page.state] ?? page.state
 const ctaIncome = suggestedIncome(page)
+const highlightedZip = (summary.incomes.find((row) => row.income === ctaIncome)?.buy.affordablePicks[0] ?? summary.cheapestZips[0] ?? null)
 const downPct = METRO_DEFAULTS.downPaymentPct
 
 const title = `${page.label} affordability: which ZIPs fit $50k to $150k`
@@ -220,6 +223,19 @@ const stats = [
       </tbody>
     </table>
   </div>
+
+  {highlightedZip && (
+    <section aria-labelledby="search-homes-heading" class="mt-8 rounded-lg border border-gray-200 p-4">
+      <h2 id="search-homes-heading" class="!mt-0">Look at homes for sale near {placeLabel(highlightedZip)}</h2>
+      <p class="!mt-1 text-sm text-gray-600">
+        One of the lowest-priced ZIPs in the {page.label}. Set your own filters, then open a search.
+      </p>
+      <div class="mt-3 grid gap-4 md:grid-cols-[minmax(0,1fr)_18rem]">
+        <SearchHomes zip={highlightedZip.zip} client:load />
+        <SponsorCard state={page.state} zip={highlightedZip.zip} />
+      </div>
+    </section>
+  )}
 
   <h2>Nearby metros</h2>
   <ul class="!list-none !pl-0 flex flex-wrap gap-2">

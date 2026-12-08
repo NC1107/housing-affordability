@@ -1,0 +1,120 @@
+[
+  {
+    "id": "take-home",
+    "term": "Take-home pay",
+    "short": "What lands in your account each month after federal, state and payroll taxes, before any spending.",
+    "definition": "Take-home pay is your income after federal income tax, state income tax and payroll taxes (Social Security and Medicare). AffordZip estimates it from your gross income, filing status and state, using the standard deduction. It does not include retirement contributions, health premiums or local income taxes, so your real paycheck can differ.",
+    "formula": "take-home = gross income - income taxes - payroll taxes",
+    "related": ["comfortable-price", "lender-max"]
+  },
+  {
+    "id": "comfortable-price",
+    "term": "Comfortable price",
+    "short": "The home price whose full monthly cost stays within your chosen share of take-home pay.",
+    "definition": "The comfortable price is the most expensive home whose full monthly cost fits inside the share of take-home pay you set for housing. The monthly cost counts principal and interest, property tax, insurance, mortgage insurance when it applies, and HOA dues. It is a budgeting line you control, not something a lender decides, and it is usually lower than the lender max.",
+    "formula": "comfortable monthly budget = take-home x housing share",
+    "related": ["take-home", "lender-max", "stretch"]
+  },
+  {
+    "id": "lender-max",
+    "term": "Lender max",
+    "short": "The most a lender's debt-to-income limits would let you borrow, which is often more than is comfortable.",
+    "definition": "The lender max is the highest home price at which your monthly housing cost and your other debt payments stay within a lender's debt-to-income limits. Lenders use these limits to decide whether to approve a loan. Being approved for a loan does not mean the payment will feel comfortable, so AffordZip shows the lender max as the edge of what is possible and the comfortable price as the edge of what is prudent.",
+    "related": ["dti-front", "dti-back", "comfortable-price"]
+  },
+  {
+    "id": "dti-front",
+    "term": "Front-end DTI",
+    "short": "Your monthly housing cost as a share of gross monthly income.",
+    "definition": "Front-end debt-to-income ratio compares only your housing payment (principal, interest, property tax, insurance, mortgage insurance and HOA dues) to your gross monthly income. Lenders cap it for some loan types. Many lenders now focus on the back-end ratio instead.",
+    "formula": "front-end DTI = monthly housing cost / gross monthly income",
+    "related": ["dti-back", "lender-max"]
+  },
+  {
+    "id": "dti-back",
+    "term": "Back-end DTI",
+    "short": "Your housing cost plus all other monthly debt payments, as a share of gross monthly income.",
+    "definition": "Back-end debt-to-income ratio adds your other monthly debt payments, such as car loans, student loans and credit card minimums, to your housing payment and compares the total to your gross monthly income. It is the main limit most lenders apply. Debts raise it, so paying a debt down can raise the lender max.",
+    "formula": "back-end DTI = (housing cost + other monthly debts) / gross monthly income",
+    "related": ["dti-front", "lender-max"]
+  },
+  {
+    "id": "pmi",
+    "term": "PMI (private mortgage insurance)",
+    "short": "An extra monthly cost on conventional loans with less than 20% down, which protects the lender.",
+    "definition": "Private mortgage insurance is charged on a conventional loan when your down payment is under 20% of the price. It protects the lender, not you. The cost depends on your credit and down payment, and it can usually be removed once you have about 20% equity. AffordZip includes an estimate of it in the monthly cost when your down payment is under 20%.",
+    "related": ["closing-costs", "comfortable-price"]
+  },
+  {
+    "id": "closing-costs",
+    "term": "Closing costs",
+    "short": "One-time fees paid when you buy, typically a few percent of the price, on top of the down payment.",
+    "definition": "Closing costs are the one-time fees due when a purchase completes: lender fees, title and escrow services, appraisal, recording fees and prepaid taxes and insurance. They commonly run around 2% to 5% of the price, vary by state, and are paid in cash on top of the down payment. Cash needed to buy means the down payment plus closing costs.",
+    "related": ["pmi"]
+  },
+  {
+    "id": "stretch",
+    "term": "Stretch",
+    "short": "Above your comfortable budget but still within what a lender's limits would allow.",
+    "definition": "A home or rent in the stretch tier costs more than your comfortable budget but stays within the lender max. You could likely get approved, but the payment takes a bigger share of take-home pay than you said you were comfortable with, which leaves less room for savings and surprises.",
+    "related": ["comfortable-price", "lender-max", "over-budget"]
+  },
+  {
+    "id": "over-budget",
+    "term": "Over budget",
+    "short": "Above even the lender max, so the payment would not fit your income by a lender's measure.",
+    "definition": "A ZIP code marked over budget has a typical price or rent above the lender max for your income and debts. It does not mean no home there is affordable: the figure is the median for the whole ZIP, so cheaper homes may exist. It means the typical home there is out of reach with the inputs you entered.",
+    "related": ["stretch", "lender-max"]
+  },
+  {
+    "id": "property-tax-effective-rate",
+    "term": "Property tax effective rate",
+    "short": "Property tax actually paid each year as a share of the home's value, which differs a lot by county.",
+    "definition": "The effective property tax rate is the tax a typical owner pays divided by the home's value. It is more useful than a listed millage rate because it reflects exemptions and assessment practices. It ranges from well under 1% in some places to over 2% in others, so using one national rate can misstate a monthly payment by hundreds of dollars.",
+    "formula": "effective rate = annual property tax paid / home value",
+    "related": ["comfortable-price"]
+  },
+  {
+    "id": "hpi",
+    "term": "HPI (House Price Index)",
+    "short": "A measure of how home prices have changed over time, used here to bring survey values up to date.",
+    "definition": "The House Price Index tracks price changes of homes that were sold more than once. AffordZip uses the Federal Housing Finance Agency index to move Census home values, which are survey estimates centered a few years in the past, forward to the latest index year. Where a ZIP has no index of its own, a broader area such as the county, metro or state index stands in, and the ZIP details say which one was used.",
+    "related": ["acs"]
+  },
+  {
+    "id": "acs",
+    "term": "ACS (American Community Survey)",
+    "short": "The Census Bureau survey that supplies home values, rents and incomes for each ZIP.",
+    "definition": "The American Community Survey is an ongoing Census Bureau survey of households. The 5-year estimates pool five years of responses so that small areas such as ZIP code tabulation areas have enough data. The trade-off is that values describe a period centered a few years back, and small ZIPs carry more sampling error.",
+    "related": ["margin-of-error", "hpi"]
+  },
+  {
+    "id": "margin-of-error",
+    "term": "Margin of error",
+    "short": "How far a survey estimate could be from the true value, shown as a range around the number.",
+    "definition": "Every ACS figure is a sample estimate, and the Census Bureau publishes a margin of error with it. A large margin relative to the estimate, especially in small ZIPs, means the number is unreliable. AffordZip flags or drops values whose margin is too large relative to the estimate instead of presenting them as precise.",
+    "related": ["acs"]
+  },
+  {
+    "id": "drive-time-estimate",
+    "term": "Estimated drive time",
+    "short": "A routed estimate on OpenStreetMap roads, longer than a no-traffic mapping app and shorter than rush hour.",
+    "definition": "Estimated drive time is computed ahead of time by routing between ZIP centers on OpenStreetMap road data. It does not include live or rush-hour traffic, and it is measured center to center, so your exact door-to-door trip will differ. In practice it tends to run longer than the no-traffic estimate in a mapping app and shorter than a real rush-hour commute.",
+    "related": []
+  },
+  {
+    "id": "price-to-income",
+    "term": "Price to income ratio",
+    "short": "How many years of household income the typical home costs.",
+    "definition": "The price to income ratio divides a typical home price by a typical household income. Around 3 to 4 has historically been considered normal, while 5 and above means homes are expensive relative to local earnings. AffordZip uses your own income, not the area's, when it places a ZIP in a tier.",
+    "formula": "price to income = home price / annual household income",
+    "related": ["comfortable-price"]
+  },
+  {
+    "id": "rent-vs-buy",
+    "term": "Rent vs buy",
+    "short": "Comparing the monthly cost of owning a typical home with what you pay or would pay to rent.",
+    "definition": "Rent vs buy puts the full monthly cost of owning, which is principal and interest, property tax, insurance and mortgage insurance, next to rent. Owning also builds equity and has maintenance costs, closing costs and a price risk that rent does not, so a lower or higher monthly figure alone does not decide it. How long you plan to stay matters a great deal.",
+    "related": ["closing-costs", "comfortable-price"]
+  }
+]

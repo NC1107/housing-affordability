@@ -1,0 +1,70 @@
+---
+import PageLayout from '../layouts/PageLayout.astro'
+import { GLOSSARY, getGlossaryEntry } from '../data/glossary'
+import { SITE } from '../data/site'
+import { jsonLdScript } from '../services/metroSchema'
+
+const entries = [...GLOSSARY].sort((a, b) => a.term.localeCompare(b.term))
+
+const description =
+  'Plain-English definitions of the terms AffordZip uses: take-home pay, comfortable price, lender max, debt-to-income, PMI, closing costs, ACS margin of error and more.'
+
+const structuredData = {
+  '@context': 'https://schema.org',
+  '@type': 'DefinedTermSet',
+  name: `${SITE.name} glossary`,
+  url: `${SITE.url}/glossary`,
+  hasDefinedTerm: entries.map((entry) => ({
+    '@type': 'DefinedTerm',
+    name: entry.term,
+    description: entry.definition,
+    url: `${SITE.url}/glossary#${entry.id}`,
+  })),
+}
+---
+
+<PageLayout title="Glossary" description={description} path="/glossary">
+  <script slot="head" type="application/ld+json" set:html={jsonLdScript(structuredData)} />
+
+  <h1>Glossary</h1>
+  <p class="lede">What the terms on AffordZip mean, in plain English.</p>
+  <p>
+    The info icons in the tool link here.
+    The formulas show how each number is built, and <a href="/methodology">the methodology page</a> explains the full budget math.
+  </p>
+
+  <nav aria-label="Glossary terms" class="not-prose my-6">
+    <ul class="!m-0 flex !list-none flex-wrap gap-2 !p-0">
+      {entries.map((entry) => (
+        <li class="!m-0">
+          <a
+            href={`#${entry.id}`}
+            class="inline-flex min-h-6 items-center rounded-full border border-gray-300 px-3 py-1 text-sm !no-underline hover:bg-gray-50"
+          >{entry.term}</a>
+        </li>
+      ))}
+    </ul>
+  </nav>
+
+  <dl>
+    {entries.map((entry) => (
+      <div id={entry.id} class="scroll-mt-6 border-t border-gray-200 py-4" data-testid="glossary-entry">
+        <dt><h2 class="!mt-0 text-xl font-bold text-gray-900">{entry.term}</h2></dt>
+        <dd class="!mt-1">
+          <p class="!mt-0">{entry.definition}</p>
+          {entry.formula && (
+            <p class="!mb-0 rounded bg-gray-100 px-3 py-2 font-mono text-sm text-gray-700">{entry.formula}</p>
+          )}
+          {entry.related.length > 0 && (
+            <p class="!mb-0 text-sm text-gray-600">
+              Related:{' '}
+              {entry.related.map((id, index) => (
+                <Fragment><a href={`#${id}`}>{getGlossaryEntry(id)?.term}</a>{index < entry.related.length - 1 ? ', ' : ''}</Fragment>
+              ))}
+            </p>
+          )}
+        </dd>
+      </div>
+    ))}
+  </dl>
+</PageLayout>

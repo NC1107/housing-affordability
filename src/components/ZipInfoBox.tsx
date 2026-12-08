@@ -1,8 +1,11 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import type { HousingDataEntry, AffordabilityInputs, AffordabilityTier } from '../types'
-import { getAffordabilityTier, getRentTier } from '../services/mortgage'
+import { calculateComfortablePrice, getAffordabilityTier, getRentTier } from '../services/mortgage'
 import { appreciationLabel, hpiNote, showsAppreciation } from '../utils/hpiNote'
 import { formatCurrency } from '../utils/format'
+import InfoTip from './InfoTip'
+import SearchHomes from './SearchHomes'
+import SponsorCard from './SponsorCard'
 
 interface ZipInfoBoxProps {
   entry: HousingDataEntry | null
@@ -52,6 +55,7 @@ export default function ZipInfoBox({ entry, affordability, onClose, onSetWorkZip
   const tier = affordability?.tenure === 'rent' ? rentTier : buyTier
   const config = tierConfig[tier]
   const note = hpiNote(entry.hpiLevel)
+  const comfortablePrice = affordability && affordability.tenure !== 'rent' ? calculateComfortablePrice(affordability) : null
 
   return (
     <div
@@ -101,6 +105,11 @@ export default function ZipInfoBox({ entry, affordability, onClose, onSetWorkZip
             <span className={`text-xs font-semibold ${tierConfig[t].text}`}>{label}: {tierConfig[t].label}</span>
           </div>
         ))}
+        {tier !== 'unknown' && affordability?.annualIncome && (
+          <InfoTip term="comfortable-price" label="About these tiers">
+            Based on {formatCurrency(affordability.annualIncome)} annual income and {affordability.comfortPct}% of take-home pay.
+          </InfoTip>
+        )}
       </div>
 
       <div className="space-y-2">
@@ -113,7 +122,7 @@ export default function ZipInfoBox({ entry, affordability, onClose, onSetWorkZip
           />
         )}
         {driveMinutes != null && (
-          <DataRow label="Drive to work" value={driveMinutes === 0 ? 'Work ZIP' : `${driveMinutes} min`} tooltip="Typical off-peak drive time from OpenStreetMap routing" />
+          <DataRow label="Drive to work" value={driveMinutes === 0 ? 'Work ZIP' : `${driveMinutes} min`} info={<InfoTip term="drive-time-estimate" />} />
         )}
         {entry.medianHouseholdIncome != null && (
           <DataRow label="Median Household Income" value={formatCurrency(entry.medianHouseholdIncome)} />
@@ -122,12 +131,12 @@ export default function ZipInfoBox({ entry, affordability, onClose, onSetWorkZip
 
       {note && <p data-testid="hpi-note" className="mt-3 text-xs text-gray-600">{note}</p>}
 
-
-      {tier !== 'unknown' && affordability?.annualIncome && (
-        <div className="mt-3 border-t border-gray-200 pt-3 text-xs text-gray-600">
-          Based on {formatCurrency(affordability.annualIncome)} annual income and {affordability.comfortPct}% of take-home pay.
-        </div>
-      )}
+      <div className="mt-3 border-t border-gray-200 pt-3">
+        <SearchHomes key={entry.zip} zip={entry.zip} comfortablePrice={comfortablePrice} />
+      </div>
+      <div className="mt-3">
+        <SponsorCard state={entry.state} zip={entry.zip} />
+      </div>
 
       {onSetWorkZip && !isWorkZip && (
         <button
@@ -147,15 +156,15 @@ interface DataRowProps {
   label: string
   value: string
   suffix?: string
-  tooltip?: string
+  info?: ReactNode
 }
 
-function DataRow({ label, value, suffix, tooltip }: DataRowProps) {
+function DataRow({ label, value, suffix, info }: DataRowProps) {
   return (
     <div className="flex items-baseline justify-between">
-      <span className="text-sm text-gray-600" title={tooltip}>
+      <span className="text-sm text-gray-600">
         {label}
-        {tooltip && <span className="ml-1 text-xs text-gray-500" aria-hidden="true">ⓘ</span>}
+        {info && <span className="ml-1">{info}</span>}
       </span>
       <span className="text-sm font-semibold text-gray-900">
         {value}

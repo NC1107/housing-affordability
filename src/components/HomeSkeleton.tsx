@@ -18,6 +18,7 @@ export default function HomeSkeleton() {
           </svg>
           Jump to a ZIP or place
         </div>
+        <span aria-hidden="true" className="size-9 shrink-0 md:hidden" />
       </header>
       <div className="flex min-h-0 flex-1">
         <section aria-label="Your budget" className="hidden w-[var(--column-left)] shrink-0 flex-col gap-3 border-r border-gray-200 p-4 md:flex">

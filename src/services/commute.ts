@@ -2,7 +2,7 @@ import type { CommuteMeta, CommuteShard } from '../types'
 
 export const MIN_COMMUTE_MINUTES = 10
 export const MAX_COMMUTE_MINUTES = 60
-export const DEFAULT_COMMUTE_MINUTES = 30
+export const DEFAULT_COMMUTE_MINUTES = 45
 export const COMMUTE_STEP = 5
 
 export type CommuteLookup =
@@ -82,7 +82,7 @@ export function clampCommuteMinutes(value: number): number {
   return Math.min(MAX_COMMUTE_MINUTES, Math.max(MIN_COMMUTE_MINUTES, stepped))
 }
 
-export const COMMUTE_DISCLAIMER = 'Free-flow driving time without traffic. Rush-hour commutes take longer.'
+export const COMMUTE_DISCLAIMER = 'Typical off-peak drive times from OpenStreetMap routing. Rush-hour commutes take longer.'
 
 export function describeCommuteLookup(lookup: CommuteLookup, workZip: string): string | null {
   switch (lookup.status) {

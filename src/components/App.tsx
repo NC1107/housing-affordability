@@ -53,8 +53,8 @@ export default function App() {
 
   const hasIncome = userInputs.annualIncome !== null && userInputs.annualIncome > 0
   const workLocation = work.location
-  const workState = asStateCode(workLocation?.state)
-  const autoState = workState ?? asStateCode(selectedState)
+  // Tax residence is where the user lives, so neither the work ZIP nor a view that only shows the work state may set it.
+  const autoState = selection.stateIsWorkFallback ? null : asStateCode(selectedState)
 
   const formInputs = useMemo<AffordabilityInputs>(
     () => ({ ...userInputs, residenceState: userInputs.residenceState ?? autoState }),
@@ -67,16 +67,10 @@ export default function App() {
   const settledHasIncome = settledInputs.annualIncome !== null && settledInputs.annualIncome > 0
 
   // The nationwide choropleth must not change when a state is opened, so it ignores the selected state.
-  const nationwideInputs = useMemo<AffordabilityInputs>(
-    () => ({ ...settledInputs, residenceState: settledInputs.residenceState ?? workState }),
-    [settledInputs, workState],
-  )
+  const nationwideInputs = settledInputs
   const affordability = useMemo<AffordabilityInputs>(
-    () =>
-      autoState === nationwideInputs.residenceState
-        ? nationwideInputs
-        : { ...settledInputs, residenceState: settledInputs.residenceState ?? autoState },
-    [settledInputs, nationwideInputs, autoState],
+    () => (settledInputs.residenceState || !autoState ? settledInputs : { ...settledInputs, residenceState: autoState }),
+    [settledInputs, autoState],
   )
 
   const entryByZip = useMemo(() => new Map(allEntries.map((e) => [e.zip, e])), [allEntries])
@@ -269,6 +263,16 @@ export default function App() {
     wasNationView.current = nationView
   }, [nationView])
 
+  const fieldActive = searched && !nationView
+  const fieldTiers = useMemo(() => {
+    if (!fieldActive || !settledHasIncome) return NO_TIERS.tierByZip
+    return affordability === nationwideInputs ? nationwideTiers.tierByZip : classifyEntries(allEntries, affordability).tierByZip
+  }, [fieldActive, settledHasIncome, affordability, nationwideInputs, nationwideTiers, allEntries])
+  const fieldScope = useMemo(
+    () => (fieldActive ? new Set(scopeEntries.map((e) => e.zip)) : null),
+    [fieldActive, scopeEntries],
+  )
+
   const fitTarget = useMemo<FitTarget | null>(() => {
     if (commuteActive && workLocation && reachable) {
       const positions: [number, number][] = [[workLocation.lon, workLocation.lat]]
@@ -455,6 +459,10 @@ export default function App() {
           affordability={affordability}
           tenure={affordability.tenure}
           suppressPopup={selectedZipInfo !== null}
+          fieldEntries={allEntries}
+          fieldTiers={fieldTiers}
+          fieldActive={fieldActive}
+          fieldScope={fieldScope}
         />
 
         <MapNotices stateName={stateCardVisible ? selectedStateName : null} onBackToStates={handleBackToStates} message={mapMessage} />

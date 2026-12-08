@@ -16,6 +16,8 @@ export interface AppState {
     zip: string | null
     highlightedZip: string | null
     focusZip: FocusZip | null
+    /** The state is only the closest view for a work ZIP, so it must not set the tax residence. */
+    stateIsWorkFallback: boolean
   }
   work: { location: WorkLocation | null; minutes: number; commute: CommuteState }
   showUnaffordable: boolean
@@ -44,7 +46,7 @@ export const initialAppState: AppState = {
   allEntries: [],
   stateGeoJson: null,
   zcta: { loading: false, geoJson: null, error: null },
-  selection: { state: null, zip: null, highlightedZip: null, focusZip: null },
+  selection: { state: null, zip: null, highlightedZip: null, focusZip: null, stateIsWorkFallback: false },
   work: { location: null, minutes: DEFAULT_COMMUTE_MINUTES, commute: { status: 'idle' } },
   showUnaffordable: true,
 }
@@ -84,14 +86,14 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       return {
         ...state,
         zcta: { ...state.zcta, error: null },
-        selection: { ...clearSelection(state.selection), state: action.stateCode },
+        selection: { ...clearSelection(state.selection), state: action.stateCode, stateIsWorkFallback: false },
       }
 
     case 'BACK_TO_STATES':
       return {
         ...state,
         zcta: { loading: false, geoJson: null, error: null },
-        selection: { ...clearSelection(state.selection), state: null },
+        selection: { ...clearSelection(state.selection), state: null, stateIsWorkFallback: false },
       }
 
     case 'SELECT_ZIP':
@@ -114,8 +116,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     case 'SET_WORK_LOCATION':
       return {
         ...state,
-        zcta: { loading: false, geoJson: null, error: null },
-        selection: { ...clearSelection(state.selection), state: null },
+        selection: clearSelection(state.selection),
         work: { ...state.work, location: action.location, commute: { status: 'loading' } },
       }
 
@@ -132,13 +133,15 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       if (!location || location.zip !== action.zip) return state
       const work = { ...state.work, commute: { status: 'loaded', lookup: action.lookup } as const }
       if (action.lookup.status === 'ready' || !location.state) return { ...state, work }
-      // Without commute times the work ZIP's own state is the closest useful view.
+      // Without commute times the work ZIP's own state is the closest useful view, unless a state is already open.
+      const userChoseState = state.selection.state !== null && !state.selection.stateIsWorkFallback
       return {
         ...state,
         work,
         selection: {
           ...state.selection,
-          state: location.state,
+          state: userChoseState ? state.selection.state : location.state,
+          stateIsWorkFallback: !userChoseState,
           focusZip: { lat: location.lat, lon: location.lon, zip: location.zip, _t: action.nonce },
         },
       }

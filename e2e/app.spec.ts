@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures'
 import type { Page } from 'playwright/test'
 
-const COMMUTE_NOTE = 'Free-flow driving time without traffic. Rush-hour commutes take longer.'
+const COMMUTE_NOTE = 'Typical off-peak drive times from OpenStreetMap routing. Rush-hour commutes take longer.'
 
 async function runIncomeSearch(page: Page) {
   await page.getByRole('button', { name: /search by income/i }).click()
@@ -229,10 +229,10 @@ test.describe('Work ZIP and commute filter', () => {
     await expect(page.getByRole('alert').filter({ hasText: 'not in our data' })).toBeVisible()
   })
 
-  test('filters to ZIPs within the default 30 minute free-flow drive', async ({ page }) => {
+  test('filters to ZIPs within the default 45 minute off-peak drive', async ({ page }) => {
     await page.goto('/')
     await setWorkZip(page, '80202')
-    await expect(page.getByTestId('commute-count')).toContainText('within a 30 minute drive', { timeout: 20000 })
+    await expect(page.getByTestId('commute-count')).toContainText('within a 45 minute drive', { timeout: 20000 })
     await expect(page.getByText(COMMUTE_NOTE)).toBeVisible()
     await expect(page.getByText('Commute Zone Housing Data')).toBeVisible()
     await expect(map(page)).toHaveAttribute('data-view', 'zip-polygons', { timeout: 20000 })
@@ -246,7 +246,7 @@ test.describe('Work ZIP and commute filter', () => {
     await setWorkZip(page, '80202')
     const count = async () => Number(((await page.getByTestId('commute-count').textContent()) ?? '').match(/[\d,]+/)?.[0].replace(',', ''))
     await expect(page.getByTestId('commute-count')).toBeVisible({ timeout: 20000 })
-    const at30 = await count()
+    const atDefault = await count()
     const slider = page.getByLabel(/Drive time to work/)
     await slider.fill('15')
     await expect(page.getByTestId('commute-count')).toContainText('15 minute drive')
@@ -254,8 +254,8 @@ test.describe('Work ZIP and commute filter', () => {
     await slider.fill('60')
     await expect(page.getByTestId('commute-count')).toContainText('60 minute drive')
     const at60 = await count()
-    expect(at15).toBeLessThan(at30)
-    expect(at30).toBeLessThan(at60)
+    expect(at15).toBeLessThan(atDefault)
+    expect(atDefault).toBeLessThan(at60)
   })
 
   test('shows a friendly message when the shard is missing', async ({ page }) => {
@@ -267,10 +267,11 @@ test.describe('Work ZIP and commute filter', () => {
     await expect(page.getByText('New York Housing Data')).toBeVisible()
   })
 
-  test('work ZIP defaults the state of residence', async ({ page }) => {
-    await page.goto('/')
+  test('an open state, not the work ZIP, defaults the state of residence', async ({ page }) => {
+    await page.goto('/?inc=150000&view=state&state=CO')
     await setWorkZip(page, '80202')
-    await expect(page.getByLabel('State of residence')).toContainText('Auto (CO)', { timeout: 20000 })
+    await expect(page.getByTestId('commute-count')).toBeVisible({ timeout: 20000 })
+    await expect(page.getByLabel('State of residence')).toContainText('Auto (CO)')
     await expect(page.getByTestId('take-home')).not.toContainText('not included')
   })
 
@@ -287,7 +288,7 @@ test.describe('Work ZIP and commute filter', () => {
     await page.goto('/?inc=150000&view=zip&state=CO&zip=80203')
     const dialog = page.getByRole('dialog')
     await expect(dialog).toContainText('80203', { timeout: 20000 })
-    await dialog.getByRole('button', { name: 'Set as work ZIP' }).click()
+    await dialog.getByRole('button', { name: 'Use as my work location' }).click()
     await expect(page.getByTestId('commute-count')).toBeVisible({ timeout: 20000 })
     await expect(page.getByLabel(/Work ZIP code/)).toHaveValue('80203')
   })
@@ -299,12 +300,12 @@ test.describe('Work ZIP and commute filter', () => {
     await page.getByLabel('Annual Income').blur()
     await setWorkZip(page, '80202')
     await expect(page.getByTestId('commute-count')).toBeVisible({ timeout: 20000 })
-    await page.getByLabel(/Drive time to work/).fill('45')
+    await page.getByLabel(/Drive time to work/).fill('35')
     await page.getByRole('button', { name: 'Copy link' }).click()
     const copied = await page.evaluate(() => navigator.clipboard.readText())
     const url = new URL(copied)
     expect(url.searchParams.get('work')).toBe('80202')
-    expect(url.searchParams.get('mins')).toBe('45')
+    expect(url.searchParams.get('mins')).toBe('35')
     expect(url.searchParams.get('inc')).toBe('85000')
     expect(copied).not.toContain('83210')
   })

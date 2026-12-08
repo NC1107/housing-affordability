@@ -131,7 +131,20 @@ describe('local costs and quality flags in the shipped data', () => {
   it('flags ZIPs in counties with a local income tax that take-home leaves out', () => {
     const flagged = (zip: string) => isLocalIncomeTaxZip(records.find((r) => r.zip === zip)!.quality)
     for (const zip of ['20878', '21201', '20745', '10001', '11201']) expect(flagged(zip), zip).toBe(true)
-    for (const zip of ['43207', '77002', '22201', '10583']) expect(flagged(zip), zip).toBe(false)
+    for (const zip of ['77002', '22201', '10583']) expect(flagged(zip), zip).toBe(false)
+    for (const zip of ['48201', '19103', '43207', '64105']) expect(flagged(zip), zip).toBe(true)
+  })
+
+  it('names the local income tax locality of a ZIP', () => {
+    const id = (zip: string) => records.find((r) => r.zip === zip)!.localTax
+    expect(id('48201')).toBe('2622000')
+    expect(id('21201')).toBe('24510')
+    expect(id('11215')).toBe('36047')
+    expect(id('10468')).toBe('36005')
+    expect(id('19103')).toBe('42101')
+    expect(id('43215')).toBe('39')
+    expect(id('49503')).toBe('2634000')
+    expect(id('77002')).toBeUndefined()
   })
 
   it('flags thin business-district ZIPs and retirement communities', () => {

@@ -21,7 +21,7 @@ Head of household uses each state's single schedule, except Maryland and DC, whi
 
 ## Known limitations
 
-- Local and city income taxes are ignored. This matters most for New York City, Yonkers, Philadelphia, Ohio and Pennsylvania municipalities, Indiana and Maryland counties, and Michigan cities.
+- Local income taxes are modeled for Maryland counties and Baltimore City, New York City, Detroit and Philadelphia, chosen from the home ZIP (`localTaxId`, see `localTax.ts`); other cities are flagged, not subtracted. The take-home result carries the line as `local` and `localTax`.
 - Credits are ignored, including personal exemption credits (California, Oregon, Delaware and others), the Utah taxpayer credit, the federal child tax credit, and the earned income credit.
 - Itemized deductions are ignored, and so are the new 2026 federal deductions for tips, overtime, seniors and car loan interest.
 - Dependents are not modeled.

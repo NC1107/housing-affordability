@@ -6,6 +6,7 @@ const defaults: AffordabilityInputs = {
   annualIncome: 47000,
   filingStatus: 'single',
   residenceState: null,
+  residenceLocalTax: null,
   tenure: 'buy',
   comfortPct: 30,
   cashForDownPayment: null,

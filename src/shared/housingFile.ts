@@ -13,7 +13,7 @@ import {
 } from './dataContract'
 import { computeAreaStats, type AreaStats } from './housingStats'
 
-export const HOUSING_FILE_VERSION = 4
+export const HOUSING_FILE_VERSION = 5
 
 const NONE = -1
 const COORDINATE_SCALE = 10_000
@@ -29,6 +29,8 @@ export interface StateFile {
   states: string[]
   names: string[]
   hpiLevels: HpiLevel[]
+  /** Local income tax ids that ZIPs in this file fall under. */
+  localTaxes: string[]
   zipDeltas: number[]
   state: number[]
   nameDeltas: Array<number | null>
@@ -42,6 +44,8 @@ export interface StateFile {
   /** Property tax rate in hundredths of a percent. */
   propertyTaxBps: Array<number | null>
   quality: number[]
+  /** Index into localTaxes, or -1 for a ZIP with no local income tax. */
+  localTax: number[]
 }
 
 /** The columns the national tier counts and state ranking read, for every ZIP that has a home value or a rent. */
@@ -94,7 +98,7 @@ export interface HousingFileSet {
 
 const STATE_COLUMNS = [
   'zipDeltas', 'state', 'nameDeltas', 'latDeltas', 'lonDeltas', 'medianHomeValue', 'medianRent',
-  'medianHouseholdIncome', 'appreciation5yr', 'hpiLevel', 'propertyTaxBps', 'quality',
+  'medianHouseholdIncome', 'appreciation5yr', 'hpiLevel', 'propertyTaxBps', 'quality', 'localTax',
 ] as const
 
 class Dictionary {
@@ -136,11 +140,13 @@ export function encodeStateFile(records: readonly HousingRecord[]): StateFile {
   const states = new Dictionary()
   const names = new Dictionary()
   const levels = new Dictionary()
+  const localTaxes = new Dictionary()
   const file: StateFile = {
     version: HOUSING_FILE_VERSION,
     states: states.values,
     names: names.values,
     hpiLevels: levels.values as HpiLevel[],
+    localTaxes: localTaxes.values,
     zipDeltas: [],
     state: [],
     nameDeltas: [],
@@ -153,6 +159,7 @@ export function encodeStateFile(records: readonly HousingRecord[]): StateFile {
     hpiLevel: [],
     propertyTaxBps: [],
     quality: [],
+    localTax: [],
   }
 
   let previous = 0
@@ -180,6 +187,7 @@ export function encodeStateFile(records: readonly HousingRecord[]): StateFile {
     file.hpiLevel.push(levels.indexOf(record.hpiLevel))
     file.propertyTaxBps.push(basisPoints(record.propertyTaxRate))
     file.quality.push(record.quality ?? 0)
+    file.localTax.push(localTaxes.indexOf(record.localTax))
   }
   return file
 }
@@ -214,7 +222,7 @@ export function decodeStateFile(raw: unknown): HousingRecord[] {
   checkVersion(file, 'housing data')
   const rows = file?.zipDeltas?.length ?? 0
   checkRows(file!, STATE_COLUMNS, rows, 'Housing data')
-  const { states = [], names = [], hpiLevels = [] } = file!
+  const { states = [], names = [], hpiLevels = [], localTaxes = [] } = file!
   for (const level of hpiLevels) {
     if (!HPI_LEVELS.includes(level)) throw new Error(`Unknown HPI level in housing data: ${level}`)
   }
@@ -252,6 +260,8 @@ export function decodeStateFile(raw: unknown): HousingRecord[] {
     const taxBps = columns.propertyTaxBps[i]
     if (taxBps !== null) record.propertyTaxRate = taxBps / 100
     if (columns.quality[i] !== 0) record.quality = columns.quality[i]
+    const localTax = lookup(localTaxes, columns.localTax[i], 'localTax')
+    if (localTax !== undefined) record.localTax = localTax
     records[i] = record
   }
   return records

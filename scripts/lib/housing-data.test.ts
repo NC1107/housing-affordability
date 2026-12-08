@@ -211,6 +211,7 @@ describe('buildHousingRecords', () => {
       appreciation5yr: 50,
       hpiLevel: 'zip5',
       quality: QUALITY.LOCAL_INCOME_TAX,
+      localTax: '36061',
     })
     expect(records['10002'].medianHomeValue).toBe(440000)
     expect(records['10002'].appreciation5yr).toBe(10)
@@ -446,6 +447,27 @@ describe('county and state property tax rates', () => {
       hpiYear: 2025,
     })
     expect(records[0].quality).toBe(QUALITY.LOCAL_INCOME_TAX)
+    expect(records[0].localTax).toBe('24031')
+  })
+
+  it('names the local income tax a ZIP falls under: its city, else its county, else a state-wide flag', () => {
+    const placement = (state: string, countyFips: string, placeFips?: string) => ({ state, countyFips, ...(placeFips ? { placeFips } : {}) })
+    const records = buildHousingRecords({
+      acs: new Map(['48201', '19103', '43215', '77002'].map((zip) => [zip, { medianHomeValue: 300000, homeValueMoe: 10000, medianRent: 1500, rentMoe: 100, medianHouseholdIncome: 60000, population: 5000 }])),
+      hpi: { zip5: new Map(), zip3: new Map(), county: new Map(), cbsa: new Map(), state: new Map() },
+      placements: new Map([
+        ['48201', placement('MI', '26163', '2622000')],
+        ['19103', placement('PA', '42101', '4260000')],
+        ['43215', placement('OH', '39049', '3918000')],
+        ['77002', placement('TX', '48201', '4835000')],
+      ]),
+      centroids: new Map(['48201', '19103', '43215', '77002'].map((zip) => [zip, { lat: 40, lon: -80 }])),
+      cbsaByCounty: new Map(),
+      acsVintage: 2024,
+      hpiYear: 2025,
+    })
+    const byZip = Object.fromEntries(records.map((r) => [r.zip, r.localTax]))
+    expect(byZip).toEqual({ '48201': '2622000', '19103': '42101', '43215': '39' })
   })
 
   it('prices the City of Miami at its own millage above the county median', () => {

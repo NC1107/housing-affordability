@@ -3,6 +3,8 @@ import PageLayout from '../layouts/PageLayout.astro'
 import { readDataMeta } from '../data/dataMeta'
 import { NEW_BUYER_COUNTY_RULES, NEW_BUYER_NO_ADJUSTMENT, NEW_BUYER_PLACE_RULES, NEW_BUYER_STATE_RULES, TOP_CODED_TAX_ESTIMATES } from '../../scripts/lib/newBuyerTax'
 import { STATE_NAMES } from '../utils/stateNames'
+import { LOCAL_INCOME_TAX_RULES } from '../services/tax/localTax'
+import { STATE_TAX_RULES } from '../services/tax/stateData'
 
 const meta = readDataMeta()
 const rent = meta.rentAdjustment
@@ -15,6 +17,8 @@ const michiganCities = Object.values(NEW_BUYER_PLACE_RULES).filter((rule) => rul
 const michiganCitySource = michiganCities[0].source
 const miamiCity = NEW_BUYER_PLACE_RULES['1245000']
 const topCodedSources = [...new Set(Object.values(TOP_CODED_TAX_ESTIMATES).map((estimate) => estimate.source))]
+const localRule = (id: string) => LOCAL_INCOME_TAX_RULES[id]
+const michiganFlaggedCities = Object.values(LOCAL_INCOME_TAX_RULES).filter((rule) => rule.state === 'MI' && !rule.modeled).map((rule) => rule.name)
 const percent = (factor: number) => `${((factor - 1) * 100).toFixed(1)} percent`
 ---
 
@@ -95,14 +99,54 @@ const percent = (factor: number) => `${((factor - 1) * 100).toFixed(1)} percent`
   <p>
     California State Disability Insurance is modeled at the 2026 rate of 1.3 percent of all wages with no wage cap, from the California Employment Development Department.
   </p>
+  <p>
+    Maryland follows the Comptroller of Maryland's 2026 estimated tax worksheet: the standard deduction is $3,350 for single filers and $6,700 for joint and head of household filers, head of household files on the joint rate schedule, and the $3,200 personal exemption steps down to $1,600, $800 and then nothing as federal adjusted gross income passes $100,000, $125,000 and $150,000 for single filers ($150,000, $175,000 and $200,000 for joint and head of household).
+    <a href={STATE_TAX_RULES.MD.source}>Source</a>.
+    The Comptroller's withholding guide uses a $3,400 standard deduction, so the two Comptroller publications disagree by $50.
+  </p>
+  <h3>Local income tax</h3>
+  <p>
+    The tax that applies is decided by the ZIP you pin as where you live, never by the ZIP you are browsing.
+    A ZIP belongs to the city that covers most of it, and to that city's county.
+    Where a local income tax is modeled, it is subtracted from take-home pay and shown as its own line in the tax breakdown.
+    Until you pin a home ZIP, take-home pay leaves it out and a note names the localities in your state that levy one.
+  </p>
+  <ul>
+    <li>
+      Maryland counties and Baltimore City: a flat share of Maryland taxable income, 2.25% to 3.3% by county for calendar year 2026.
+      Anne Arundel and Frederick counties tax by bracket, so their middle-bracket rate stands in and the amount reads as approximate.
+      Municipal taxes are not included.
+      <a href={localRule('24031').source}>Maryland Department of Legislative Services, 2026 county local income tax rates</a>.
+    </li>
+    <li>
+      New York City: the city resident rate schedule on New York taxable income, 3.078% to 3.876%.
+      The five boroughs' ZIPs use it; Yonkers is not modeled.
+      <a href={localRule('36061').source}>New York State IT-201 instructions, 2025 tax rate schedules</a>.
+    </li>
+    <li>
+      Detroit: {localRule('2622000').ratePct}% of income after a $600 exemption for each person on the return.
+      <a href={localRule('2622000').source}>Michigan Department of Treasury, 2026 City of Detroit withholding guide</a>.
+    </li>
+    <li>
+      Philadelphia: the resident wage tax of {localRule('42101').ratePct}% of gross wages, the rate in force from July 1, 2026.
+      <a href={localRule('42101').source}>City of Philadelphia, wage tax</a>.
+    </li>
+    <li>
+      Flagged but not subtracted, because a city's rate is set by the city and was not verified against a primary source: {michiganFlaggedCities.join(', ')} in Michigan
+      (<a href={localRule('2634000').source}>Michigan Department of Treasury, cities that impose an income tax</a>),
+      Kansas City and St. Louis in Missouri (<a href={localRule('2938000').source}>Missouri Department of Revenue</a>),
+      and Ohio cities and villages (<a href={localRule('39').source}>Ohio Revised Code chapter 718</a>).
+      A flagged ZIP says so on its take-home line; the budget is overstated by the amount of that tax.
+    </li>
+    <li>Not covered at all: Pennsylvania and Indiana earned income and county taxes outside Philadelphia, Kentucky and Alabama occupational taxes, and school district income taxes in Ohio, Iowa and Pennsylvania.</li>
+  </ul>
   <p>The estimate is deliberately simple. It does not model:</p>
   <ul>
-    <li>Local and city income taxes, such as New York City, Philadelphia, and many Ohio, Pennsylvania, Indiana, Maryland and Michigan localities. Take-home pay leaves them out. ZIPs in Maryland and New York City are flagged because their county or city levies one (Maryland counties 2.25% to 3.3% of taxable income, New York City 3.1% to 3.9%), and the estimate for a county is available in the code as a note, not subtracted from take-home pay.</li>
     <li>Tax credits, including the child tax credit, the earned income credit and state personal exemption credits.</li>
     <li>Itemized deductions, and the new 2026 federal deductions for tips, overtime, seniors and car loan interest.</li>
     <li>Dependents, retirement contributions and health insurance premiums taken from your paycheck.</li>
     <li>Other state disability or family leave payroll taxes, such as New York SDI and PFL or Washington PFML, which are much smaller than California's.</li>
-    <li>Phase-outs of some state deductions and exemptions, and tax benefit recapture in Connecticut and New York.</li>
+    <li>Phase-outs of state deductions and exemptions other than Connecticut's and Maryland's exemptions, and tax benefit recapture in Connecticut and New York.</li>
   </ul>
   <p>
     Income is treated as wages for one earner, or a couple filing jointly, with no other income.

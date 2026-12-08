@@ -9,6 +9,21 @@ export interface TakeHomeInput {
   state: StateCode
   /** Retirement-style contributions: reduce income tax wages, not FICA wages. */
   preTaxDeductions?: number
+  /**
+   * Local income tax rule id from the home ZIP (see resolveLocalTaxId). Taken only when the rule belongs
+   * to the state being taxed, so a state chosen by hand never picks up another state's city tax.
+   */
+  localTaxId?: string | null
+}
+
+export interface LocalTaxLine {
+  /** County, city or New York City, as the line reads in the breakdown. */
+  name: string
+  /** Dollars per year, already rounded; equal to TakeHomeEstimate.local. */
+  annual: number
+  /** True where a representative rate stands in for a bracketed county tax. */
+  approximate: boolean
+  source: string
 }
 
 export interface TakeHomeEstimate {
@@ -19,7 +34,10 @@ export interface TakeHomeEstimate {
   state: number
   /** State payroll taxes withheld from wages, such as California SDI. */
   statePayroll: number
-  local: 0
+  /** Local income tax subtracted from take-home, dollars per year; 0 when the locality is unknown, untaxed or not modeled. */
+  local: number
+  /** The breakdown line for the local tax, or null when none is subtracted. */
+  localTax: LocalTaxLine | null
   totalTax: number
   takeHomeAnnual: number
   takeHomeMonthly: number

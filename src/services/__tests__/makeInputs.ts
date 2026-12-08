@@ -6,6 +6,7 @@ export function makeInputs(overrides: Partial<AffordabilityInputs> = {}): Afford
     annualIncome: 75000,
     filingStatus: 'single',
     residenceState: 'TX',
+    residenceLocalTax: null,
     tenure: 'buy',
     comfortPct: 30,
     cashForDownPayment: null,

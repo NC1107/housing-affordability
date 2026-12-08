@@ -22,6 +22,7 @@ describe('zero and invalid income', () => {
       state: 0,
       statePayroll: 0,
       local: 0,
+      localTax: null,
       totalTax: 0,
       takeHomeAnnual: 0,
       takeHomeMonthly: 0,
@@ -351,7 +352,7 @@ describe('extreme inputs', () => {
   it('handles $10M of income in every state without NaN or negative components', () => {
     for (const state of STATE_CODES) {
       const result = estimate(10_000_000, 'married_joint', state)
-      for (const value of Object.values(result)) expect(Number.isFinite(value)).toBe(true)
+      for (const value of Object.values(result)) if (typeof value === 'number') expect(Number.isFinite(value)).toBe(true)
       expect(result.takeHomeAnnual).toBeGreaterThan(0)
     }
   })

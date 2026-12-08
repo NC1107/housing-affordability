@@ -148,6 +148,8 @@ export interface HousingRecord {
   propertyTaxRate?: number
   /** Sum of QUALITY bits; absent means none. */
   quality?: number
+  /** Id of the local income tax rule the ZIP falls under (see resolveLocalTaxId); absent means none. */
+  localTax?: string
 }
 
 /** Work ZIP -> (home ZIP -> free-flow driving minutes). */

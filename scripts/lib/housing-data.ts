@@ -21,7 +21,7 @@ import {
   type HpiLevel,
   type RentAdjustment,
 } from '../../src/shared/dataContract'
-import { hasLocalIncomeTax } from '../../src/services/tax/localTax'
+import { resolveLocalTaxId } from '../../src/services/tax/localTax'
 import { rentFactorForState } from './cpi'
 import { NEW_BUYER_COUNTY_RULES, NEW_BUYER_PLACE_RULES, NEW_BUYER_STATE_RULES, newBuyerRate, topCodedEstimate, type RateTrend } from './newBuyerTax'
 import { STATE_BY_FIPS } from './stateFips'
@@ -494,6 +494,7 @@ export function buildHousingRecords(input: BuildInput): HousingRecord[] {
         ? Math.round(values.medianRent * rentFactorForState(rentAdjustment, placement?.state))
         : values.medianRent
     const taxRate = placement ? propertyTaxRate(taxRates, placement) : undefined
+    const localTaxId = placement ? resolveLocalTaxId(placement) : null
 
     records.push({
       ...base,
@@ -504,6 +505,7 @@ export function buildHousingRecords(input: BuildInput): HousingRecord[] {
       ...(selected ? { hpiLevel: selected.level } : {}),
       ...(taxRate !== undefined ? { propertyTaxRate: taxRate } : {}),
       ...(quality !== 0 ? { quality } : {}),
+      ...(localTaxId ? { localTax: localTaxId } : {}),
     })
   }
   return records
@@ -517,7 +519,7 @@ function propertyTaxRate(taxRates: TaxRates | undefined, placement: Placement): 
 
 function taxRateBits(taxRates: TaxRates | undefined, placement: Placement | undefined): number {
   if (!placement) return 0
-  const localTax = hasLocalIncomeTax(placement.countyFips) ? QUALITY.LOCAL_INCOME_TAX : 0
+  const localTax = resolveLocalTaxId(placement) ? QUALITY.LOCAL_INCOME_TAX : 0
   if (!taxRates) return localTax
   if (taxRates.estimatedCounties.has(placement.countyFips)) return localTax | QUALITY.TAX_RATE_ESTIMATED
   return localTax | (taxRates.lowerBoundCounties.has(placement.countyFips) ? QUALITY.TAX_RATE_LOWER_BOUND : 0)

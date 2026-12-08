@@ -1,4 +1,5 @@
 import { useState, useId, type ReactNode } from 'react'
+import Chevron from './Chevron'
 
 interface CollapsibleSectionProps {
   title: string
@@ -36,13 +37,8 @@ export default function CollapsibleSection({
             </span>
           )}
         </span>
-        <span
-          className="text-gray-500 group-hover:text-gray-700
-                    transition-transform duration-200 motion-reduce:transition-none"
-          aria-hidden="true"
-          style={{ transform: expanded ? 'rotate(0deg)' : 'rotate(-90deg)' }}
-        >
-          &#9662;
+        <span className="text-gray-500 group-hover:text-gray-700">
+          <Chevron direction={expanded ? 'down' : 'right'} />
         </span>
       </button>
       {!expanded && summary && (

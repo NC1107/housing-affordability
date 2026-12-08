@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import Chevron from './Chevron'
 import { toCsv } from '../services/zipRows'
 import type { AffordabilityTier } from '../types'
 import { formatNumber } from '../utils/format'
@@ -143,7 +144,7 @@ export default function FullTable<R>({
 
   const visible = sorted.slice(0, limit)
   const arrow = (key: string) => (
-    <span aria-hidden="true" className="inline-block w-3 text-center">{sortKey === key ? (sortDir === 'asc' ? '↑' : '↓') : ''}</span>
+    <span aria-hidden="true" className="inline-block w-3 text-center">{sortKey === key ? <Chevron direction={sortDir === 'asc' ? 'up' : 'down'} /> : null}</span>
   )
 
   const scrollerRef = useRef<HTMLDivElement>(null)

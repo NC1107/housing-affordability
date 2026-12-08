@@ -24,18 +24,24 @@ test.describe('Home search link-outs', () => {
     const redfin = section.locator('a[data-site="redfin"]')
     // Inputs touched before hydration are not picked up by the component, so retry until the link reflects them.
     await expect(async () => {
-      await section.getByLabel('Home type').selectOption('house')
+      await section.getByRole('checkbox', { name: 'House', exact: true }).check()
       await expect(redfin).toHaveAttribute('href', /property-type=house/, { timeout: 500 })
     }).toPass()
     await section.getByLabel('Min beds').selectOption('3')
     await section.getByLabel('Min baths').selectOption('2')
-    await section.getByLabel('Max price').fill('500,000')
+    await section.getByLabel(/^Max price/).fill('500,000')
 
     const realtor = section.locator('a[data-site="realtor"]')
     const zillow = section.locator('a[data-site="zillow"]')
     await expect(redfin).toHaveAttribute('href', `https://www.redfin.com/zipcode/${zip}/filter/property-type=house,max-price=500k,min-beds=3,min-baths=2`)
     await expect(realtor).toHaveAttribute('href', `https://www.realtor.com/realestateandhomes-search/${zip}/type-single-family-home/beds-3/baths-2/price-na-500000`)
-    await expect(zillow).toHaveAttribute('href', `https://www.zillow.com/homes/${zip}_rb/`)
+    const zillowHref = (await zillow.getAttribute('href'))!
+    expect(zillowHref.startsWith(`https://www.zillow.com/homes/for_sale/${zip}_rb/?searchQueryState=`)).toBe(true)
+    expect(JSON.parse(new URL(zillowHref).searchParams.get('searchQueryState')!)).toMatchObject({
+      usersSearchTerm: zip,
+      filterState: { price: { max: 500000 }, beds: { min: 3 }, baths: { min: 2 }, sf: { value: true }, tow: { value: false } },
+    })
+    expect(zillowHref).not.toContain('mapBounds')
 
     for (const link of [zillow, redfin, realtor]) {
       await expect(link).toHaveAttribute('target', '_blank')
@@ -44,6 +50,7 @@ test.describe('Home search link-outs', () => {
     }
     await expect(section).toContainText('Not affiliated with Zillow, Redfin or Realtor.com')
     await expect(section.locator('img, svg')).toHaveCount(0)
+    await expect(section).not.toContainText('↗')
 
     expect(external, 'no request to a listing site before a click').toEqual([])
     expect(opened).toEqual([])
@@ -58,10 +65,85 @@ test.describe('Home search link-outs', () => {
     await page.goto('/metro/denver-co')
     const section = page.getByTestId('search-homes')
     const zip = (await section.getByRole('heading').innerText()).replace('Search homes in ', '')
-    await expect(section.getByLabel('Max price')).toHaveValue('')
+    await expect(section.getByLabel(/^Max price/)).toHaveValue('')
     await expect(section.locator('a[data-site="redfin"]')).toHaveAttribute('href', `https://www.redfin.com/zipcode/${zip}`)
     await expect(section.locator('a[data-site="realtor"]')).toHaveAttribute('href', `https://www.realtor.com/realestateandhomes-search/${zip}`)
     await expect(section.locator('a[data-site="zillow"]')).toHaveAttribute('href', `https://www.zillow.com/homes/${zip}_rb/`)
+  })
+
+  test('multiselect home types, min and max fields, and the More filters feed the links', async ({ page }) => {
+    await page.goto('/metro/denver-co')
+    const section = page.getByTestId('search-homes')
+    const zip = (await section.getByRole('heading').innerText()).replace('Search homes in ', '')
+    const redfin = section.locator('a[data-site="redfin"]')
+    const realtor = section.locator('a[data-site="realtor"]')
+
+    await expect(async () => {
+      await section.getByRole('checkbox', { name: 'House', exact: true }).check()
+      await expect(redfin).toHaveAttribute('href', /property-type=house/, { timeout: 500 })
+    }).toPass()
+    await section.getByRole('checkbox', { name: 'Townhouse' }).check()
+    await section.getByRole('checkbox', { name: 'Manufactured' }).check()
+    await section.getByLabel('Min beds').selectOption('2')
+    await section.getByLabel('Max beds').selectOption('4')
+    await section.getByLabel(/^Min price/).fill('150000')
+    await section.getByLabel(/^Max price/).fill('410000')
+    await expect(redfin).toHaveAttribute('href', `https://www.redfin.com/zipcode/${zip}/filter/property-type=house+townhouse,min-price=150k,max-price=410k,min-beds=2,max-beds=4`)
+    await expect(realtor).toHaveAttribute('href', `https://www.realtor.com/realestateandhomes-search/${zip}/type-single-family-home,townhomes,mfd-mobile-home/beds-2-4/price-150000-410000`)
+
+    const more = section.getByRole('button', { name: 'More filters' })
+    await expect(more).toHaveAttribute('aria-expanded', 'false')
+    await expect(section.getByLabel('Min lot size')).toBeHidden()
+    await more.click()
+    await expect(more).toHaveAttribute('aria-expanded', 'true')
+    await section.getByLabel('Min lot size').selectOption({ label: '1/4 acre' })
+    await section.getByLabel('Garage spots').selectOption('2')
+    await section.getByLabel('Stories').selectOption('2')
+    await section.getByLabel('Year built').selectOption('1990')
+    await expect(redfin).toHaveAttribute('href', /min-lot-size=0\.25-acre,num-garage-spots=2,min-stories=2,min-year-built=1990$/)
+    expect(await realtor.getAttribute('href')).not.toContain('lot')
+    await expect(section.getByTestId('search-homes-note')).toContainText('Realtor.com ignore the More filters')
+
+    await section.getByRole('button', { name: 'Reset filters' }).click()
+    await expect(section.getByRole('checkbox', { name: 'House', exact: true })).not.toBeChecked()
+    await expect(redfin).toHaveAttribute('href', `https://www.redfin.com/zipcode/${zip}`)
+  })
+
+  test('flags a min above its max and still builds a usable link', async ({ page }) => {
+    await page.goto('/metro/denver-co')
+    const section = page.getByTestId('search-homes')
+    const redfin = section.locator('a[data-site="redfin"]')
+    await expect(async () => {
+      await section.getByLabel('Min beds').selectOption('4')
+      await expect(redfin).toHaveAttribute('href', /min-beds=4/, { timeout: 500 })
+    }).toPass()
+    await section.getByLabel('Max beds').selectOption('2')
+    await expect(section.getByRole('alert')).toHaveText('Min beds is above max beds.')
+    await expect(section.getByLabel('Max beds')).toHaveAttribute('aria-invalid', 'true')
+    expect(await redfin.getAttribute('href')).not.toContain('max-beds')
+    await section.getByLabel('Max beds').selectOption('5')
+    await expect(section.getByRole('alert')).toHaveText('')
+  })
+
+  test('the home type chips work from the keyboard', async ({ page }) => {
+    await page.goto('/metro/denver-co')
+    const section = page.getByTestId('search-homes')
+    const redfin = section.locator('a[data-site="redfin"]')
+    await expect(async () => {
+      await section.getByRole('checkbox', { name: 'Condo' }).focus()
+      await page.keyboard.press('Space')
+      await expect(redfin).toHaveAttribute('href', /property-type=condo/, { timeout: 500 })
+    }).toPass()
+    await expect(section.getByRole('group', { name: /Home type/ })).toContainText('1 selected')
+  })
+
+  test('no page shows an arrow glyph or emoji', async ({ page }) => {
+    const glyphs = /[←-⇿■-◿☀-➿\u{1F000}-\u{1FFFF}]/u
+    for (const url of ['/', '/metro/denver-co', ZIP_PAGE, '/glossary', '/sources', '/privacy']) {
+      await page.goto(url)
+      await page.waitForLoadState('networkidle')
+      expect(await page.locator('body').innerText(), url).not.toMatch(glyphs)
+    }
   })
 
   test('the ZIP detail defaults the max price to the comfortable price', async ({ page }) => {
@@ -69,7 +151,7 @@ test.describe('Home search link-outs', () => {
     const section = page.getByTestId('zip-detail').getByTestId('search-homes')
     await expect(section).toBeVisible({ timeout: 20000 })
     await expect(section.getByRole('heading')).toHaveText('Search homes in 80202')
-    const price = Number((await section.getByLabel('Max price').inputValue()).replace(/\D/g, ''))
+    const price = Number((await section.getByLabel(/^Max price/).inputValue()).replace(/\D/g, ''))
     expect(price).toBeGreaterThan(50000)
     expect(await section.locator('a[data-site="redfin"]').getAttribute('href')).toContain(`max-price=`)
   })

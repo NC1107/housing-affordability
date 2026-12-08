@@ -20,6 +20,7 @@ describe('zero and invalid income', () => {
       medicare: 0,
       additionalMedicare: 0,
       state: 0,
+      statePayroll: 0,
       local: 0,
       totalTax: 0,
       takeHomeAnnual: 0,
@@ -377,7 +378,7 @@ describe('invariants across statuses, states and incomes', () => {
       for (const status of statuses) {
         for (const income of incomes) {
           const r = estimate(income, status, state)
-          expect(Math.abs(r.totalTax - (r.federal + r.socialSecurity + r.medicare + r.additionalMedicare + r.state + r.local))).toBeLessThan(0.011)
+          expect(Math.abs(r.totalTax - (r.federal + r.socialSecurity + r.medicare + r.additionalMedicare + r.state + r.statePayroll + r.local))).toBeLessThan(0.011)
           expect(Math.abs(r.takeHomeAnnual - (income - r.totalTax))).toBeLessThan(0.011)
           expect(Math.abs(r.takeHomeMonthly - r.takeHomeAnnual / 12)).toBeLessThan(0.011)
         }
@@ -419,5 +420,20 @@ describe('invariants across statuses, states and incomes', () => {
     const atBase = estimate(SOCIAL_SECURITY_WAGE_BASE, 'single', 'TX').socialSecurity
     expect(estimate(SOCIAL_SECURITY_WAGE_BASE + 100_000, 'single', 'TX').socialSecurity).toBe(atBase)
     expect(estimate(SOCIAL_SECURITY_WAGE_BASE - 1_000, 'single', 'TX').socialSecurity).toBeLessThan(atBase)
+  })
+})
+
+describe('California SDI', () => {
+  it('takes 1.3% of all wages with no cap: $400,000 married pays $5,200 a year, about $433 a month', () => {
+    const ca = estimate(400_000, 'married_joint', 'CA')
+    expect(ca.statePayroll).toBe(5200)
+    expect(estimate(400_000, 'married_joint', 'TX').statePayroll).toBe(0)
+    expect(ca.totalTax - ca.federal - ca.socialSecurity - ca.medicare - ca.additionalMedicare - ca.state).toBeCloseTo(5200, 2)
+  })
+
+  it('lowers take-home pay by exactly the SDI against the same wages without it', () => {
+    const withSdi = estimate(95_000, 'single', 'CA')
+    expect(withSdi.statePayroll).toBe(1235)
+    expect(withSdi.takeHomeAnnual).toBe(95_000 - withSdi.totalTax)
   })
 })

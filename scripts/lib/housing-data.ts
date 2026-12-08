@@ -9,11 +9,18 @@ import {
   TOP_CODED_HOME_VALUE_SHOWN,
   TOP_CODED_RENT,
   TOP_CODED_RENT_SHOWN,
+  TOP_CODED_TAX,
+  MAX_TOP_CODED_VALUE_TO_INCOME,
+  MIN_PLAUSIBLE_HOME_VALUE,
+  MIN_PLAUSIBLE_RENT,
+  MIN_SHARE_OF_COUNTY_RENT,
+  MIN_SHARE_OF_COUNTY_VALUE,
   type HousingRecord,
   type HpiLevel,
   type RentAdjustment,
 } from '../../src/shared/dataContract'
 import { rentFactorForState } from './cpi'
+import { NEW_BUYER_COUNTY_RULES, NEW_BUYER_STATE_RULES, newBuyerRate, topCodedEstimate } from './newBuyerTax'
 import { STATE_BY_FIPS } from './stateFips'
 
 export const ACS_VARIABLES = {
@@ -28,12 +35,6 @@ export const ACS_VARIABLES = {
 /** Plausible effective property tax rates in percent; anything outside is a data artifact of tiny samples. */
 const MIN_TAX_RATE = 0.05
 const MAX_TAX_RATE = 4
-
-/**
- * ACS reports county tax on homes bought long ago under assessment caps. California reassesses to the
- * purchase price (Proposition 13: 1% plus local bonds and assessments), so a new buyer pays at least this.
- */
-const NEW_BUYER_TAX_FLOOR: Readonly<Record<string, number>> = { CA: 1.1 }
 
 export type AcsField = keyof typeof ACS_VARIABLES
 
@@ -140,33 +141,43 @@ export interface TaxRates {
   county: Map<string, number>
   /** State abbreviation to rate. */
   state: Map<string, number>
+  /** Counties whose median tax is top-coded, so the rate is a floor. */
+  lowerBoundCounties: Set<string>
   national: number
 }
 
-function ratesByKey(taxes: Map<string, AcsEstimate>, values: Map<string, AcsEstimate>): Map<string, number> {
-  const rates = new Map<string, number>()
-  for (const [key, tax] of taxes) {
-    const rate = effectiveTaxRate(tax.estimate, values.get(key)?.estimate)
-    if (rate !== null) rates.set(key, rate)
-  }
-  return rates
-}
-
-function applyNewBuyerFloor(rate: number, state: string | undefined): number {
-  const floor = state ? NEW_BUYER_TAX_FLOOR[state] : undefined
-  return floor === undefined ? rate : Math.max(rate, floor)
+function withNewBuyerFloor(rate: number | null, rule: Parameters<typeof newBuyerRate>[0] | undefined, medianValue: number | null | undefined): number | null {
+  const floor = rule ? newBuyerRate(rule, medianValue) : undefined
+  if (floor === undefined) return rate
+  return Math.max(rate ?? 0, floor)
 }
 
 /** County and state effective rates from B25103 (taxes) and B25077 (values) summary rows. */
 export function buildTaxRates(taxes: Map<string, AcsEstimate>, values: Map<string, AcsEstimate>, stateTaxes: Map<string, AcsEstimate>, stateValues: Map<string, AcsEstimate>, national: number): TaxRates {
   const county = new Map<string, number>()
-  for (const [fips, rate] of ratesByKey(taxes, values)) county.set(fips, applyNewBuyerFloor(rate, stateAbbrForFips(fips)))
-  const state = new Map<string, number>()
-  for (const [fips, rate] of ratesByKey(stateTaxes, stateValues)) {
-    const abbr = STATE_BY_FIPS[fips]?.abbr
-    if (abbr) state.set(abbr, applyNewBuyerFloor(rate, abbr))
+  const lowerBoundCounties = new Set<string>()
+  for (const fips of new Set([...taxes.keys(), ...Object.keys(NEW_BUYER_COUNTY_RULES)])) {
+    const abbr = stateAbbrForFips(fips)
+    if (!abbr) continue
+    const tax = taxes.get(fips)?.estimate
+    const medianValue = values.get(fips)?.estimate
+    let rate = effectiveTaxRate(tax, medianValue)
+    if (tax !== null && tax !== undefined && tax >= TOP_CODED_TAX) {
+      lowerBoundCounties.add(fips)
+      const estimate = topCodedEstimate(fips, medianValue)
+      if (estimate !== undefined) rate = Math.max(rate ?? 0, estimate)
+    }
+    rate = withNewBuyerFloor(rate, NEW_BUYER_COUNTY_RULES[fips] ?? NEW_BUYER_STATE_RULES[abbr], medianValue)
+    if (rate !== null) county.set(fips, rate)
   }
-  return { county, state, national }
+  const state = new Map<string, number>()
+  for (const fips of stateTaxes.keys()) {
+    const abbr = STATE_BY_FIPS[fips]?.abbr
+    if (!abbr) continue
+    const rate = withNewBuyerFloor(effectiveTaxRate(stateTaxes.get(fips)?.estimate, stateValues.get(fips)?.estimate), NEW_BUYER_STATE_RULES[abbr], stateValues.get(fips)?.estimate)
+    if (rate !== null) state.set(abbr, rate)
+  }
+  return { county, state, lowerBoundCounties, national }
 }
 
 export function mergeAcsFields(
@@ -361,10 +372,17 @@ export interface Centroid {
   lon: number
 }
 
+export interface CountyMedians {
+  value: Map<string, number>
+  rent: Map<string, number>
+}
+
 export interface BuildInput {
   acs: Map<string, AcsRecord>
   taxRates?: TaxRates
   rentAdjustment?: RentAdjustment
+  /** County median value and rent, for spotting ZIP figures far below their surroundings. */
+  countyMedians?: CountyMedians
   hpi: HpiIndex
   placements: Map<string, Placement>
   centroids: Map<string, Centroid>
@@ -378,7 +396,7 @@ export interface BuildInput {
  * centroid but no ACS values stay in as empty records so they remain valid work locations.
  */
 export function buildHousingRecords(input: BuildInput): HousingRecord[] {
-  const { acs, hpi, placements, centroids, cbsaByCounty, acsVintage, hpiYear, taxRates, rentAdjustment } = input
+  const { acs, hpi, placements, centroids, cbsaByCounty, acsVintage, hpiYear, taxRates, rentAdjustment, countyMedians } = input
   const { midpoint } = acsWindow(acsVintage)
   const requiredYears = [midpoint, hpiYear - APPRECIATION_YEARS, hpiYear]
   const records: HousingRecord[] = []
@@ -412,7 +430,10 @@ export function buildHousingRecords(input: BuildInput): HousingRecord[] {
       requiredYears,
     )
 
-    const quality = qualityBits(values)
+    const quality = qualityBits(values, placement ? {
+      value: countyMedians?.value.get(placement.countyFips),
+      rent: countyMedians?.rent.get(placement.countyFips),
+    } : undefined) | (placement && taxRates?.lowerBoundCounties.has(placement.countyFips) ? QUALITY.TAX_RATE_LOWER_BOUND : 0)
     let homeValue = values.medianHomeValue
     if (quality & QUALITY.VALUE_TOP_CODED) {
       homeValue = TOP_CODED_HOME_VALUE_SHOWN
@@ -448,15 +469,31 @@ function uncertain(estimate: number | null, moe: number | null): boolean {
   return estimate !== null && moe !== null && estimate > 0 && moe / estimate > MAX_MARGIN_SHARE
 }
 
-/** Flags figures the survey cannot pin down: wide margins of error, tiny populations and top-coded values. */
-export function qualityBits(values: AcsRecord): number {
+export interface CountyBenchmark {
+  value?: number
+  rent?: number
+}
+
+/** Flags figures the survey cannot pin down: wide margins of error, tiny populations, top-coded values, and values far below the county. */
+export function qualityBits(values: AcsRecord, county?: CountyBenchmark): number {
   let bits = 0
-  if (uncertain(values.medianHomeValue, values.homeValueMoe)) bits |= QUALITY.LOW_VALUE_PRECISION
-  if (uncertain(values.medianRent, values.rentMoe)) bits |= QUALITY.LOW_RENT_PRECISION
+  if (uncertain(values.medianHomeValue, values.homeValueMoe) || topCodedAgainstIncome(values) || implausiblyLow(values.medianHomeValue, MIN_PLAUSIBLE_HOME_VALUE, MIN_SHARE_OF_COUNTY_VALUE, county?.value)) bits |= QUALITY.LOW_VALUE_PRECISION
+  if (uncertain(values.medianRent, values.rentMoe) || implausiblyLow(values.medianRent, MIN_PLAUSIBLE_RENT, MIN_SHARE_OF_COUNTY_RENT, county?.rent)) bits |= QUALITY.LOW_RENT_PRECISION
   if (values.population !== null && values.population < MIN_POPULATION) bits |= QUALITY.TINY_POPULATION
   if (values.medianHomeValue !== null && values.medianHomeValue >= TOP_CODED_HOME_VALUE) bits |= QUALITY.VALUE_TOP_CODED
   if (values.medianRent !== null && values.medianRent >= TOP_CODED_RENT) bits |= QUALITY.RENT_TOP_CODED
   return bits
+}
+
+function topCodedAgainstIncome(values: AcsRecord): boolean {
+  const { medianHomeValue, medianHouseholdIncome } = values
+  if (medianHomeValue === null || medianHomeValue < TOP_CODED_HOME_VALUE || !medianHouseholdIncome) return false
+  return TOP_CODED_HOME_VALUE_SHOWN / medianHouseholdIncome > MAX_TOP_CODED_VALUE_TO_INCOME
+}
+
+function implausiblyLow(estimate: number | null, floor: number, countyShare: number, countyMedian: number | undefined): boolean {
+  if (estimate === null || estimate <= 0) return false
+  return estimate < floor || (countyMedian !== undefined && estimate < countyMedian * countyShare)
 }
 
 export function hasAcsValues(record: HousingRecord): boolean {

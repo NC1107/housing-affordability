@@ -1,5 +1,9 @@
 ---
 import PageLayout from '../layouts/PageLayout.astro'
+import { ONBOARDING_STORAGE_KEY } from '../services/onboarding'
+import { THEME_STORAGE_KEY } from '../theme/theme'
+import { CASH_STEP, DEBT_STEP, INCOME_STEP, RENT_STEP } from '../utils/urlState'
+const dollars = (n: number) => `$${n.toLocaleString('en-US')}`
 ---
 
 <PageLayout
@@ -14,16 +18,30 @@ import PageLayout from '../layouts/PageLayout.astro'
   <ul>
     <li>There are no accounts or logins.</li>
     <li>Your income, debts, down payment and any address or ZIP you enter are computed in your browser.</li>
-    <li>We do not store or log those values on a server and we do not ask for your name or email to use the tool.</li>
+    <li>We do not store those values on a server and we do not ask for your name or email to use the tool.</li>
   </ul>
 
   <h2>Share links</h2>
   <p>
     The Copy link button builds a URL from your current settings.
-    It contains your income rounded to the nearest $5,000, your monthly debts rounded to $50, your filing status and filing state, whether you are buying or renting, your comfort percentage, down payment, interest rate and loan term.
-    If you set a work ZIP it also contains that ZIP and your commute time limit.
-    It contains the state or ZIP you are viewing on the map.
-    It never contains an exact income or a street address.
+    Everything in it sits after the <code>#</code> in the address.
+    Browsers never send that part to a server, so it does not reach our host, Cloudflare's logs or the sites you link to.
+    Links copied before this change used a <code>?</code> instead, and a visit to one of those is visible to Cloudflare in its request logs like any other URL.
+    As soon as the page opens, a script in the page head reads the settings and clears them from the address bar before any third-party script runs.
+  </p>
+  <p>
+    A link can contain these fields, and only those you set:
+  </p>
+  <ul>
+    <li>Your income, rounded to the nearest {dollars(INCOME_STEP)}, and your filing status and filing state.</li>
+    <li>Your cash for a down payment, rounded to {dollars(CASH_STEP)}, and your current monthly rent, rounded to {dollars(RENT_STEP)}.</li>
+    <li>Your monthly debts, rounded to {dollars(DEBT_STEP)}, and any monthly spending you included.</li>
+    <li>Whether you are buying or renting, your comfort percentage, assumed down payment, closing costs, interest rate, loan term and debt-to-income limits.</li>
+    <li>Any property tax rate, insurance, HOA or price limit you typed in yourself.</li>
+    <li>Your current ZIP if you pinned one, your work ZIP and your commute time limit if you set them, and the state or ZIP you are viewing on the map.</li>
+  </ul>
+  <p>
+    It never contains an exact income, a street address or your name.
     Anyone you send the link to can read these values, so share it only with people you are comfortable telling.
   </p>
 
@@ -91,9 +109,18 @@ import PageLayout from '../layouts/PageLayout.astro'
     Your calculator settings are not saved between visits unless you keep a share link.
   </p>
   <p>
-    The site uses your browser's local storage for one display preference.
-    The key <code>affordzip-theme</code> holds <code>light</code> or <code>dark</code> when you pick a theme with the toggle, and is removed when you choose System.
-    It is never sent to a server and never contains anything you type into the calculator.
+    The site uses your browser's local storage for two things, and nothing else.
+  </p>
+  <ul>
+    <li>
+      <code>{THEME_STORAGE_KEY}</code> holds <code>light</code> or <code>dark</code> when you pick a theme with the toggle, and is deleted when you choose System.
+    </li>
+    <li>
+      <code>{ONBOARDING_STORAGE_KEY}</code> holds <code>1</code> once you finish or skip the first-visit setup, so it does not open again.
+    </li>
+  </ul>
+  <p>
+    Neither is sent to a server, and neither contains anything you type into the calculator.
   </p>
 
   <h2>Children</h2>

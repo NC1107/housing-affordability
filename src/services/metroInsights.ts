@@ -2,7 +2,7 @@ import type { StateCode } from './tax'
 import { calculateFullMonthlyPayment, type PaymentBreakdown } from './mortgage'
 import { FALLBACK_LOCAL_COSTS, type LocalCosts } from './localCosts'
 import { makeMetroInputs, median, type MetroZip, type ZipPick } from './metro'
-import { isReliable, isTopCoded } from '../shared/dataContract'
+import { isReliable, isTaxRateLowerBound, isTopCoded } from '../shared/dataContract'
 
 /** Bands of ZIP home value as a share of the metro median, so every metro is read on the same scale. */
 const VALUE_BANDS = [
@@ -44,6 +44,10 @@ export interface MetroInsights {
     rateMedian: number
     rateP90: number
     annualOnMedianHome: number | null
+    /** ZIPs in counties whose survey median tax is capped at $10,000, so their rate is a floor. */
+    lowerBoundZips: number
+    /** True when most ZIPs are such, so the metro's typical rate is itself a floor. */
+    medianIsLowerBound: boolean
   }
   insurance: { min: number; median: number; max: number }
   /** Ownership against rent at the metro median, with this metro's tax and insurance. */
@@ -106,7 +110,7 @@ export function computeMetroInsights(zips: MetroZip[], state: StateCode): MetroI
     .filter((zip) => isReliable(zip.quality, 'value'))
     .sort((a, b) => b.medianHomeValue - a.medianHomeValue || a.zip.localeCompare(b.zip))
     .slice(0, 3)
-    .map((zip) => ({ zip: zip.zip, name: zip.name ?? null, value: zip.medianHomeValue }))
+    .map((zip) => ({ zip: zip.zip, name: zip.name ?? null, value: zip.medianHomeValue, ...(isTopCoded(zip.quality, 'value') ? { topCoded: true } : {}) }))
 
   const rates = zips.map((zip) => costsOf(zip).propertyTaxRate)
   const rateSpread = percentiles(rates)
@@ -135,6 +139,8 @@ export function computeMetroInsights(zips: MetroZip[], state: StateCode): MetroI
       rateMedian: typical.propertyTaxRate,
       rateP90: rateSpread?.p90 ?? typical.propertyTaxRate,
       annualOnMedianHome: medianValue === null ? null : (medianValue * typical.propertyTaxRate) / 100,
+      lowerBoundZips: zips.filter((zip) => isTaxRateLowerBound(zip.quality)).length,
+      medianIsLowerBound: zips.length > 0 && zips.filter((zip) => isTaxRateLowerBound(zip.quality)).length * 2 >= zips.length,
     },
     insurance: { min: premiums[0] ?? typical.annualInsurance, median: typical.annualInsurance, max: premiums[premiums.length - 1] ?? typical.annualInsurance },
     ownership: {

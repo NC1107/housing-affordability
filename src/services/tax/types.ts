@@ -17,6 +17,8 @@ export interface TakeHomeEstimate {
   medicare: number
   additionalMedicare: number
   state: number
+  /** State payroll taxes withheld from wages, such as California SDI. */
+  statePayroll: number
   local: 0
   totalTax: number
   takeHomeAnnual: number

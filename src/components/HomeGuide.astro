@@ -15,6 +15,8 @@ const f = computeGuideFigures(records, meta.localCosts)
 const { example, tax, insurance, rentVsBuy } = f
 
 const money = (value: number) => formatCurrency(Math.round(value))
+// Prices come from medians and a model, so showing them to the dollar claims precision they do not have.
+const price = (value: number) => formatCurrency(Math.round(value / 1000) * 1000)
 const pct = (share: number) => `${Math.round(share * 100)}%`
 const rate = (value: number) => `${value.toFixed(2)}%`
 const stateName = (code: string) => STATE_NAMES[code] ?? code
@@ -34,7 +36,7 @@ const yearlyTax = (ratePct: number) => (SAMPLE_PRICE * ratePct) / 100
   <p>
     Your income becomes a monthly take-home figure after federal income tax, your state's income tax and payroll tax.
     A single filer earning {money(example.income)} in Texas takes home about {money(example.takeHomeMonthly)} a month.
-    The comfortable budget is {DEFAULT_AFFORDABILITY.comfortPct}% of that, {money(example.comfortableMonthly)} a month for all of housing: principal and interest, property tax, insurance and, under a 20% down payment, mortgage insurance.
+    The comfortable budget is {DEFAULT_AFFORDABILITY.comfortPct}% of that, {money(example.comfortableMonthly)} a month for all of housing: principal and interest, property tax, insurance and, with under 20% down, mortgage insurance.
     You can change the share.
   </p>
   <p>
@@ -45,7 +47,7 @@ const yearlyTax = (ratePct: number) => (SAMPLE_PRICE * ratePct) / 100
   </p>
   <p>
     Cash is a third ceiling.
-    A {example.downPct}% down payment plus {example.closingCostPct}% closing costs on the {money(f.medianHomeValue)} median ZIP takes about {money(example.cashForMedianHome)} in hand, before moving costs and reserves.
+    A {example.downPct}% down payment plus {example.closingCostPct}% closing costs on the {price(f.medianHomeValue)} median ZIP takes about {price(example.cashForMedianHome)} in hand, before moving costs and reserves.
     When you enter your cash, AffordZip caps the price at what that cash can close, even if income would allow more.
   </p>
 
@@ -68,8 +70,8 @@ const yearlyTax = (ratePct: number) => (SAMPLE_PRICE * ratePct) / 100
   <ul>
     <li>
       <strong>Interest rate.</strong>
-      At {example.rate}% the comfortable price in the example is {money(example.comfortablePrice)}.
-      At {example.higherRate}% it is {money(example.comfortablePriceAtHigherRate)}, about {rateDropPct}% less on the same paycheck.
+      At {example.rate}% the comfortable price in the example is {price(example.comfortablePrice)}, with Texas property tax of {rate(example.local.propertyTaxRate)} and insurance of {money(example.local.annualInsurance)} a year.
+      At {example.higherRate}% it is {price(example.comfortablePriceAtHigherRate)}, about {rateDropPct}% less on the same paycheck.
     </li>
     <li>
       <strong>Cash and debts.</strong>
@@ -78,19 +80,21 @@ const yearlyTax = (ratePct: number) => (SAMPLE_PRICE * ratePct) / 100
     </li>
     <li>
       <strong>Property tax.</strong>
-      County effective rates run from {rate(tax.countyP10)} at the 10th percentile ZIP to {rate(tax.countyP90)} at the 90th, and by state from {rate(tax.lowestState.value)} in {stateName(tax.lowestState.state)} to {rate(tax.highestState.value)} in {stateName(tax.highestState.state)}.
-      On a {money(SAMPLE_PRICE)} home that is {money(yearlyTax(tax.countyP10))} against {money(yearlyTax(tax.countyP90))} a year.
+      By state, effective rates run from {rate(tax.lowestState.value)} in {stateName(tax.lowestState.state)} to {rate(tax.highestState.value)} in {stateName(tax.highestState.state)}.
+      On a {money(SAMPLE_PRICE)} home that is {money(yearlyTax(tax.lowestState.value))} against {money(yearlyTax(tax.highestState.value))} a year.
+      Among counties, the 10th percentile ZIP pays {rate(tax.countyP10)} and the 90th pays {rate(tax.countyP90)}.
+      In states that reassess a home when it sells, such as California, Florida, Michigan and the large Texas counties, the rate shown is raised to what a new buyer pays, and in the highest-tax New York and New Jersey counties the survey only reports taxes of $10,000 or more, so those rates are floors.
     </li>
     <li>
       <strong>Insurance.</strong>
       Average homeowners premiums run from {money(insurance.lowest.value)} in {stateName(insurance.lowest.state)} to {money(insurance.highest.value)} in {stateName(insurance.highest.state)}, against a national average of {money(insurance.national)}.
-      Those averages leave out flood coverage, so coastal homes can cost more.
+      Those are {meta.localCosts.insuranceSource.year} averages from the NAIC and leave out flood coverage, so premiums today and coastal homes can cost more.
     </li>
   </ul>
 
   <h3>Renting versus buying</h3>
   <p>
-    At the national median ZIP, owning a {money(f.medianHomeValue)} home with {example.downPct}% down costs about {money(rentVsBuy.ownMonthly)} a month with typical taxes and insurance.
+    At the national median ZIP, owning a {price(f.medianHomeValue)} home with {example.downPct}% down costs about {money(rentVsBuy.ownMonthly)} a month with typical taxes and insurance.
     The median rent is {money(f.medianRent)}, so owning costs {rentVsBuy.ratio.toFixed(1)} times as much.
     Owning costs no more than renting in {formatNumber(rentVsBuy.zipsOwningCostsNoMore)} of {formatNumber(rentVsBuy.zipsCompared)} ZIPs with both figures ({pct(rentVsBuy.zipsOwningCostsNoMore / rentVsBuy.zipsCompared)}).
     The comparison leaves out equity, price growth, maintenance and the cost of selling, so a higher monthly cost is the price of ownership and not proof that buying is a mistake.
@@ -100,7 +104,7 @@ const yearlyTax = (ratePct: number) => (SAMPLE_PRICE * ratePct) / 100
 
   <h3>What the numbers leave out</h3>
   <p>
-    A median describes the typical home in a ZIP, not the homes listed today, and a ZIP with a {money(f.medianHomeValue)} median still has listings well above and below it.
+    A median describes the typical home in a ZIP, not the homes listed today, and a ZIP with a {price(f.medianHomeValue)} median still has listings well above and below it.
     Survey values lag the market by a year or more.
     HOA dues, maintenance, utilities and local income taxes are not in the payment unless you add them.
     Use the result to build a shortlist, then check live listings and get a quote from a lender before you decide anything.

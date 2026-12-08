@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isReliable, isTopCoded, QUALITY } from './dataContract'
+import { isReliable, isTaxRateLowerBound, isTopCoded, QUALITY } from './dataContract'
 
 describe('data quality bits', () => {
   it('treats ZIPs with no flags as reliable for both kinds', () => {
@@ -19,5 +19,11 @@ describe('data quality bits', () => {
     expect(isReliable(QUALITY.VALUE_TOP_CODED, 'value')).toBe(true)
     expect(isTopCoded(QUALITY.VALUE_TOP_CODED, 'value')).toBe(true)
     expect(isTopCoded(QUALITY.VALUE_TOP_CODED, 'rent')).toBe(false)
+  })
+
+  it('reads the tax lower-bound flag without affecting reliability', () => {
+    expect(isTaxRateLowerBound(QUALITY.TAX_RATE_LOWER_BOUND | QUALITY.VALUE_TOP_CODED)).toBe(true)
+    expect(isTaxRateLowerBound(undefined)).toBe(false)
+    expect(isReliable(QUALITY.TAX_RATE_LOWER_BOUND, 'value')).toBe(true)
   })
 })

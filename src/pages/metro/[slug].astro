@@ -6,7 +6,7 @@ import { loadMetroPages, suggestedIncome, toolHref, type MetroPage } from '../..
 import { METRO_DEFAULTS, type TierSide, type ZipPick } from '../../services/metro'
 import { describeIncome, describeLocalCosts, describeLowest, describeOwnership, describeSpread, formatShare, placeLabel } from '../../services/metroCopy'
 import { breadcrumbSchema, jsonLdScript, metroDatasetSchema } from '../../services/metroSchema'
-import { formatCurrency } from '../../utils/format'
+import { formatBounded, formatCurrency, formatTaxRate } from '../../utils/format'
 import SearchHomes from '../../components/SearchHomes'
 import SponsorCard from '../../components/SponsorCard'
 import { STATE_NAMES } from '../../utils/stateNames'
@@ -30,7 +30,7 @@ const ctaIncome = suggestedIncome(page)
 const highlightedZip = (summary.incomes.find((row) => row.income === ctaIncome)?.buy.affordablePicks[0] ?? summary.cheapestZips[0] ?? null)
 const downPct = METRO_DEFAULTS.assumedDownPct
 const { assumptions } = summary
-const taxRatePct = insights.tax.rateMedian.toFixed(2)
+const taxRatePct = formatTaxRate(insights.tax.rateMedian, insights.tax.medianIsLowerBound)
 const costTables = meta.localCosts
 const national = costTables ? { taxRate: costTables.nationalTaxRate, insurance: costTables.nationalInsurance } : null
 const stateInsurance = costTables
@@ -38,7 +38,7 @@ const stateInsurance = costTables
   : []
 const spreadText = describeSpread(page.label, summary.zipCount, insights)
 const ownershipText = describeOwnership(page.label, insights, downPct)
-const costsText = describeLocalCosts(page.label, insights, national, stateInsurance)
+const costsText = describeLocalCosts(page.label, insights, national, stateInsurance, { insuranceYear: costTables?.insuranceSource.year ?? null, states: page.states })
 const payment = insights.ownership.payment
 const barMax = Math.max(...insights.bands.map((band) => band.share), 0.01)
 
@@ -63,11 +63,11 @@ const structuredData = [
 ]
 
 const cell = (count: number, side: TierSide) => ({ count, share: formatShare(count, side.total) })
-const priceOf = (pick: ZipPick) => formatCurrency(pick.value)
+const priceOf = (pick: ZipPick) => formatBounded(pick.value, pick.topCoded === true)
 const stats = [
   { label: 'Median home value', value: formatCurrency(summary.medianHomeValue), note: 'across the metro\'s ZIPs' },
   { label: 'Median rent', value: formatCurrency(summary.medianRent), note: 'per month, across ZIPs' },
-  { label: 'Income to buy the median', value: summary.finding.incomeToBuyMedian ? formatCurrency(summary.finding.incomeToBuyMedian) : 'Above $2,000,000', note: `single filer, ${downPct}% down` },
+  { label: 'Income to buy the median', value: summary.finding.incomeToBuyMedian ? formatCurrency(summary.finding.incomeToBuyMedian) : 'Above $2,000,000', note: summary.finding.incomeToBuyMedianMarried ? `single filer, ${downPct}% down; married filing jointly about ${formatCurrency(summary.finding.incomeToBuyMedianMarried)}` : `single filer, ${downPct}% down` },
   { label: 'ZIPs analyzed', value: String(summary.zipCount), note: `in ${page.title}` },
 ]
 ---
@@ -115,6 +115,11 @@ const stats = [
     >
       Explore {stateName} ZIPs on the map at {formatCurrency(ctaIncome)}
     </a>
+  </p>
+  <p class="text-sm text-gray-600">
+    The tables on this page are for a single filer.
+    A married couple filing jointly keeps more of each dollar to the standard deduction and wider brackets, so the same household income reaches more ZIPs:
+    <a href={toolHref(page, ctaIncome, 'married_joint')} data-testid="metro-cta-married">open the map at {formatCurrency(ctaIncome)} married filing jointly</a>.
   </p>
 
   {insights.values && (
@@ -253,7 +258,7 @@ const stats = [
         {summary.cheapestZips.map((zip) => (
           <tr class="border-b border-gray-100">
             <th scope="row" class="py-2 pr-3 text-left font-medium text-gray-900">{placeLabel(zip)}</th>
-            <td class="px-3 py-2 text-right">{formatCurrency(zip.value)}</td>
+            <td class="px-3 py-2 text-right">{formatBounded(zip.value, zip.topCoded === true)}</td>
             <td class="px-3 py-2 text-right">{zip.medianRent === null ? 'N/A' : `${formatCurrency(zip.medianRent)}/mo`}</td>
             <td class="px-3 py-2 text-right">{zip.incomeToBuy ? formatCurrency(zip.incomeToBuy) : 'Above $2,000,000'}</td>
           </tr>
@@ -272,7 +277,7 @@ const stats = [
           <tbody class="tabular-nums">
             {[
               ['Principal and interest', payment.principal],
-              [`Property tax at ${taxRatePct}%`, payment.tax],
+              [`Property tax at ${taxRatePct}`, payment.tax],
               ['Homeowners insurance', payment.insurance],
               ...(payment.pmi > 0 ? [['Mortgage insurance', payment.pmi]] : []),
             ].map(([name, amount]) => (

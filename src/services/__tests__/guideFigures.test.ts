@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { HousingRecord, LocalCostTables } from '../../shared/dataContract'
+import { DEFAULT_AFFORDABILITY } from '../defaults'
 import { computeGuideFigures } from '../guideFigures'
 
 const tables: LocalCostTables = {
@@ -44,6 +45,16 @@ describe('computeGuideFigures', () => {
     expect(figures.tax.highestState).toEqual({ state: 'TX', value: 1.6 })
     expect(figures.insurance.lowest.state).toBe('OH')
     expect(figures.insurance.highest.state).toBe('TX')
+  })
+
+  it('prices the Texas example with Texas tax and insurance, not national figures', () => {
+    expect(figures.example.local).toEqual({ propertyTaxRate: 1.6, annualInsurance: 4000 })
+    const national = computeGuideFigures(records, { ...tables, stateTaxRate: { ...tables.stateTaxRate, TX: 1 }, stateInsurance: { ...tables.stateInsurance, TX: 2000 } })
+    expect(figures.example.comfortablePrice).toBeLessThan(national.example.comfortablePrice)
+  })
+
+  it('assumes the same down payment as the tool defaults in every example', () => {
+    expect(figures.example.downPct).toBe(DEFAULT_AFFORDABILITY.assumedDownPct)
   })
 
   it('uses medians across ZIPs', () => {

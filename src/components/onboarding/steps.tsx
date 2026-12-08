@@ -34,9 +34,15 @@ interface IncomeStepProps {
   inputs: AffordabilityInputs
   onPatch: Patch
   incomeMissing: boolean
+  /** True when the visitor chose to skip state tax, which is the only way to leave the state empty. */
+  stateSkipped: boolean
+  stateMissing: boolean
+  onStateSkipped: (skipped: boolean) => void
 }
 
-export function IncomeStep({ inputs, onPatch, incomeMissing }: IncomeStepProps) {
+const SKIP_STATE = 'skip'
+
+export function IncomeStep({ inputs, onPatch, incomeMissing, stateSkipped, stateMissing, onStateSkipped }: IncomeStepProps) {
   const id = useId()
   const { error, inputProps } = useCommittedInput({
     value: inputs.annualIncome,
@@ -58,7 +64,6 @@ export function IncomeStep({ inputs, onPatch, incomeMissing }: IncomeStepProps) 
             data-autofocus
             type="text"
             inputMode="numeric"
-            placeholder="100,000"
             aria-describedby={message ? `${id}-msg` : undefined}
             {...inputProps}
             aria-invalid={error !== null || incomeMissing}
@@ -76,10 +81,23 @@ export function IncomeStep({ inputs, onPatch, incomeMissing }: IncomeStepProps) 
         </div>
         <div>
           <label htmlFor={`${id}-state`} className="mb-1 block text-sm font-medium text-gray-700">State</label>
-          <select id={`${id}-state`} value={inputs.residenceState ?? ''} onChange={(e) => onPatch({ residenceState: (e.target.value || null) as StateCode | null })} className={FIELD_CLASS}>
-            <option value="">Not sure yet (no state tax)</option>
+          <select
+            id={`${id}-state`}
+            value={stateSkipped ? SKIP_STATE : inputs.residenceState ?? ''}
+            aria-invalid={stateMissing}
+            aria-describedby={stateMissing ? `${id}-state-msg` : undefined}
+            onChange={(e) => {
+              const skipped = e.target.value === SKIP_STATE
+              onStateSkipped(skipped)
+              onPatch({ residenceState: skipped || !e.target.value ? null : (e.target.value as StateCode) })
+            }}
+            className={`${FIELD_CLASS} ${stateMissing ? 'border-red-500' : ''}`}
+          >
+            <option value="">Choose your state</option>
             {STATE_CODES.map((code) => <option key={code} value={code}>{stateName(code)}</option>)}
+            <option value={SKIP_STATE}>Skip: federal and payroll tax only</option>
           </select>
+          {stateMissing && <p id={`${id}-state-msg`} role="alert" className="mt-1 text-xs text-red-700">Choose your state so state income tax is included, or skip it.</p>}
         </div>
       </div>
       <div aria-live="polite" className="rounded-lg border border-blue-300 bg-blue-50 p-3">
@@ -89,7 +107,7 @@ export function IncomeStep({ inputs, onPatch, incomeMissing }: IncomeStepProps) 
         <div className="text-2xl font-semibold text-gray-900" data-testid="take-home-live">
           {budget ? `${formatCurrency(budget.takeHome.takeHomeMonthly)} / month` : 'Enter your income'}
         </div>
-        {budget && <div className="text-xs text-gray-700">{budget.stateTaxIncluded ? 'After federal, state and payroll tax' : 'After federal and payroll tax, no state tax yet'}</div>}
+        {budget && <div className="text-xs text-gray-700">{budget.stateTaxIncluded ? 'After federal, state and payroll tax' : 'After federal and payroll tax only, state tax skipped'}</div>}
       </div>
     </div>
   )

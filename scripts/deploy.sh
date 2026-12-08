@@ -8,9 +8,9 @@ cd "$(dirname "$0")/.."
 : "${CLOUDFLARE_API_TOKEN:?set CLOUDFLARE_API_TOKEN}"
 : "${CLOUDFLARE_ACCOUNT_ID:?set CLOUDFLARE_ACCOUNT_ID}"
 
-# precompute.ts writes meta.json only after every shard is done, so its presence means the set is complete.
-if [[ ! -f public/data/commute/meta.json ]]; then
-  echo "public/data/commute is missing or incomplete: run npm run precompute-commute first" >&2
+# meta.json only exists after every shard is done, and the check also rejects the test fixture and old data.
+if ! npm run smoke -- --dir public; then
+  echo "public/data/commute is missing, incomplete or not real routing data: run npm run precompute-commute first" >&2
   exit 1
 fi
 

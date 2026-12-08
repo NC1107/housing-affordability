@@ -1,10 +1,16 @@
 ---
 import PageLayout from '../layouts/PageLayout.astro'
 import { readDataMeta } from '../data/dataMeta'
+import { NEW_BUYER_COUNTY_RULES, NEW_BUYER_NO_ADJUSTMENT, NEW_BUYER_STATE_RULES, TOP_CODED_TAX_ESTIMATES } from '../../scripts/lib/newBuyerTax'
+import { STATE_NAMES } from '../utils/stateNames'
 
 const meta = readDataMeta()
 const rent = meta.rentAdjustment
 const insurance = meta.localCosts?.insuranceSource
+const newBuyerStates = Object.entries(NEW_BUYER_STATE_RULES)
+const miamiDade = NEW_BUYER_COUNTY_RULES['12086']
+const texasRule = NEW_BUYER_COUNTY_RULES['48201']
+const topCodedSources = [...new Set(Object.values(TOP_CODED_TAX_ESTIMATES).map((estimate) => estimate.source))]
 const percent = (factor: number) => `${((factor - 1) * 100).toFixed(1)} percent`
 ---
 
@@ -76,8 +82,14 @@ const percent = (factor: number) => `${((factor - 1) * 100).toFixed(1)} percent`
   <p>
     Take-home pay is estimated for tax year 2026 from your income, filing status and state of residence.
     It subtracts federal income tax, Social Security and Medicare, and state income tax.
-    The state defaults to your work ZIP code's state, or to the state you opened on the map, and you can choose another.
-    Until a state is known, the estimate leaves state income tax out and says so.
+    The state comes from your choice first.
+    On Auto it comes from the state of the current ZIP you pinned, then from the state you opened on the map, then from your work ZIP code's state, so someone who commutes still pays state tax.
+    Until any state is known, the estimate leaves state income tax out and says so.
+    The guided setup asks for a state and never assumes none; you can skip it explicitly for a federal-only estimate.
+    Puerto Rico residents owe Puerto Rico income tax, which is not modeled, so a Puerto Rico view shows federal and payroll tax only.
+  </p>
+  <p>
+    California State Disability Insurance is modeled at the 2026 rate of 1.3 percent of all wages with no wage cap, from the California Employment Development Department.
   </p>
   <p>The estimate is deliberately simple. It does not model:</p>
   <ul>
@@ -85,7 +97,7 @@ const percent = (factor: number) => `${((factor - 1) * 100).toFixed(1)} percent`
     <li>Tax credits, including the child tax credit, the earned income credit and state personal exemption credits.</li>
     <li>Itemized deductions, and the new 2026 federal deductions for tips, overtime, seniors and car loan interest.</li>
     <li>Dependents, retirement contributions and health insurance premiums taken from your paycheck.</li>
-    <li>State disability or family leave payroll taxes, such as California SDI or Washington PFML.</li>
+    <li>Other state disability or family leave payroll taxes, such as New York SDI and PFL or Washington PFML, which are much smaller than California's.</li>
     <li>Phase-outs of some state deductions and exemptions, and tax benefit recapture in Connecticut and New York.</li>
   </ul>
   <p>
@@ -98,7 +110,7 @@ const percent = (factor: number) => `${((factor - 1) * 100).toFixed(1)} percent`
   <p>
     Switch to rent and the same two budgets apply to the median rent in each ZIP.
     A rent at or under the comfortable budget is affordable, a rent above it but within the lender-style limit is a stretch, and anything higher is unaffordable.
-    Landlords do not use the DTI limits exactly, so the lender-style limit is a rough guide for rent.
+    Landlords do not use the DTI limits exactly: many ask for an income of about three times the rent, which is 33 percent of gross income, while the stretch limit here can reach 43 percent, so a stretch rent may not pass a landlord's screening.
   </p>
 
   <h2>Optional spending check</h2>
@@ -134,8 +146,9 @@ const percent = (factor: number) => `${((factor - 1) * 100).toFixed(1)} percent`
       Property tax is local.
       Each ZIP uses its county's effective rate: median real estate taxes paid divided by median home value, from Census ACS tables B25103 and B25077.
       A county with no figure uses its state's rate.
-      California counties use at least 1.1 percent, because the survey reflects older assessments frozen by Proposition 13 while a new buyer is assessed at the purchase price.
-      Elsewhere the survey reflects what current owners pay, and assessment caps in states such as Florida can make a new buyer's bill higher.
+      The survey reflects what every current owner pays, and where assessment caps hold long-time owners well below market value a new buyer pays more.
+      In those places the rate is raised to a new-buyer estimate, and the ACS rate is kept where it is already higher.
+      The adjustments are listed below.
     </li>
     <li>
       Homeowners insurance is the state's average annual premium: the HO-3 average from the NAIC
@@ -152,11 +165,54 @@ const percent = (factor: number) => `${((factor - 1) * 100).toFixed(1)} percent`
     Because property tax, closing costs and PMI grow with the price, the maximum price is found by repeated search rather than a closed formula.
   </p>
 
+  <h2 id="new-buyer-tax">Property tax for a new buyer</h2>
+  <p>
+    Each rule below sets a floor under the survey rate, with the mechanism and source.
+    They are estimates for a typical owner-occupied purchase, not a bill, so check the county's tax calculator for a specific home.
+  </p>
+  <ul data-testid="new-buyer-rules">
+    {newBuyerStates.map(([code, rule]) => (
+      <li>
+        <strong>{STATE_NAMES[code] ?? code}.</strong>
+        {' '}{rule.note}
+        {' '}Source: {rule.source}.
+      </li>
+    ))}
+    <li>
+      <strong>Miami-Dade County.</strong>
+      {' '}{miamiDade.note}
+      {' '}Source: {miamiDade.source}.
+      The rate is {miamiDade.mills} mills on the value above the $50,000 homestead exemption, about 1.6 percent for a typical Miami home, against under 1 percent in the survey.
+    </li>
+    <li>
+      <strong>Large Texas counties.</strong>
+      {' '}{texasRule.note}
+      {' '}This applies to Harris, Fort Bend, Montgomery, Dallas, Tarrant, Collin, Denton, Travis, Williamson and Bexar counties.
+      {' '}Source: {texasRule.source}.
+    </li>
+  </ul>
+  <p>Not adjusted, because the cap does not reset on a sale or the gap is small:</p>
+  <ul>
+    {NEW_BUYER_NO_ADJUSTMENT.map((item) => (
+      <li><strong>{STATE_NAMES[item.state] ?? item.state}.</strong> {item.reason}</li>
+    ))}
+  </ul>
+  <p>
+    The survey also stops its median tax at $10,000.
+    In the counties where it does, the rate is shown as "at least" and raised to an estimate from published county data: New Jersey counties use the 2024 average residential tax bill over the county median home value, and Westchester, Suffolk, Rockland and Putnam counties in New York use the state's overall full-value tax rate.
+    Sources: {topCodedSources.join('; ')}.
+    Nassau County, Manhattan, Marin and Santa Clara counties and Falls Church keep the survey floor, so their real tax is higher than shown.
+  </p>
+  <p>
+    Insurance is the {insurance ? insurance.year : ''} NAIC statewide average and has not been brought forward, so current premiums are probably higher, most of all where they have risen fastest.
+  </p>
+
   <h2>Rent versus buy</h2>
   <p>
     Enter your current rent to see, for any ZIP, the monthly cost to buy its median home at your cash and loan settings against that rent and against the ZIP's median rent.
     The cost to buy is principal and interest, local property tax, insurance, mortgage insurance and HOA dues.
-    It leaves out equity built, appreciation, maintenance and the tax treatment of owning, so it compares monthly cash only.
+    It leaves out equity built, appreciation, maintenance, utilities and the tax treatment of owning, so it compares monthly cash only.
+    The ZIP median rent is gross rent, which includes utilities, so the comparison favors buying by roughly what utilities and upkeep cost.
   </p>
 
   <h2>Home values and rents</h2>
@@ -168,7 +224,7 @@ const percent = (factor: number) => `${((factor - 1) * 100).toFixed(1)} percent`
   <p>
     Rents are brought forward the same way with the Bureau of Labor Statistics Consumer Price Index for rent of primary residence, using the regional series for the ZIP's Census region.
     Survey rents are already stated in dollars of the survey's last year, so the all-items price change over that span is taken back out first.
-    {rent ? `The factors from ${rent.fromYear} to ${rent.toYear} are ${percent(rent.factorByRegion.Northeast)} in the Northeast, ${percent(rent.factorByRegion.Midwest)} in the Midwest, ${percent(rent.factorByRegion.South)} in the South and ${percent(rent.factorByRegion.West)} in the West.` : ''}
+    {rent ? `The factors from ${rent.fromYear} to ${rent.toYear} (the latest year is an average of the months published so far) are ${percent(rent.factorByRegion.Northeast)} in the Northeast, ${percent(rent.factorByRegion.Midwest)} in the Midwest, ${percent(rent.factorByRegion.South)} in the South and ${percent(rent.factorByRegion.West)} in the West.` : ''}
     An in-place median rent still sits below the asking rent of a unit listed today.
   </p>
   <p>
@@ -187,8 +243,10 @@ const percent = (factor: number) => `${((factor - 1) * 100).toFixed(1)} percent`
   <h2>Limitations</h2>
   <ul>
     <li>ZIP codes mix very different homes, and some have too few sales or households to report a value.</li>
-    <li>A ZIP whose survey margin of error is more than 30 percent of its estimate, or whose population is under 500, is marked low confidence and is never named as a cheapest pick.</li>
-    <li>The survey stops at $2,000,000 for home values and $3,500 for rents, so those ZIPs show "$2,000,000+" or "$3,500+" and the real figure is higher.</li>
+    <li>A ZIP whose survey margin of error is more than 30 percent of its estimate, whose population is under 500, whose value is under $30,000 or a fifth of its county's median, or whose rent is under $300 or 30 percent of its county's median, is marked low confidence and is never named as a cheapest pick.</li>
+    <li>A top-coded value that is more than 15 times the ZIP's household income is treated the same way, because the survey sample there is not a real market.</li>
+    <li>The survey stops at $2,000,000 for home values and $3,500 for rents, so those ZIPs show "$2,000,000+" or "$3,500+" and the real figure is higher. A ZIP priced only as "or more" is never rated affordable or a stretch, because its real price may be above the budget, and its monthly cost to buy reads "at least".</li>
+    <li>Home values are not adjusted for consumer prices beyond the FHFA house price index, because the Census Bureau's inflation adjustment applies to rent and owner costs and not to home value.</li>
     <li>Credit score, loan program, points, reserves after closing and other loan details are not modeled. Closing costs are a flat share of the price.</li>
     <li>Special assessments, rural land, new construction and condos can behave differently from the median.</li>
     <li>Rent and purchase figures are separate datasets and are not adjusted to each other.</li>

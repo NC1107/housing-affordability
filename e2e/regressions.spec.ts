@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures'
+import { shareParams } from './helpers'
 
 test.describe('Correctness regressions', () => {
   test('a typed cash amount stays exactly as typed and is not rewritten after later edits', async ({ page }) => {
@@ -31,7 +32,7 @@ test.describe('Correctness regressions', () => {
     await page.goto('/?inc=120000&cash=25000')
     await page.getByRole('button', { name: 'Share' }).click()
     const copied = await page.evaluate(() => navigator.clipboard.readText())
-    expect(new URL(copied).searchParams.get('cash')).toBe('25000')
+    expect(shareParams(copied).get('cash')).toBe('25000')
     await page.goto(copied)
     await expect(page.getByLabel('Cash for down payment and closing costs')).toHaveValue('25,000')
   })
@@ -42,5 +43,47 @@ test.describe('Correctness regressions', () => {
     await expect(page.getByLabel('Annual income')).toBeVisible()
     await expect(page.getByLabel(/Work ZIP code/)).toHaveCount(0)
     await expect(page.getByLabel(/Estimated drive time to work/)).toHaveCount(0)
+  })
+
+  test('a fragment share link restores the inputs, is cleared from the address bar and never reaches the server', async ({ page }) => {
+    const requested: string[] = []
+    page.on('request', (request) => requested.push(request.url()))
+    await page.goto('/#inc=120000&cash=25000&ptr=2.1&ins=4200&hoa=250&fst=OH&view=state&state=OH')
+    await expect(page.getByLabel('Annual Income')).toHaveValue('120,000')
+    await expect(page.getByLabel('Cash for down payment and closing costs')).toHaveValue('25,000')
+    await expect(page.getByRole('heading', { name: 'Ohio', level: 2 })).toBeVisible({ timeout: 20000 })
+    expect(page.url()).not.toContain('inc=')
+    expect(requested.filter((url) => url.includes('inc=') || url.includes('cash='))).toEqual([])
+    await page.getByRole('button', { name: /Advanced Settings/i }).click()
+    await expect(page.getByRole('textbox', { name: 'Property tax rate' })).toHaveValue('2.1')
+    await expect(page.getByRole('spinbutton', { name: 'Monthly HOA dues' })).toHaveValue('250')
+  })
+
+  test('property tax, insurance, HOA and a manual price survive a share link round trip', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await page.goto('/#inc=120000&ptr=2.1&ins=4200&hoa=250&max=400000')
+    await expect(page.getByLabel('Annual Income')).toHaveValue('120,000')
+    await page.getByRole('button', { name: 'Share' }).click()
+    const params = shareParams(await page.evaluate(() => navigator.clipboard.readText()))
+    expect([params.get('ptr'), params.get('ins'), params.get('hoa'), params.get('max')]).toEqual(['2.1', '4200', '250', '400000'])
+  })
+
+  test('a shared commute filter is dropped, with a note, when drive-time data is not available', async ({ page }) => {
+    await page.route('**/data/commute/meta.json', (route) => route.fulfill({ status: 404, contentType: 'text/plain', body: 'not found' }))
+    await page.goto('/#inc=95000&fst=MD&work=20001&mins=30&view=state&state=MD')
+    await expect(page.getByLabel('Annual Income')).toHaveValue('95,000')
+    await expect(page.getByTestId('commute-dropped')).toContainText('left off', { timeout: 20000 })
+    await expect(page.getByTestId('commute-count')).toHaveCount(0)
+    await expect(page.getByText(/within 30 min of 20001/)).toHaveCount(0)
+  })
+
+  test('the privacy page describes the fragment, the rounding and both storage keys', async ({ page }) => {
+    await page.goto('/privacy')
+    const text = await page.locator('main').innerText()
+    expect(text).toContain('Browsers never send that part to a server')
+    expect(text).toContain('nearest $1,000')
+    expect(text).not.toContain('$5,000')
+    expect(text).toContain('affordzip-theme')
+    expect(text).toContain('affordzip:onboarding-done')
   })
 })

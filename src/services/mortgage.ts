@@ -1,10 +1,14 @@
 import type { AffordabilityInputs, AffordabilityTier, HousingDataEntry } from '../types'
 import { getHousingBudget } from './budget'
 import { getCostBands, tierForCost } from './costBands'
+import { isTopCoded } from '../shared/dataContract'
 import { effectiveCosts, type LocalCosts } from './localCosts'
 
 const PMI_RATE = 0.007
 const NO_PMI_DOWN_PCT = 20
+
+/** Search ceiling for the price solver; a large cash balance or a low rate can lift a price well past ten times income. */
+const MAX_PRICE_TO_INCOME = 40
 
 /** Smallest down payment a conventional lender accepts. */
 export const MIN_DOWN_PCT = 3
@@ -102,7 +106,7 @@ export function calculateFullMonthlyPayment(
 function priceForMonthlyBudget(monthlyBudget: number, inputs: AffordabilityInputs, local: Partial<LocalCosts> | undefined, cap: number): number {
   if (monthlyBudget <= 0) return 0
   let low = 0
-  let high = Math.min(cap, (inputs.annualIncome ?? 0) * 10)
+  let high = Math.min(cap, (inputs.annualIncome ?? 0) * MAX_PRICE_TO_INCOME)
   if (calculateFullMonthlyPayment(high, inputs, local).total <= monthlyBudget) return Math.round(high)
   for (let i = 0; i < 50; i++) {
     const mid = (low + high) / 2
@@ -211,10 +215,18 @@ export function tierForPrice(price: number, limits: PriceLimits): AffordabilityT
   return 'unaffordable'
 }
 
-export function getAffordabilityTier(homePrice: number | null, inputs: AffordabilityInputs, local?: Partial<LocalCosts>): AffordabilityTier {
+/** Local costs plus the data quality bits of the ZIP, so a top-coded price is not scored as if it were exact. */
+export type TierLocal = Partial<LocalCosts> & { quality?: number }
+
+/**
+ * A top-coded price ("$2,000,000+") is only a floor, so the true price may be higher: it is never
+ * tiered affordable or stretch, however well the floor fits the budget.
+ */
+export function getAffordabilityTier(homePrice: number | null, inputs: AffordabilityInputs, local?: TierLocal): AffordabilityTier {
   if (homePrice === null) return 'unknown'
   const limits = getPriceLimits(inputs, local)
-  return limits ? tierForPrice(homePrice, limits) : 'unknown'
+  if (!limits) return 'unknown'
+  return isTopCoded(local?.quality, 'value') ? 'unaffordable' : tierForPrice(homePrice, limits)
 }
 
 export function getRentTier(rent: number | null, inputs: AffordabilityInputs): AffordabilityTier {
@@ -222,7 +234,7 @@ export function getRentTier(rent: number | null, inputs: AffordabilityInputs): A
 }
 
 /** Tier of a ZIP for what the user is shopping for: a purchase or a rental. */
-export function getEntryTier(entry: Pick<HousingDataEntry, 'medianHomeValue' | 'medianRent'> & Partial<LocalCosts>, inputs: AffordabilityInputs): AffordabilityTier {
+export function getEntryTier(entry: Pick<HousingDataEntry, 'medianHomeValue' | 'medianRent' | 'quality'> & Partial<LocalCosts>, inputs: AffordabilityInputs): AffordabilityTier {
   return inputs.tenure === 'rent'
     ? getRentTier(entry.medianRent, inputs)
     : getAffordabilityTier(entry.medianHomeValue, inputs, entry)

@@ -93,7 +93,7 @@ describe('price for a monthly budget round trip', () => {
     expect(calculateComfortablePrice(inputs)).toBe(0)
   })
 
-  it('caps the price at ten times income', () => {
+  it('caps the price at forty times income, so a low rate or large cash is not clipped at ten', () => {
     const inputs = makeInputs({
       annualIncome: 50_000,
       assumedDownPct: 50,
@@ -103,7 +103,7 @@ describe('price for a monthly budget round trip', () => {
       frontDtiPct: 100,
       backDtiPct: 100,
     })
-    expect(calculateMaxHomePrice(inputs)).toBe(500_000)
+    expect(calculateMaxHomePrice(inputs)).toBe(2_000_000)
   })
 
   it('is monotonic in income', () => {

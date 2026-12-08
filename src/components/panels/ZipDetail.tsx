@@ -1,10 +1,10 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import type { AffordabilityInputs, HousingDataEntry } from '../../types'
-import { isReliable, isTopCoded } from '../../shared/dataContract'
+import { isReliable, isTaxRateLowerBound, isTopCoded } from '../../shared/dataContract'
 import { calculateComfortablePrice, getAffordabilityTier, getRentTier } from '../../services/mortgage'
 import { compareRentVsBuy, type RentComparison } from '../../services/rentVsBuy'
 import { appreciationLabel, hpiNote, showsAppreciation } from '../../utils/hpiNote'
-import { formatBounded, formatCurrency } from '../../utils/format'
+import { formatBounded, formatCurrency, formatTaxRate } from '../../utils/format'
 import InfoTip from '../InfoTip'
 import SearchHomes from '../SearchHomes'
 import SponsorCard from '../SponsorCard'
@@ -62,8 +62,8 @@ function RentVsBuyBlock({ entry, inputs }: { entry: HousingDataEntry; inputs: Af
         <InfoTip term="rent-vs-buy" />
       </h3>
       <div className="flex justify-between text-sm">
-        <span className="text-gray-700">Monthly cost to buy</span>
-        <span className="font-semibold text-gray-900">{formatCurrency(buy.total)}/mo</span>
+        <span className="text-gray-700">{result.priceIsLowerBound ? 'Monthly cost to buy, at least' : 'Monthly cost to buy'}</span>
+        <span className="font-semibold text-gray-900">{result.priceIsLowerBound ? 'At least ' : ''}{formatCurrency(buy.total)}/mo</span>
       </div>
       {rows.filter(([, amount]) => amount > 0).map(([label, amount]) => (
         <div key={label} className="flex justify-between"><span>{label}</span><span>{formatCurrency(amount)}</span></div>
@@ -73,7 +73,8 @@ function RentVsBuyBlock({ entry, inputs }: { entry: HousingDataEntry; inputs: Af
       <div className="flex items-center gap-1 pt-1">
         {buy.downPct.toFixed(1)}% down ({formatCurrency(buy.downPayment)}) and {formatCurrency(buy.closingCosts)} closing costs
         <InfoTip label="About these assumptions">
-          Property tax {(inputs.propertyTaxRate ?? entry.propertyTaxRate ?? 0).toFixed(2)}% and insurance {formatCurrency(inputs.annualInsurance ?? entry.annualInsurance ?? 0)} a year.
+          Property tax {formatTaxRate(inputs.propertyTaxRate ?? entry.propertyTaxRate ?? 0, inputs.propertyTaxRate === null && isTaxRateLowerBound(entry.quality))} and insurance {formatCurrency(inputs.annualInsurance ?? entry.annualInsurance ?? 0)} a year.
+          The ZIP median rent is gross rent and includes utilities; the cost to buy leaves out utilities and upkeep.
           Equity and appreciation are not counted.
         </InfoTip>
       </div>

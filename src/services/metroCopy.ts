@@ -1,10 +1,15 @@
-import { formatCurrency } from '../utils/format'
+import { formatBounded, formatCurrency, formatTaxRate } from '../utils/format'
 import type { IncomeSummary, TierSide, ZipPick } from './metro'
 import type { MetroInsights } from './metroInsights'
 
 export type Tenure = 'buy' | 'rent'
 
 const BROADLY_WITHIN_REACH = 0.5
+
+/** States where assessment caps make long-time owners pay far less than a new buyer, so rates are raised to a new-buyer figure. */
+const NEW_BUYER_STATES: readonly string[] = ['CA', 'FL', 'MI', 'TX']
+/** States where a single average premium hides the widest spread between homes. */
+const HIGH_VARIANCE_INSURANCE_STATES: readonly string[] = ['FL', 'LA', 'TX', 'CA']
 
 export function formatShare(count: number, total: number): string {
   if (total === 0) return '0%'
@@ -23,7 +28,8 @@ function be(count: number): string {
 }
 
 function valueLabel(pick: ZipPick, tenure: Tenure): string {
-  return tenure === 'buy' ? formatCurrency(pick.value) : `${formatCurrency(pick.value)} a month`
+  const value = formatBounded(pick.value, pick.topCoded === true)
+  return tenure === 'buy' ? value : `${value} a month`
 }
 
 function countChange(current: number, previous: number, noun: string): string {
@@ -85,7 +91,7 @@ export function describeIncome(summary: IncomeSummary, previous?: IncomeSummary)
   }
 }
 
-const moneyList = (picks: ZipPick[]) => picks.map((pick) => `${placeLabel(pick)} (${formatCurrency(pick.value)})`).join(', ')
+const moneyList = (picks: ZipPick[]) => picks.map((pick) => `${placeLabel(pick)} (${formatBounded(pick.value, pick.topCoded === true)})`).join(', ')
 
 /** How widely ZIP prices spread inside one metro, from the percentile and band figures. */
 export function describeSpread(label: string, zipCount: number, insights: MetroInsights): string {
@@ -120,7 +126,7 @@ export function describeOwnership(label: string, insights: MetroInsights, downPc
   const zipLine = zipsWhereOwningCostsNoMore === 0
     ? `Owning costs more than renting in every one of the ${zipsWithBoth} ZIPs with both figures, and comes within 25% of the rent in ${zipsWhereOwningWithinQuarter}.`
     : `Owning costs no more than renting in ${zipsWhereOwningCostsNoMore} of ${zipsWithBoth} ZIPs (${formatShare(zipsWhereOwningCostsNoMore, zipsWithBoth)}), and comes within 25% of the rent in ${zipsWhereOwningWithinQuarter}.`
-  return `Owning the median home at ${downPct}% down costs about ${formatCurrency(Math.round(payment.total))} a month: ${formatCurrency(Math.round(payment.principal))} principal and interest, ${formatCurrency(Math.round(payment.tax))} property tax, ${formatCurrency(Math.round(payment.insurance))} insurance${pmi}. That is ${direction}. ${zipLine}`
+  return `Owning the median home at ${downPct}% down costs about ${formatCurrency(Math.round(payment.total))} a month: ${formatCurrency(Math.round(payment.principal))} principal and interest, ${formatCurrency(Math.round(payment.tax))} property tax, ${formatCurrency(Math.round(payment.insurance))} insurance${pmi}. That is ${direction}. ${zipLine} Rents are gross rents that include utilities, while the cost to own leaves out utilities and upkeep, so the comparison flatters owning.`
 }
 
 /** The local tax and insurance figures behind every payment on the page, set against the national ones. */
@@ -129,20 +135,35 @@ export function describeLocalCosts(
   insights: MetroInsights,
   national: { taxRate: number; insurance: number } | null,
   stateInsurance: Array<{ state: string; premium: number }>,
+  context: { insuranceYear: number | null; states: readonly string[] } = { insuranceYear: null, states: [] },
 ): string {
   const { tax, insurance, ownership } = insights
+  const year = context.insuranceYear ? ` (the ${context.insuranceYear} NAIC state average)` : ''
+  const rate = (value: number) => formatTaxRate(value, tax.medianIsLowerBound)
   const parts = [
-    `ZIPs in the ${label} use a county effective property tax rate of ${tax.rateMedian.toFixed(2)}% at the median, ranging from ${tax.rateP10.toFixed(2)}% at the 10th percentile to ${tax.rateP90.toFixed(2)}% at the 90th.`,
+    `ZIPs in the ${label} use a county effective property tax rate of ${rate(tax.rateMedian)} at the median, ranging from ${tax.rateP10.toFixed(2)}% at the 10th percentile to ${tax.rateP90.toFixed(2)}% at the 90th.`,
   ]
+  if (tax.lowerBoundZips > 0) {
+    parts.push(`${tax.lowerBoundZips} ${tax.lowerBoundZips === 1 ? 'ZIP is' : 'ZIPs are'} in counties where the survey reports median property tax only as $10,000 or more, so their rates are floors set from published county tax data and real bills are likely higher.`)
+  }
+  const reassessing = context.states.filter((code) => NEW_BUYER_STATES.includes(code))
+  if (reassessing.length > 0) {
+    parts.push(`${reassessing.join(' and ')} reassess a home when it sells, so these rates are raised to what a new buyer pays rather than what long-time owners pay.`)
+  }
   if (tax.annualOnMedianHome !== null) parts.push(`On the median home that is about ${formatCurrency(Math.round(tax.annualOnMedianHome))} a year.`)
   if (national) {
     const taxDiff = ((tax.rateMedian - national.taxRate) / national.taxRate) * 100
     const insDiff = ((insurance.median - national.insurance) / national.insurance) * 100
     const relative = (diff: number) => (Math.abs(diff) < 1 ? 'in line with' : `${Math.round(Math.abs(diff))}% ${diff > 0 ? 'above' : 'below'}`)
     parts.push(`That rate is ${relative(taxDiff)} the ${national.taxRate.toFixed(2)}% national figure.`)
-    parts.push(`Homeowners insurance is assumed at ${formatCurrency(insurance.median)} a year, ${relative(insDiff)} the ${formatCurrency(national.insurance)} national average.`)
+    parts.push(`Homeowners insurance is assumed at ${formatCurrency(insurance.median)} a year${year}, ${relative(insDiff)} the ${formatCurrency(national.insurance)} national average.`)
   } else {
-    parts.push(`Homeowners insurance is assumed at ${formatCurrency(insurance.median)} a year.`)
+    parts.push(`Homeowners insurance is assumed at ${formatCurrency(insurance.median)} a year${year}.`)
+  }
+  parts.push(`That is a statewide average from before recent premium increases, and it does not adjust for the value of the home.`)
+  const volatile = context.states.filter((code) => HIGH_VARIANCE_INSURANCE_STATES.includes(code))
+  if (volatile.length > 0) {
+    parts.push(`Premiums in ${volatile.join(' and ')} vary far more from home to home than elsewhere, so get a quote before relying on this figure.`)
   }
   if (stateInsurance.length > 1) {
     parts.push(`The metro spans ${stateInsurance.length} states with different premiums: ${stateInsurance.map((entry) => `${entry.state} ${formatCurrency(entry.premium)}`).join(', ')}.`)

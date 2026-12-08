@@ -85,6 +85,8 @@ export default function Onboarding({
   const [minutes, setMinutes] = useState(initialMinutes)
   const [lookup, setLookup] = useState<{ zip: string; result: CommuteLookup } | null>(null)
   const [incomeMissing, setIncomeMissing] = useState(false)
+  const [stateSkipped, setStateSkipped] = useState(false)
+  const [stateMissing, setStateMissing] = useState(false)
   const overlayRef = useRef<HTMLDivElement>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
@@ -102,6 +104,7 @@ export default function Onboarding({
   function patch(change: Partial<AffordabilityInputs>) {
     setInputs((current) => ({ ...current, ...change }))
     if ('annualIncome' in change && change.annualIncome) setIncomeMissing(false)
+    if ('residenceState' in change && change.residenceState) setStateMissing(false)
     onApply(change)
   }
 
@@ -149,6 +152,11 @@ export default function Onboarding({
       bodyRef.current?.querySelector<HTMLElement>('input')?.focus()
       return
     }
+    if (step === 0 && !inputs.residenceState && !stateSkipped) {
+      setStateMissing(true)
+      bodyRef.current?.querySelector<HTMLElement>('[id$="-state"]')?.focus()
+      return
+    }
     setStep(step + 1)
   }
 
@@ -180,7 +188,14 @@ export default function Onboarding({
 
         <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
           <h2 id={headingId} ref={headingRef} tabIndex={-1} className="mb-4 text-xl font-semibold text-gray-900 focus:outline-none">{STEPS[step].title}</h2>
-          {step === 0 && <IncomeStep inputs={inputs} onPatch={patch} incomeMissing={incomeMissing} />}
+          {step === 0 && <IncomeStep
+              inputs={inputs}
+              onPatch={patch}
+              incomeMissing={incomeMissing}
+              stateSkipped={stateSkipped}
+              stateMissing={stateMissing}
+              onStateSkipped={(skipped) => { setStateSkipped(skipped); if (skipped) setStateMissing(false) }}
+            />}
           {step === 1 && <HousingStep inputs={inputs} onPatch={patch} />}
           {step === 2 && (
             <WorkStep

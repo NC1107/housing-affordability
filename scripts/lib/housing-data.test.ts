@@ -323,17 +323,51 @@ describe('county and state property tax rates', () => {
 
   it('builds county and state tables and floors California at what a new buyer pays', () => {
     const rates = buildTaxRates(
-      rows({ '48201': 4489, '06037': 2400 }),
-      rows({ '48201': 276600, '06037': 800000 }),
+      rows({ '48141': 4489, '06037': 2400 }),
+      rows({ '48141': 276600, '06037': 800000 }),
       rows({ '48': 4232, '06': 3000 }),
       rows({ '48': 283800, '06': 700000 }),
       0.94,
     )
-    expect(rates.county.get('48201')).toBe(1.62)
+    expect(rates.county.get('48141')).toBe(1.62)
     expect(rates.county.get('06037')).toBe(1.1)
     expect(rates.state.get('TX')).toBe(1.49)
     expect(rates.state.get('CA')).toBe(1.1)
     expect(rates.national).toBe(0.94)
+  })
+
+  it('raises Florida, Michigan and big Texas counties to what a new buyer pays after the sale reassessment', () => {
+    const rates = buildTaxRates(
+      rows({ '12086': 3100, '12031': 1800, '26163': 1900, '48201': 4489, '48041': 2200 }),
+      rows({ '12086': 430000, '12031': 270000, '26163': 160000, '48201': 276600, '48041': 230000 }),
+      rows({ '12': 2500, '26': 2400, '48': 4232 }),
+      rows({ '12': 340000, '26': 210000, '48': 283800 }),
+      0.94,
+    )
+    expect(rates.county.get('12086')).toBe(1.63)
+    expect(rates.county.get('12031')).toBeGreaterThan(1.3)
+    expect(rates.county.get('26163')).toBe(1.6)
+    expect(rates.county.get('48201')).toBe(1.8)
+    expect(rates.county.get('48041')).toBe(0.96)
+    expect(rates.state.get('FL')).toBeGreaterThan(1.3)
+  })
+
+  it('keeps the ACS rate when it already exceeds the new-buyer rate', () => {
+    const rates = buildTaxRates(rows({ '48201': 8000 }), rows({ '48201': 300000 }), rows({}), rows({}), 0.94)
+    expect(rates.county.get('48201')).toBe(2.67)
+  })
+
+  it('marks top-coded county taxes as a lower bound and lifts them with a published estimate', () => {
+    const rates = buildTaxRates(
+      rows({ '34003': 10001, '36119': 10001, '36061': 10001, '39049': 3000 }),
+      rows({ '34003': 623000, '36119': 900000, '36061': 1200000, '39049': 250000 }),
+      rows({}), rows({}), 0.94,
+    )
+    expect([...rates.lowerBoundCounties].sort()).toEqual(['34003', '36061', '36119'])
+    expect(rates.county.get('34003')).toBe(2.18)
+    expect(rates.county.get('36119')).toBe(2.72)
+    expect(rates.county.get('36061')).toBe(0.83)
+    expect(rates.lowerBoundCounties.has('39049')).toBe(false)
   })
 
   it('reads county rows by their GEO_ID prefix', () => {
@@ -358,7 +392,7 @@ describe('county and state property tax rates', () => {
       cbsaByCounty: new Map(),
       acsVintage: 2024,
       hpiYear: 2025,
-      taxRates: { county: new Map([['48201', 1.62]]), state: new Map([['TX', 1.49]]), national: 0.94 },
+      taxRates: { county: new Map([['48201', 1.62]]), state: new Map([['TX', 1.49]]), lowerBoundCounties: new Set(), national: 0.94 },
     })
     expect(records.map((r) => r.propertyTaxRate)).toEqual([1.62, 1.49])
   })
@@ -385,9 +419,9 @@ describe('ACS quality flags', () => {
   })
 
   it('flags top-coded values and stores them as the stated lower bound', () => {
-    expect(qualityBits(row({ medianHomeValue: 2000001, homeValueMoe: null, medianRent: 3501, rentMoe: null }))).toBe(QUALITY.VALUE_TOP_CODED | QUALITY.RENT_TOP_CODED)
+    expect(qualityBits(row({ medianHomeValue: 2000001, homeValueMoe: null, medianRent: 3501, rentMoe: null, medianHouseholdIncome: 250001 }))).toBe(QUALITY.VALUE_TOP_CODED | QUALITY.RENT_TOP_CODED)
     const [record] = buildHousingRecords({
-      acs: new Map([['90210', row({ medianHomeValue: 2000001, homeValueMoe: null, medianRent: 3501, rentMoe: null })]]),
+      acs: new Map([['90210', row({ medianHomeValue: 2000001, homeValueMoe: null, medianRent: 3501, rentMoe: null, medianHouseholdIncome: 250001 })]]),
       hpi: { zip5: new Map([['90210', { 2020: 100, 2022: 100, 2025: 150 }]]), zip3: new Map(), county: new Map(), cbsa: new Map(), state: new Map() },
       placements: new Map([['90210', { state: 'CA', countyFips: '06037' }]]),
       centroids: new Map([['90210', { lat: 34, lon: -118 }]]),
@@ -399,6 +433,35 @@ describe('ACS quality flags', () => {
     expect(record.medianHomeValue).toBe(2_000_000)
     expect(record.medianRent).toBe(3500)
     expect(record.quality).toBe(QUALITY.VALUE_TOP_CODED | QUALITY.RENT_TOP_CODED)
+  })
+
+  it('flags values and rents implausibly far below their county as low confidence', () => {
+    const county = { value: 550000, rent: 1400 }
+    expect(qualityBits(row({ medianHomeValue: 37900, homeValueMoe: 100 }), county)).toBe(QUALITY.LOW_VALUE_PRECISION)
+    expect(qualityBits(row({ medianHomeValue: 12000, homeValueMoe: 100 }))).toBe(QUALITY.LOW_VALUE_PRECISION)
+    expect(qualityBits(row({ medianRent: 114, rentMoe: 5 }))).toBe(QUALITY.LOW_RENT_PRECISION)
+    expect(qualityBits(row({ medianRent: 350, rentMoe: 5 }), county)).toBe(QUALITY.LOW_RENT_PRECISION)
+    expect(qualityBits(row({ medianHomeValue: 200000, homeValueMoe: 100 }), county)).toBe(0)
+  })
+
+  it('flags a top-coded value far out of line with the ZIP income as low confidence', () => {
+    const topped = { medianHomeValue: 2000001, homeValueMoe: null }
+    expect(qualityBits(row({ ...topped, medianHouseholdIncome: 99583 })) & QUALITY.LOW_VALUE_PRECISION).toBe(QUALITY.LOW_VALUE_PRECISION)
+    expect(qualityBits(row({ ...topped, medianHouseholdIncome: 242006 })) & QUALITY.LOW_VALUE_PRECISION).toBe(0)
+  })
+
+  it('carries the tax lower-bound flag onto ZIPs in a top-coded county', () => {
+    const [record] = buildHousingRecords({
+      acs: new Map([['10583', row({})]]),
+      hpi: { zip5: new Map(), zip3: new Map(), county: new Map(), cbsa: new Map(), state: new Map() },
+      placements: new Map([['10583', { state: 'NY', countyFips: '36119' }]]),
+      centroids: new Map([['10583', { lat: 41, lon: -73 }]]),
+      cbsaByCounty: new Map(),
+      acsVintage: 2024,
+      hpiYear: 2025,
+      taxRates: { county: new Map([['36119', 2.72]]), state: new Map(), lowerBoundCounties: new Set(['36119']), national: 0.94 },
+    })
+    expect(record.quality! & QUALITY.TAX_RATE_LOWER_BOUND).toBe(QUALITY.TAX_RATE_LOWER_BOUND)
   })
 
   it('brings rents forward by the state region factor', () => {

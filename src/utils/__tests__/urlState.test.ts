@@ -43,6 +43,12 @@ const base: ShareState = {
   currentZip: '27603',
   workZip: '80202',
   commuteMinutes: 45,
+  propertyTaxRate: null,
+  annualInsurance: null,
+  hoaMonthly: 0,
+  manualMaxPrice: null,
+  monthlySpending: 0,
+  includeSpending: false,
   view: 'zip',
   state: 'NC',
   zip: '27601',
@@ -88,6 +94,8 @@ describe('share URL state', () => {
     expect(text).toContain('income $83,000 (rounded to $1,000)')
     expect(text).toContain('cash $61,000 (rounded to $1,000)')
     expect(text).toContain('current rent $2,400 (rounded to $50)')
+    expect(text).toContain('debts $500 a month (rounded to $50)')
+    expect(text).toContain('current ZIP 27603')
     expect(text).toContain('work ZIP 80202 with a 45 minute drive filter')
     expect(text).not.toContain('83,210')
   })
@@ -189,6 +197,24 @@ describe('share URL state', () => {
     expect(applied.propertyTaxRate).toBeNull()
   })
 
+  it('carries tax and insurance overrides, HOA, a manual price and spending through a link', () => {
+    const typed = { ...base, propertyTaxRate: 1.85, annualInsurance: 4200, hoaMonthly: 350, manualMaxPrice: 525_000, monthlySpending: 1800, includeSpending: true }
+    const applied = applyShareState(defaults, decodeShareState(encodeShareState(typed), defaults))
+    expect(applied).toMatchObject({ propertyTaxRate: 1.85, annualInsurance: 4200, hoaMonthly: 350, manualMaxPrice: 525_000, monthlySpending: 1800, includeSpending: true })
+    const text = describeShareContents(typed)
+    for (const phrase of ['property tax and insurance', 'HOA dues', 'price limit', 'monthly spending']) expect(text).toContain(phrase)
+  })
+
+  it('omits unset overrides so links stay short', () => {
+    const keys = [...new URLSearchParams(encodeShareState(base)).keys()]
+    for (const key of ['ptr', 'ins', 'hoa', 'max', 'spend', 'sp']) expect(keys).not.toContain(key)
+  })
+
+  it('reads both the fragment and the older query-string form of a link', () => {
+    const encoded = encodeShareState(base)
+    expect(decodeShareState(`?${encoded}`, defaults)).toEqual(decodeShareState(encoded, defaults))
+  })
+
   it('keeps the default income when the URL has none', () => {
     const applied = applyShareState(defaults, decodeShareState('', defaults))
     expect(applied.annualIncome).toBe(47000)
@@ -196,7 +222,8 @@ describe('share URL state', () => {
 
   it('builds an absolute URL', () => {
     const url = buildShareUrl('https://affordzip.com', '/', base)
-    expect(url.startsWith('https://affordzip.com/?inc=83000')).toBe(true)
+    expect(url.startsWith('https://affordzip.com/#inc=83000')).toBe(true)
+    expect(url).not.toContain('?')
   })
   describe('hostile input', () => {
     const decode = (search: string) => decodeShareState(search, defaults)

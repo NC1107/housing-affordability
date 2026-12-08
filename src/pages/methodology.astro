@@ -174,7 +174,8 @@ const percent = (factor: number) => `${((factor - 1) * 100).toFixed(1)} percent`
 
   <h2>Commute filter</h2>
   <p>
-    Enter a work ZIP code, or click a ZIP on the map and choose Use as my work location, to keep only ZIPs you can drive from within 10 to 60 minutes.
+    Enter a work address, city or ZIP code, or click a ZIP on the map and choose Use as my work location, to keep only ZIPs you can drive from within 10 to 60 minutes.
+    Whatever you enter is turned into the nearest ZIP we have times for, and the field shows which one it chose so you can correct it.
     The times are precomputed ahead of time from OpenStreetMap road data and are not calculated in your browser.
     They are <strong>estimated drive times</strong> from OpenStreetMap routing without traffic. They run longer than mapping apps' no-traffic estimates and shorter than a rush-hour drive.
     Each time runs between ZIP centers, so a home at the edge of a ZIP can be faster or slower than shown.

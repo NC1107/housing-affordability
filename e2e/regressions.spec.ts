@@ -41,7 +41,7 @@ test.describe('Correctness regressions', () => {
     await page.route('**/data/commute/meta.json', (route) => route.fulfill({ status: 404, contentType: 'text/plain', body: 'not found' }))
     await page.goto('/')
     await expect(page.getByLabel('Annual income')).toBeVisible()
-    await expect(page.getByLabel(/Work ZIP code/)).toHaveCount(0)
+    await expect(page.getByLabel(/^Work location/)).toHaveCount(0)
     await expect(page.getByLabel(/Estimated drive time to work/)).toHaveCount(0)
   })
 

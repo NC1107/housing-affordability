@@ -9,14 +9,11 @@ interface ZipFieldProps {
   hint?: string
   value: string | null
   onCommit: (zip: string | null) => void
-  /** The help beside the label; defaults to the one for the current ZIP. */
-  tip?: { label: string; text: string }
 }
 
-/** A ZIP the visitor types; it is kept only once it exists in the housing data. */
-const CURRENT_ZIP_TIP = { label: 'About your current ZIP', text: 'Pinned as a comparison row in the ZIPs list, the Compare tab and the table.' }
 
-export default function ZipField({ id, label, hint, value, onCommit, tip = CURRENT_ZIP_TIP }: ZipFieldProps) {
+/** A ZIP the visitor types; it is kept only once it exists in the housing data. */
+export default function ZipField({ id, label, hint, value, onCommit }: ZipFieldProps) {
   const [text, setText] = useState(value ?? '')
   const [error, setError] = useState<string | null>(null)
   const messageId = useId()
@@ -50,7 +47,7 @@ export default function ZipField({ id, label, hint, value, onCommit, tip = CURRE
         <label htmlFor={id} className="text-xs font-medium text-gray-700">
           {label} <span className="font-normal text-gray-600">(optional)</span>
         </label>
-        <InfoTip label={tip.label}>{tip.text}</InfoTip>
+        <InfoTip label="About your current ZIP">Pinned as a comparison row in the ZIPs list, the Compare tab and the table.</InfoTip>
       </div>
       <input
         id={id}

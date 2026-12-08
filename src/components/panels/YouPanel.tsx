@@ -12,7 +12,7 @@ import IncomeField from '../form/IncomeField'
 import LoanFields from '../form/LoanFields'
 import Controls from '../Controls'
 import InfoTip from '../InfoTip'
-import SearchBar from '../SearchBar'
+import WorkLocationField from '../WorkLocationField'
 import ZipField from '../ZipField'
 
 const FILING_OPTIONS: { value: FilingStatus; label: string }[] = [
@@ -97,7 +97,7 @@ export function TakeHomeCard({ budget }: { budget: HousingBudget | null }) {
           Est. take-home
           <InfoTip label="About the take-home estimate">
             {Math.round(takeHome.effectiveRate * 100)}% of gross goes to tax.
-            {!budget.stateTaxIncluded && ' Pick a state, set a work ZIP or open a state to include state tax.'}
+            {!budget.stateTaxIncluded && ' Pick a state, set a work location or open a state to include state tax.'}
             {' '}California SDI is included. Local taxes, other state payroll taxes, credits and deductions are not modeled.
           </InfoTip>
         </span>
@@ -198,7 +198,7 @@ export default function YouPanel(props: YouPanelProps) {
 
       {props.commuteAvailable && (
         <>
-          <SearchBar workLocation={props.workLocation} onWorkZipSubmit={props.onWorkZipSubmit} onWorkZipClear={props.onWorkZipClear} />
+          <WorkLocationField id="work-location" zip={props.workLocation?.zip ?? null} onCommit={props.onWorkZipSubmit} onClear={props.onWorkZipClear} />
           {props.workLocation && (
             <Controls
               minutes={props.commuteMinutes}

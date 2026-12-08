@@ -22,7 +22,7 @@ test.describe('Map rendering', () => {
     await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5)
     await page.waitForTimeout(300)
 
-    await page.getByLabel(/Work ZIP code/).fill('80202')
+    await page.getByLabel(/^Work location/).fill('80202')
     await page.getByRole('button', { name: 'Set', exact: true }).click()
     await expect(page.getByTestId('commute-count')).toBeVisible({ timeout: 20000 })
     await expect(map(page)).toHaveAttribute('data-reach-count', /^[1-9]\d*$/)

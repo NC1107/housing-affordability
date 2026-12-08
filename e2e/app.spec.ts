@@ -15,7 +15,7 @@ test.describe('App loads and renders', () => {
     await page.goto('/')
     await expect(page.locator('h1')).toHaveText('AffordZip')
     await expect(page.getByText('Enter your annual income to see which ZIPs fit your budget.')).toBeVisible({ timeout: 20000 })
-    await expect(page.getByLabel(/Work ZIP code/)).toBeVisible()
+    await expect(page.getByLabel(/^Work location/)).toBeVisible()
     await expect(page.getByLabel(INCOME_LABEL)).toHaveValue('')
     await expect(page.getByRole('button', { name: 'Start guided setup' })).toBeVisible()
   })
@@ -227,8 +227,8 @@ test.describe('Work ZIP and commute filter', () => {
 
   test('rejects a ZIP that is malformed or not in the data', async ({ page }) => {
     await page.goto('/')
-    await page.getByLabel(/Work ZIP code/).fill('123')
-    await expect(page.getByRole('button', { name: 'Set', exact: true })).toBeDisabled()
+    await setWorkZip(page, '123')
+    await expect(page.getByRole('alert').filter({ hasText: 'A ZIP code has 5 digits.' })).toBeVisible()
     await setWorkZip(page, '00000')
     await expect(page.getByRole('alert').filter({ hasText: 'not in our data' })).toBeVisible()
   })
@@ -288,7 +288,7 @@ test.describe('Work ZIP and commute filter', () => {
     await page.goto('/')
     await setWorkZip(page, '80202')
     await expect(page.getByTestId('commute-count')).toBeVisible({ timeout: 20000 })
-    await page.getByRole('button', { name: 'Clear work ZIP' }).click()
+    await page.getByRole('button', { name: 'Clear work location' }).click()
     await expect(map(page)).toHaveAttribute('data-view', 'choropleth')
     await expect(page.getByTestId('commute-count')).toHaveCount(0)
   })
@@ -299,7 +299,7 @@ test.describe('Work ZIP and commute filter', () => {
     await expect(detail).toContainText('80203', { timeout: 20000 })
     await detail.getByRole('button', { name: 'Use as my work location' }).click()
     await expect(page.getByTestId('commute-count')).toBeVisible({ timeout: 20000 })
-    await expect(page.getByLabel(/Work ZIP code/)).toHaveValue('80203')
+    await expect(page.getByLabel(/^Work location/)).toHaveValue('80203')
   })
 
   test('share links carry the work ZIP and minutes but no income or address', async ({ page, context }) => {
@@ -322,7 +322,7 @@ test.describe('Work ZIP and commute filter', () => {
   test('restores the work ZIP and minutes from a link', async ({ page }) => {
     await page.goto('/?inc=150000&work=80202&mins=20')
     await expect(page.getByTestId('commute-count')).toContainText('20 minute drive', { timeout: 20000 })
-    await expect(page.getByLabel(/Work ZIP code/)).toHaveValue('80202')
+    await expect(page.getByLabel(/^Work location/)).toHaveValue('80202')
   })
 })
 

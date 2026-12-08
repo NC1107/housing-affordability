@@ -24,7 +24,7 @@ export async function typeIncome(page: Page, amount: string) {
 }
 
 export async function setWorkZip(page: Page, zip: string) {
-  await page.getByLabel(/Work ZIP code/).fill(zip)
+  await page.getByLabel(/^Work location/).fill(zip)
   await page.getByRole('button', { name: 'Set', exact: true }).click()
 }
 

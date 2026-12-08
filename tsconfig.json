@@ -8,6 +8,6 @@
     "noFallthroughCasesInSwitch": true,
     "types": ["vite/client", "geojson", "node"]
   },
-  "include": ["src", "scripts", ".astro/types.d.ts", "e2e"],
+  "include": ["src", "scripts", "functions", ".astro/types.d.ts", "e2e"],
   "exclude": ["dist", "node_modules"]
 }

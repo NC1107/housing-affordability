@@ -67,7 +67,7 @@ test.describe('Metro pages', () => {
 
   test('map links stay free of inputs on the page and keep them when followed', async ({ page }) => {
     await page.goto('/?inc=78000&fst=OH&cash=25000&debt=350&rent=1400&work=43215&mins=30')
-    await expect(page.getByLabel(/Work ZIP code/)).toHaveValue('43215')
+    await expect(page.getByLabel(/^Work location/)).toHaveValue('43215')
     await page.goto('/metro/denver-co')
     for (const link of await page.locator('a[data-tool-link]').all()) {
       const params = new URLSearchParams(new URL((await link.getAttribute('href'))!, 'http://localhost').hash.slice(1))
@@ -75,7 +75,7 @@ test.describe('Metro pages', () => {
       expect(params.get('state')).toBe('CO')
     }
     await page.locator('a[data-tool-link]').first().click()
-    await expect(page.getByLabel(/Work ZIP code/)).toHaveValue('43215', { timeout: 20000 })
+    await expect(page.getByLabel(/^Work location/)).toHaveValue('43215', { timeout: 20000 })
     await expect(page.getByLabel('Cash for down payment and closing costs')).toHaveValue('25,000')
   })
 })

@@ -9,7 +9,7 @@ import type { AffordabilityInputs, Tenure } from '../../types'
 import { formatCurrency } from '../../utils/format'
 import { stateName } from '../../utils/stateNames'
 import InfoTip from '../InfoTip'
-import ZipField from '../ZipField'
+import WorkLocationField from '../WorkLocationField'
 import { AffixInput, FIELD_CLASS, MoneyField, NumberField, formatGrouped, parseDigits } from '../form/fields'
 import TierBar from './TierBar'
 
@@ -177,7 +177,7 @@ export function WorkStep({ workZip, minutes, onZip, onMinutes, status }: WorkSte
   const id = useId()
   return (
     <div className={FIELDS_CLASS}>
-      <ZipField id={`${id}-zip`} label="Work ZIP" hint="We keep only the ZIPs within your drive." value={workZip} onCommit={onZip} tip={{ label: 'About the drive filter', text: 'Only ZIPs within your longest drive of this ZIP are kept.' }} />
+      <WorkLocationField id={`${id}-work`} zip={workZip} onCommit={onZip} onClear={() => onZip(null)} hint="We keep only the ZIPs within your drive." />
       <div>
         <div className="mb-1 flex items-center justify-between text-sm font-medium text-gray-700">
           <label htmlFor={`${id}-minutes`}>Longest drive</label>

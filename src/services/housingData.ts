@@ -11,6 +11,7 @@ import {
 import { decodeNationalFile, decodeSearchFile, decodeStateFile, decodeTierFile, type NationalFile, type ZipRouter } from '../shared/housingFile'
 import { dataUrl } from './dataUrl'
 import { withLocalCosts } from './localCosts'
+import { buildPlaceIndex, nearestPoint, type PlaceIndex } from './workInput'
 
 const zctaCache = new Map<string, GeoJSON.FeatureCollection>()
 
@@ -185,4 +186,55 @@ export async function findWorkLocation(zip: string): Promise<WorkLocation | null
   const record = shardRecords.get(code)?.get(zip)
   if (!record) return null
   return { zip, lat: record.lat, lon: record.lon, state: record.state ?? null, name: record.name }
+}
+
+/** Every named place in the search file, indexed for typed city lookups. Built once per loaded search file. */
+let placeIndexFrom: { search: readonly SearchEntry[]; index: PlaceIndex } | null = null
+
+export async function loadPlaceIndex(): Promise<PlaceIndex | null> {
+  await requestSearch()
+  const { search } = snapshot
+  if (!search) return null
+  if (placeIndexFrom?.search !== search) placeIndexFrom = { search, index: buildPlaceIndex(search) }
+  return placeIndexFrom.index
+}
+
+/** Positions for the given ZIPs, loading only the state files they live in. A ZIP outside the data is left out. */
+export async function locateZips(zips: readonly string[]): Promise<WorkLocation[]> {
+  await requestNational()
+  const router = snapshot.national?.router
+  if (!router) return []
+  const codes = new Set<string>()
+  for (const zip of zips) {
+    const code = router.stateOf(zip)
+    if (code) codes.add(code)
+  }
+  await Promise.all([...codes].map((code) => requestShard(code)))
+  const found: WorkLocation[] = []
+  for (const zip of zips) {
+    const code = router.stateOf(zip)
+    const record = code ? shardRecords.get(code)?.get(zip) : undefined
+    if (record) found.push({ zip, lat: record.lat, lon: record.lon, state: record.state ?? null, name: record.name })
+  }
+  return found
+}
+
+const NEARBY_PADDING_DEGREES = [0.5, 3]
+
+/** The ZIP centre closest to a point, for an address whose own ZIP is not in the data. Loads just the states around the point. */
+export async function nearestWorkLocation(lat: number, lon: number): Promise<WorkLocation | null> {
+  await requestNational()
+  const states = snapshot.national?.states
+  if (!states) return null
+  for (const padding of NEARBY_PADDING_DEGREES) {
+    const codes = states
+      .filter(({ bounds: [west, south, east, north] }) => lat >= south - padding && lat <= north + padding && lon >= west - padding && lon <= east + padding)
+      .map((state) => state.code)
+    if (codes.length === 0) continue
+    await Promise.all(codes.map((code) => requestShard(code)))
+    const points = codes.flatMap((code) => [...(shardRecords.get(code)?.values() ?? [])])
+    const best = nearestPoint(points, { lat, lon })
+    if (best) return { zip: best.zip, lat: best.lat, lon: best.lon, state: best.state ?? null, name: best.name }
+  }
+  return null
 }

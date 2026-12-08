@@ -7,21 +7,26 @@ interface Props {
   title: string
   description: string
   path: string
+  wide?: boolean
 }
 
-const { title, description, path } = Astro.props
+const { title, description, path, wide = false } = Astro.props
 ---
 
 <BaseLayout title={title} description={description} path={path}>
+  <slot name="head" slot="head" />
   <div class="flex min-h-screen flex-col">
     <header class="border-b border-gray-200 px-4">
-      <div class="mx-auto flex max-w-3xl items-center justify-between py-3">
+      <div class:list={['mx-auto flex items-center justify-between py-3', wide ? 'max-w-4xl' : 'max-w-3xl']}>
         <a href="/" class="text-lg font-bold text-gray-900">{SITE.name}</a>
-        <a href="/" class="text-sm font-medium text-blue-700 hover:text-blue-900">Open the map</a>
+        <nav aria-label="Primary" class="flex items-center gap-4 text-sm font-medium">
+          <a href="/metro" class="text-gray-700 hover:text-gray-900">Metro guides</a>
+          <a href="/" class="text-blue-700 hover:text-blue-900">Open the map</a>
+        </nav>
       </div>
     </header>
     <main class="flex-1 px-4 py-10">
-      <article class="page-prose mx-auto max-w-3xl">
+      <article class:list={['page-prose mx-auto', wide ? 'max-w-4xl' : 'max-w-3xl']}>
         <slot />
       </article>
     </main>

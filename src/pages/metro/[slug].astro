@@ -1,0 +1,245 @@
+---
+import PageLayout from '../../layouts/PageLayout.astro'
+import { SITE } from '../../data/site'
+import { describeVintages, formatMetaDate, readDataMeta } from '../../data/dataMeta'
+import { loadMetroPages, suggestedIncome, toolHref, type MetroPage } from '../../data/metros'
+import { METRO_DEFAULTS, type TierSide, type ZipPick } from '../../services/metro'
+import { describeFinding, describeIncome, formatShare, placeLabel } from '../../services/metroCopy'
+import { breadcrumbSchema, jsonLdScript, metroDatasetSchema } from '../../services/metroSchema'
+import { formatCurrency } from '../../utils/format'
+import { STATE_ABBREVIATIONS } from '../../utils/stateNames'
+
+export function getStaticPaths() {
+  return loadMetroPages().map((page) => ({ params: { slug: page.slug }, props: { page } }))
+}
+
+interface Props {
+  page: MetroPage
+}
+
+const { page } = Astro.props
+const { summary } = page
+const meta = readDataMeta()
+const lastUpdated = formatMetaDate(meta.fetchedAt)
+const vintages = describeVintages(meta)
+const acsWindow = meta.acsVintage ? `${meta.acsVintage - 4}-${meta.acsVintage}` : null
+const finding = describeFinding(summary.finding, page.label)
+const stateName = STATE_ABBREVIATIONS[page.state] ?? page.state
+const ctaIncome = suggestedIncome(page)
+const downPct = METRO_DEFAULTS.downPaymentPct
+
+const title = `${page.label} affordability: which ZIPs fit $50k to $150k`
+const description = `Median home value ${formatCurrency(summary.medianHomeValue)} and rent ${formatCurrency(summary.medianRent)} across ${summary.zipCount} ZIPs in the ${page.label}. See how many ZIPs are affordable to buy or rent at $50k, $75k, $100k and $150k.`
+const path = `/metro/${page.slug}`
+
+const structuredData = [
+  breadcrumbSchema([
+    { name: 'Home', path: '/' },
+    { name: 'Metro guides', path: '/metro' },
+    { name: page.label, path },
+  ]),
+  metroDatasetSchema({
+    slug: page.slug,
+    label: page.title,
+    title: `${page.label} housing affordability by income`,
+    description,
+    dataDate: meta.fetchedAt,
+    temporalCoverage: acsWindow && meta.hpiYear ? `${acsWindow.split('-')[0]}/${meta.hpiYear}` : null,
+  }),
+]
+
+const cell = (count: number, side: TierSide) => ({ count, share: formatShare(count, side.total) })
+const priceOf = (pick: ZipPick) => formatCurrency(pick.value)
+const stats = [
+  { label: 'Median home value', value: formatCurrency(summary.medianHomeValue), note: 'across the metro\'s ZIPs' },
+  { label: 'Median rent', value: formatCurrency(summary.medianRent), note: 'per month, across ZIPs' },
+  { label: 'Income to buy the median', value: summary.finding.incomeToBuyMedian ? formatCurrency(summary.finding.incomeToBuyMedian) : 'Above $2,000,000', note: `single filer, ${downPct}% down` },
+  { label: 'ZIPs analyzed', value: String(summary.zipCount), note: `in ${page.title}` },
+]
+---
+
+<PageLayout title={title} description={description} path={path} wide>
+  {structuredData.map((data) => <script slot="head" type="application/ld+json" set:html={jsonLdScript(data)} />)}
+
+  <nav aria-label="Breadcrumb" class="text-sm text-gray-500">
+    <ol class="!mt-0 flex flex-wrap items-center gap-x-2 !list-none !pl-0">
+      <li class="!mt-0"><a href="/" class="!no-underline hover:!underline">Home</a></li>
+      <li aria-hidden="true" class="!mt-0">/</li>
+      <li class="!mt-0"><a href="/metro" class="!no-underline hover:!underline">Metro guides</a></li>
+      <li aria-hidden="true" class="!mt-0">/</li>
+      <li aria-current="page" class="!mt-0 text-gray-700">{page.label}</li>
+    </ol>
+  </nav>
+
+  <h1 class="!mt-4">Where can you afford to live in the {page.label}?</h1>
+  <p class="lede">
+    The {page.label} ({page.title}) has {summary.zipCount} ZIP codes with housing data.
+    Across them the median home value is {formatCurrency(summary.medianHomeValue)} and the median rent is {formatCurrency(summary.medianRent)} a month.
+    Below, each ZIP is checked against a comfortable budget at four incomes, for buying and for renting.
+  </p>
+  <p class="text-sm text-gray-500">
+    Home values are Census ACS 5-year estimates{acsWindow ? ` (${acsWindow})` : ''}, brought forward to the {meta.hpiYear ?? 'latest'} level with the FHFA house price index.
+    Rents are ACS median gross rents.
+    Medians are taken across ZIPs, so each ZIP counts once whatever its size.
+  </p>
+
+  <dl class="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4">
+    {stats.map((stat) => (
+      <div class="rounded-lg border border-gray-200 bg-white p-3">
+        <dt class="text-xs font-medium uppercase tracking-wide text-gray-500">{stat.label}</dt>
+        <dd class="mt-1 text-xl font-bold text-gray-900 md:text-2xl">{stat.value}</dd>
+        <dd class="text-xs text-gray-500">{stat.note}</dd>
+      </div>
+    ))}
+  </dl>
+
+  <section aria-labelledby="finding-heading" class="mt-6 rounded-lg border border-blue-200 bg-blue-50 p-4">
+    <p class="!mt-0 text-xs font-semibold uppercase tracking-wide text-blue-800">Notable finding</p>
+    <h2 id="finding-heading" class="!mt-1 !mb-1">{finding.title}</h2>
+    <p class="!mt-1">{finding.text}</p>
+  </section>
+
+  <p class="mt-6">
+    <a
+      href={toolHref(page, ctaIncome)}
+      data-testid="metro-cta"
+      class="inline-block rounded-lg bg-blue-700 px-5 py-3 text-base font-semibold !text-white !no-underline hover:bg-blue-800"
+    >
+      Explore {stateName} ZIPs on the map at {formatCurrency(ctaIncome)}
+    </a>
+  </p>
+
+  <h2>How many ZIPs fit each income</h2>
+  <p>
+    Counts of ZIP codes by tier, for a single filer in {stateName}, {downPct}% down, a {METRO_DEFAULTS.interestRate}% rate, no other debts and a budget of {METRO_DEFAULTS.comfortPct}% of take-home pay.
+    Affordable is within that budget, stretch is above it but within a lender's debt-to-income limit, and out of reach is above both.
+  </p>
+  <div class="-mx-4 mt-3 overflow-x-auto px-4" tabindex="0" role="region" aria-label="Affordability by income table">
+    <table class="w-full min-w-[40rem] border-collapse text-sm" data-testid="metro-table">
+      <caption class="sr-only">ZIP codes in the {page.label} by affordability tier and income</caption>
+      <thead class="text-left text-xs uppercase tracking-wide text-gray-500">
+        <tr>
+          <th rowspan="2" scope="col" class="border-b border-gray-200 py-2 pr-3 align-bottom">Income</th>
+          <th rowspan="2" scope="col" class="border-b border-gray-200 px-3 py-2 text-right align-bottom">Comfortable budget</th>
+          <th colspan="3" scope="colgroup" class="border-l border-gray-200 px-3 pt-2 text-center">To buy</th>
+          <th colspan="3" scope="colgroup" class="border-l border-gray-200 px-3 pt-2 text-center">To rent</th>
+        </tr>
+        <tr>
+          <th scope="col" class="border-b border-gray-200 border-l px-3 py-2 text-right">Affordable</th>
+          <th scope="col" class="border-b border-gray-200 px-3 py-2 text-right">Stretch</th>
+          <th scope="col" class="border-b border-gray-200 px-3 py-2 text-right">Out of reach</th>
+          <th scope="col" class="border-b border-gray-200 border-l px-3 py-2 text-right">Affordable</th>
+          <th scope="col" class="border-b border-gray-200 px-3 py-2 text-right">Stretch</th>
+          <th scope="col" class="border-b border-gray-200 px-3 py-2 text-right">Out of reach</th>
+        </tr>
+      </thead>
+      <tbody class="tabular-nums">
+        {summary.incomes.map((row) => (
+          <tr class="border-b border-gray-100">
+            <th scope="row" class="py-2 pr-3 text-left font-semibold text-gray-900">{formatCurrency(row.income)}</th>
+            <td class="px-3 py-2 text-right text-gray-600">{formatCurrency(Math.round(row.comfortableMonthly))}/mo</td>
+            {[row.buy, row.rent].map((side) => (
+              [cell(side.affordable, side), cell(side.stretch, side), cell(side.outOfReach, side)].map((c, i) => (
+                <td class:list={['px-3 py-2 text-right', i === 0 && 'border-l border-gray-100 font-semibold text-emerald-700', i === 1 && 'text-amber-700', i === 2 && 'text-gray-600']}>
+                  {c.count}<span class="ml-1 text-xs font-normal text-gray-500">{c.share}</span>
+                </td>
+              ))
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+
+  <h2>What each income gets you</h2>
+  {summary.incomes.map((row) => {
+    const text = describeIncome(row)
+    const lists: Array<{ heading: string; picks: ZipPick[]; fmt: (p: ZipPick) => string }> = [
+      { heading: 'Lowest-priced affordable ZIPs to buy', picks: row.buy.affordablePicks, fmt: priceOf },
+      { heading: 'Lowest-priced stretch ZIPs to buy', picks: row.buy.stretchPicks, fmt: priceOf },
+    ]
+    return (
+      <section aria-labelledby={`income-${row.income}`} class="mt-6 rounded-lg border border-gray-200 p-4">
+        <h3 id={`income-${row.income}`} class="text-lg font-bold text-gray-900">
+          At {formatCurrency(row.income)} a year
+          <span class="ml-2 text-sm font-normal text-gray-500">comfortable budget about {formatCurrency(Math.round(row.comfortableMonthly))} a month</span>
+        </h3>
+        <p class="!mt-2"><strong>Buying.</strong> {text.buy}</p>
+        <p class="!mt-2"><strong>Renting.</strong> {text.rent}</p>
+        <div class="mt-3 grid gap-4 md:grid-cols-2">
+          {lists.map((list) => (
+            <div>
+              <h4 class="text-sm font-semibold text-gray-900">{list.heading}</h4>
+              {list.picks.length === 0 ? (
+                <p class="!mt-1 text-sm text-gray-500">None at this income.</p>
+              ) : (
+                <ol class="!mt-1 space-y-1 !list-none !pl-0 text-sm">
+                  {list.picks.map((pick) => (
+                    <li class="flex justify-between gap-3 !mt-0">
+                      <span>{placeLabel(pick)}</span>
+                      <span class="tabular-nums text-gray-600">{list.fmt(pick)}</span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
+          ))}
+        </div>
+        <p class="!mt-3 text-sm">
+          <a href={toolHref(page, row.income)}>See these ZIPs on the map at {formatCurrency(row.income)}</a>
+        </p>
+      </section>
+    )
+  })}
+
+  <h2>The lowest-priced ZIPs in the {page.label}</h2>
+  <p>
+    The five ZIPs with the lowest median home values, with their median rent and the income a single filer needs for the payment to stay within the comfortable budget.
+  </p>
+  <div class="-mx-4 mt-3 overflow-x-auto px-4" tabindex="0" role="region" aria-label="Lowest-priced ZIPs table">
+    <table class="w-full min-w-[32rem] border-collapse text-sm" data-testid="cheapest-table">
+      <thead class="text-left text-xs uppercase tracking-wide text-gray-500">
+        <tr>
+          <th scope="col" class="border-b border-gray-200 py-2 pr-3">ZIP and place</th>
+          <th scope="col" class="border-b border-gray-200 px-3 py-2 text-right">Median home value</th>
+          <th scope="col" class="border-b border-gray-200 px-3 py-2 text-right">Median rent</th>
+          <th scope="col" class="border-b border-gray-200 px-3 py-2 text-right">Income to buy</th>
+        </tr>
+      </thead>
+      <tbody class="tabular-nums">
+        {summary.cheapestZips.map((zip) => (
+          <tr class="border-b border-gray-100">
+            <th scope="row" class="py-2 pr-3 text-left font-medium text-gray-900">{placeLabel(zip)}</th>
+            <td class="px-3 py-2 text-right">{formatCurrency(zip.value)}</td>
+            <td class="px-3 py-2 text-right">{zip.medianRent === null ? 'N/A' : `${formatCurrency(zip.medianRent)}/mo`}</td>
+            <td class="px-3 py-2 text-right">{zip.incomeToBuy ? formatCurrency(zip.incomeToBuy) : 'Above $2,000,000'}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+
+  <h2>Nearby metros</h2>
+  <ul class="!list-none !pl-0 flex flex-wrap gap-2">
+    {page.neighbors.map((near) => (
+      <li class="!mt-0"><a href={`/metro/${near.slug}`} class="inline-block rounded-full border border-gray-300 px-3 py-1 text-sm !no-underline hover:bg-gray-50">{near.label}</a></li>
+    ))}
+    <li class="!mt-0"><a href="/metro" class="inline-block rounded-full border border-gray-300 px-3 py-1 text-sm !no-underline hover:bg-gray-50">All metro guides</a></li>
+  </ul>
+
+  <h2>About these numbers</h2>
+  <ul>
+    <li>
+      <strong>Defaults:</strong> single filer in {stateName}, the state of the principal city, {downPct}% down, {METRO_DEFAULTS.interestRate}% 30-year fixed rate, 1.1% property tax, $1,500 yearly insurance, mortgage insurance under 20% down, no other debts and no HOA dues.
+      Other states in the metro may tax income differently.
+    </li>
+    <li>
+      <strong>Data freshness:</strong> housing data last updated <span data-testid="metro-updated">{lastUpdated ?? 'in this build'}</span>{vintages ? `, built from ${vintages}` : ''}.
+      The metro boundary is the Census 2023 core based statistical area, and each ZIP belongs to the county covering most of its land.
+    </li>
+    <li>
+      <strong>Read more:</strong> <a href="/methodology">methodology</a> explains the budget math, and <a href="/sources">sources</a> lists the public datasets.
+    </li>
+  </ul>
+  <div class="callout">{SITE.disclaimer} Not a lender or broker.</div>
+</PageLayout>

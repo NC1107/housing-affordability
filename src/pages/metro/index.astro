@@ -1,0 +1,64 @@
+---
+import PageLayout from '../../layouts/PageLayout.astro'
+import { describeVintages, readDataMeta } from '../../data/dataMeta'
+import { METRO_POPULATION_SOURCE, loadMetroPages } from '../../data/metros'
+import { METRO_DEFAULTS } from '../../services/metro'
+import { breadcrumbSchema, jsonLdScript } from '../../services/metroSchema'
+import { formatCurrency } from '../../utils/format'
+
+const pages = loadMetroPages()
+const vintages = describeVintages(readDataMeta())
+
+const description = `Housing affordability for the ${pages.length} largest US metros: median home value, median rent and the income needed to buy, computed ZIP by ZIP from Census and FHFA data.`
+const structuredData = [
+  breadcrumbSchema([
+    { name: 'Home', path: '/' },
+    { name: 'Metro guides', path: '/metro' },
+  ]),
+  {
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    itemListElement: pages.map((page, index) => ({
+      '@type': 'ListItem',
+      position: index + 1,
+      name: page.label,
+      url: `https://affordzip.com/metro/${page.slug}`,
+    })),
+  },
+]
+---
+
+<PageLayout title="Housing affordability in the largest US metros" description={description} path="/metro" wide>
+  {structuredData.map((data) => <script slot="head" type="application/ld+json" set:html={jsonLdScript(data)} />)}
+
+  <h1>Metro guides: where your income goes furthest</h1>
+  <p class="lede">
+    Each guide checks every ZIP code in one of the {pages.length} largest US metros against a comfortable housing budget at $50k, $75k, $100k and $150k, for buying and for renting.
+  </p>
+  <p class="text-sm text-gray-500">
+    Defaults: single filer, {METRO_DEFAULTS.downPaymentPct}% down, {METRO_DEFAULTS.interestRate}% rate, no other debts, {METRO_DEFAULTS.comfortPct}% of take-home pay.
+    {vintages ? `Data: ${vintages}.` : ''}
+    Metros are ranked by population in the <a href={METRO_POPULATION_SOURCE.url}>{METRO_POPULATION_SOURCE.name}</a>.
+  </p>
+
+  <ol class="!mt-6 grid !list-none grid-cols-1 gap-3 !pl-0 sm:grid-cols-2" data-testid="metro-list">
+    {pages.map((page, index) => (
+      <li class="!mt-0">
+        <a href={`/metro/${page.slug}`} class="block h-full rounded-lg border border-gray-200 p-4 !no-underline hover:border-blue-300 hover:bg-blue-50">
+          <span class="text-xs font-medium text-gray-500">No. {index + 1} by population</span>
+          <span class="mt-0.5 block text-lg font-bold text-gray-900">{page.label}</span>
+          <span class="mt-2 grid grid-cols-3 gap-2 text-xs text-gray-500">
+            <span>Median home<br /><strong class="text-sm text-gray-900">{formatCurrency(page.summary.medianHomeValue)}</strong></span>
+            <span>Median rent<br /><strong class="text-sm text-gray-900">{formatCurrency(page.summary.medianRent)}</strong></span>
+            <span>Income to buy<br /><strong class="text-sm text-gray-900">{page.summary.finding.incomeToBuyMedian ? formatCurrency(page.summary.finding.incomeToBuyMedian) : 'N/A'}</strong></span>
+          </span>
+        </a>
+      </li>
+    ))}
+  </ol>
+
+  <p class="mt-8 text-sm text-gray-600">
+    Want a different income or a metro that is not listed?
+    <a href="/">Open the map</a> to check any ZIP code in the country.
+  </p>
+</PageLayout>

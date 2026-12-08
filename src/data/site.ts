@@ -11,6 +11,7 @@ export const SITE = {
 } as const
 
 export const FOOTER_LINKS = [
+  { href: '/metro', label: 'Metro guides' },
   { href: '/methodology', label: 'Methodology' },
   { href: '/sources', label: 'Sources' },
   { href: '/about', label: 'About' },

@@ -1,7 +1,11 @@
-export interface GeocodedLocation {
+import type { FilingStatus, StateCode } from '../services/tax'
+
+export interface WorkLocation {
+  zip: string
   lat: number
   lon: number
-  displayName: string
+  state: string | null
+  name?: string
 }
 
 export type HpiLevel = 'zip5' | 'zip3' | 'county' | 'cbsa' | 'state'
@@ -52,10 +56,26 @@ export interface HousingStats {
   meta?: DataMeta
 }
 
-export type TravelMode = 'drive' | 'transit'
+export type Tenure = 'buy' | 'rent'
+
+/** Work ZIP -> (home ZIP -> free-flow driving minutes). */
+export type CommuteShard = Record<string, Record<string, number>>
+
+export interface CommuteMeta {
+  mode: 'drive'
+  model: 'free-flow'
+  maxMinutes: number
+  source: string
+  generatedAt: string
+}
 
 export interface AffordabilityInputs {
   annualIncome: number | null
+  filingStatus: FilingStatus
+  /** State whose income tax applies. Null means no state tax is included. */
+  residenceState: StateCode | null
+  tenure: Tenure
+  comfortPct: number       // default 30 (% of take-home pay spent on housing)
   downPaymentPct: number   // 3-50, default 20
   interestRate: number     // e.g. 6.5
   loanTermYears: 15 | 30  // default 30
@@ -76,8 +96,6 @@ export interface AffordabilityInputs {
 
 export type AffordabilityTier = 'affordable' | 'stretch' | 'unaffordable' | 'unknown'
 
-export type SummaryContext = 'commute' | 'state' | 'nationwide' | 'none'
-
 export interface StateAffordability {
   state: string           // "NY"
   stateName: string       // "New York"
@@ -90,11 +108,13 @@ export interface StateAffordability {
   medianRent: number | null
 }
 
+export type ZipTier = 'affordable' | 'stretch' | 'unaffordable'
+
 export interface ZipMarker {
   lat: number
   lon: number
   zip: string
-  tier: 'affordable' | 'stretch' | 'unaffordable'
+  tier: ZipTier
 }
 
 export interface FocusZip {

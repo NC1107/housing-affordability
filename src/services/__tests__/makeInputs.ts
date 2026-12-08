@@ -1,0 +1,26 @@
+import type { AffordabilityInputs } from '../../types'
+
+/** Default affordability inputs for tests: single filer in Texas, so no state income tax. */
+export function makeInputs(overrides: Partial<AffordabilityInputs> = {}): AffordabilityInputs {
+  return {
+    annualIncome: 75000,
+    filingStatus: 'single',
+    residenceState: 'TX',
+    tenure: 'buy',
+    comfortPct: 30,
+    downPaymentPct: 20,
+    interestRate: 6.5,
+    loanTermYears: 30,
+    propertyTaxRate: 1.1,
+    annualInsurance: 1500,
+    monthlyDebts: 0,
+    hoaMonthly: 0,
+    frontDtiPct: 28,
+    backDtiPct: 36,
+    monthlySpending: 0,
+    includeSpending: false,
+    manualMaxPrice: null,
+    useManualMaxPrice: false,
+    ...overrides,
+  }
+}

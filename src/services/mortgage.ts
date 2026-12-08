@@ -1,4 +1,5 @@
-import type { AffordabilityInputs, AffordabilityTier } from '../types'
+import type { AffordabilityInputs, AffordabilityTier, HousingDataEntry } from '../types'
+import { getHousingBudget } from './budget'
 
 const PMI_RATE = 0.007
 
@@ -47,38 +48,36 @@ export function calculateFullMonthlyPayment(
   }
 }
 
-/**
- * Max home price based on front-end DTI ratio, accounting for taxes, insurance, PMI, HOA, and debts.
- * Uses TRADITIONAL DTI calculation (excludes monthly spending - that affects tier, not max price).
- * Uses iterative approach since taxes/PMI scale with home price.
- */
-export function calculateMaxHomePrice(inputs: AffordabilityInputs): number {
-  if (!inputs.annualIncome || inputs.annualIncome <= 0) return 0
-
-  const maxMonthly = (inputs.annualIncome / 12) * (inputs.frontDtiPct / 100)
-  // Traditional DTI: only debts reduce housing budget, NOT living expenses
-  // Monthly spending will be factored into tier calculation via cash flow check
-  const availableForHousing = maxMonthly - inputs.monthlyDebts
-  if (availableForHousing <= 0) return 0
-
-  // Iteratively solve: find home price where full monthly = availableForHousing
+/** Largest price whose full monthly cost stays at or under the given monthly budget. */
+function priceForMonthlyBudget(monthlyBudget: number, inputs: AffordabilityInputs): number {
+  if (monthlyBudget <= 0) return 0
   let low = 0
-  let high = inputs.annualIncome * 10
+  let high = (inputs.annualIncome ?? 0) * 10
   for (let i = 0; i < 50; i++) {
     const mid = (low + high) / 2
-    const { total } = calculateFullMonthlyPayment(mid, inputs)
-    if (total < availableForHousing) {
-      low = mid
-    } else {
-      high = mid
-    }
+    if (calculateFullMonthlyPayment(mid, inputs).total < monthlyBudget) low = mid
+    else high = mid
   }
   return Math.round((low + high) / 2)
 }
 
 /**
- * Get the effective max home price - either user-set manual price or calculated DTI-based price.
- * Use this instead of calculateMaxHomePrice() when displaying/using the max price.
+ * Lender maximum price: housing cost is capped by the front-end DTI limit on gross income,
+ * and housing plus other debts by the back-end limit.
+ */
+export function calculateMaxHomePrice(inputs: AffordabilityInputs): number {
+  const budget = getHousingBudget(inputs)
+  return budget ? priceForMonthlyBudget(budget.lenderMaxMonthly, inputs) : 0
+}
+
+/** Price whose full monthly cost is the comfortable share of take-home pay. */
+export function calculateComfortablePrice(inputs: AffordabilityInputs): number {
+  const budget = getHousingBudget(inputs)
+  return budget ? priceForMonthlyBudget(budget.comfortableMonthly, inputs) : 0
+}
+
+/**
+ * Get the effective max home price - either user-set manual price or the lender maximum.
  */
 export function getEffectiveMaxPrice(inputs: AffordabilityInputs): number | null {
   if (inputs.useManualMaxPrice && inputs.manualMaxPrice !== null && inputs.manualMaxPrice > 0) {
@@ -88,66 +87,57 @@ export function getEffectiveMaxPrice(inputs: AffordabilityInputs): number | null
   return calculateMaxHomePrice(inputs)
 }
 
+/** Highest monthly rent at the lender-style limit and at the comfortable share of take-home. */
+export function getRentBudgets(inputs: AffordabilityInputs): { lenderMax: number; comfortable: number } | null {
+  const budget = getHousingBudget(inputs)
+  return budget ? { lenderMax: budget.lenderMaxMonthly, comfortable: budget.comfortableMonthly } : null
+}
+
+const MINIMUM_MONTHLY_CUSHION = 500
+
 /**
- * Determine affordability tier for a home at the given price.
- * Uses TRADITIONAL DTI for base tier (housing + debts only),
- * then applies cash flow check if monthly spending is included.
+ * Tier for a monthly housing cost (mortgage payment or rent).
+ * - affordable: within the comfortable budget (comfortPct of take-home pay)
+ * - stretch: above comfortable but within the lender maximum (DTI limits on gross income)
+ * - unaffordable: above the lender maximum
  *
- * Base DTI tiers:
- * - affordable: ≤ front-end DTI % (28%)
- * - stretch: front-end – back-end DTI % (28-36%)
- * - unaffordable: > back-end DTI % (>36%)
- *
- * Cash flow adjustments (when includeSpending is true):
- * - Downgrades tier if remaining cash flow is insufficient
- * - Requires 15% cushion for affordable, 25% for stretch
- * - Enforces $500/month absolute minimum regardless of income
+ * When includeSpending is on, the cash left from take-home pay after housing, debts and
+ * spending can lower the tier: a 15% cushion for affordable, 25% for stretch, and at least $500.
  */
-export function getAffordabilityTier(
-  homePrice: number | null,
-  inputs: AffordabilityInputs
-): AffordabilityTier {
-  if (homePrice === null || inputs.annualIncome === null || inputs.annualIncome <= 0) {
-    return 'unknown'
-  }
-
-  const { total: housingPayment } = calculateFullMonthlyPayment(homePrice, inputs)
-  const grossMonthlyIncome = inputs.annualIncome / 12
-
-  // Calculate TRADITIONAL DTI tier (housing + debts only, NO spending)
-  const totalDebts = housingPayment + inputs.monthlyDebts
-  const dtiRatio = totalDebts / grossMonthlyIncome
+export function getCostTier(monthlyCost: number | null, inputs: AffordabilityInputs): AffordabilityTier {
+  const budget = getHousingBudget(inputs)
+  if (monthlyCost === null || !budget) return 'unknown'
 
   let tier: AffordabilityTier
-  if (dtiRatio <= inputs.frontDtiPct / 100) tier = 'affordable'
-  else if (dtiRatio <= inputs.backDtiPct / 100) tier = 'stretch'
+  if (monthlyCost <= budget.comfortableMonthly) tier = 'affordable'
+  else if (monthlyCost <= budget.lenderMaxMonthly) tier = 'stretch'
   else tier = 'unaffordable'
 
-  // If includeSpending is enabled, perform cash flow check
-  // This may DOWNGRADE the tier based on remaining disposable income
   if (inputs.includeSpending && inputs.monthlySpending > 0) {
-    const remainingCashFlow = grossMonthlyIncome - totalDebts - inputs.monthlySpending
-    const cashFlowPct = remainingCashFlow / grossMonthlyIncome
+    const takeHomeMonthly = budget.takeHome.takeHomeMonthly
+    const remaining = takeHomeMonthly - monthlyCost - inputs.monthlyDebts - inputs.monthlySpending
+    const remainingPct = remaining / takeHomeMonthly
 
-    // Financial expert thresholds: 15% for affordable, 25% for stretch
-    // Also enforce $500/month absolute minimum cushion
-    const MINIMUM_MONTHLY_CUSHION = 500
-
-    if (remainingCashFlow < 0) {
-      // Negative cash flow = definitely unaffordable
-      tier = 'unaffordable'
-    } else if (remainingCashFlow < MINIMUM_MONTHLY_CUSHION) {
-      // Below absolute minimum = unaffordable regardless of percentage
-      tier = 'unaffordable'
-    } else if (cashFlowPct < 0.15 && tier === 'affordable') {
-      // Less than 15% buffer on "affordable" = downgrade to stretch
-      tier = 'stretch'
-    }
-    if (cashFlowPct < 0.25 && tier === 'stretch') {
-      // Less than 25% buffer on "stretch" = downgrade to unaffordable
-      tier = 'unaffordable'
-    }
+    if (remaining < MINIMUM_MONTHLY_CUSHION) tier = 'unaffordable'
+    else if (remainingPct < 0.15 && tier === 'affordable') tier = 'stretch'
+    if (remainingPct < 0.25 && tier === 'stretch') tier = 'unaffordable'
   }
 
   return tier
+}
+
+export function getAffordabilityTier(homePrice: number | null, inputs: AffordabilityInputs): AffordabilityTier {
+  if (homePrice === null) return 'unknown'
+  return getCostTier(calculateFullMonthlyPayment(homePrice, inputs).total, inputs)
+}
+
+export function getRentTier(rent: number | null, inputs: AffordabilityInputs): AffordabilityTier {
+  return getCostTier(rent, inputs)
+}
+
+/** Tier of a ZIP for what the user is shopping for: a purchase or a rental. */
+export function getEntryTier(entry: Pick<HousingDataEntry, 'medianHomeValue' | 'medianRent'>, inputs: AffordabilityInputs): AffordabilityTier {
+  return inputs.tenure === 'rent'
+    ? getRentTier(entry.medianRent, inputs)
+    : getAffordabilityTier(entry.medianHomeValue, inputs)
 }

@@ -1,5 +1,7 @@
 import { defineConfig } from 'playwright/test'
 
+const port = Number(process.env.E2E_PORT ?? 4173)
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -8,7 +10,7 @@ export default defineConfig({
   workers: process.env.CI ? 1 : undefined,
   reporter: 'list',
   use: {
-    baseURL: 'http://localhost:4173',
+    baseURL: `http://localhost:${port}`,
     trace: 'on-first-retry',
   },
   projects: [
@@ -18,8 +20,9 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'npx vite preview --port 4173',
-    port: 4173,
+    command: `npm run build && npx astro preview --port ${port} --ignore-lock`,
+    port,
     reuseExistingServer: !process.env.CI,
+    timeout: 240000,
   },
 })

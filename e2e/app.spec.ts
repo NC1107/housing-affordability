@@ -3,8 +3,8 @@ import { test, expect } from 'playwright/test'
 test.describe('App loads and renders', () => {
   test('shows header and search bar', async ({ page }) => {
     await page.goto('/')
-    await expect(page.locator('h1')).toHaveText('Home Search')
-    await expect(page.locator('text=Find affordable homes by location or income')).toBeVisible()
+    await expect(page.locator('h1')).toHaveText('AffordZip')
+    await expect(page.locator('text=Find where your income can buy a home')).toBeVisible()
   })
 
   test('shows map container', async ({ page }) => {
@@ -40,7 +40,7 @@ test.describe('Income search flow', () => {
 
     // Should show summary cards
     await expect(page.getByText('ZIP Codes', { exact: true })).toBeVisible()
-    await expect(page.locator('text=Median Home Value')).toBeVisible()
+    await expect(page.getByText('Median Home Value', { exact: true })).toBeVisible()
   })
 
   test('shows state affordability data after income search', async ({ page }) => {
@@ -52,7 +52,7 @@ test.describe('Income search flow', () => {
     await expect(page.locator('text=National Housing Data')).toBeVisible({ timeout: 15000 })
 
     // Should show summary stats
-    await expect(page.locator('text=Median Rent')).toBeVisible()
+    await expect(page.getByText('Median Rent', { exact: true })).toBeVisible()
     await expect(page.locator('text=Affordable ZIPs')).toBeVisible()
   })
 })
@@ -229,8 +229,8 @@ test.describe('Data display cards', () => {
     await expect(page.locator('text=National Housing Data')).toBeVisible({ timeout: 15000 })
 
     // Check individual cards
-    await expect(page.locator('text=Median Home Value')).toBeVisible()
-    await expect(page.locator('text=Median Rent')).toBeVisible()
+    await expect(page.getByText('Median Home Value', { exact: true })).toBeVisible()
+    await expect(page.getByText('Median Rent', { exact: true })).toBeVisible()
     await expect(page.getByText('ZIP Codes', { exact: true })).toBeVisible()
     await expect(page.locator('text=Data Coverage')).toBeVisible()
   })

@@ -1,0 +1,110 @@
+---
+import PageLayout from '../layouts/PageLayout.astro'
+---
+
+<PageLayout
+  title="Methodology"
+  description="How AffordZip turns income, debts and loan terms into a home price budget, and which taxes, insurance and data limits apply."
+  path="/methodology"
+>
+  <h1>Methodology</h1>
+  <p class="lede">
+    This page explains how AffordZip decides whether a ZIP code is affordable for you.
+    Every number comes from a formula you can check, applied to public data.
+  </p>
+
+  <div class="callout">
+    Estimates only, not financial, lending or legal advice.
+    A lender will use your real credit, income documents and loan program, and may reach a different answer.
+  </div>
+
+  <h2>The budget in one paragraph</h2>
+  <p>
+    You enter an annual income, monthly debts, a down payment percentage, an interest rate and a loan term.
+    AffordZip finds the highest home price whose full monthly housing cost fits inside the front-end debt-to-income limit.
+    It then compares that to the typical home value in each ZIP code and colors the map.
+  </p>
+
+  <h2>Debt-to-income rules</h2>
+  <p>Debt-to-income (DTI) is the share of gross monthly income that goes to debt payments.</p>
+  <ul>
+    <li>The default front-end limit is 28 percent of gross monthly income.</li>
+    <li>The default back-end limit is 36 percent of gross monthly income.</li>
+    <li>A ZIP is shown as affordable when the typical home there, plus your other monthly debts, fits under the front-end limit.</li>
+    <li>A ZIP is shown as a stretch when that total lands between the front-end and back-end limits.</li>
+    <li>A ZIP is shown as unaffordable when that total is above the back-end limit.</li>
+  </ul>
+  <p>
+    Other monthly debts are car loans, student loans, card minimums and similar payments.
+    The maximum price shown in the sidebar subtracts your monthly debts from the front-end budget before solving for a price.
+    You can change both limits under advanced settings.
+    Lenders often allow higher ratios for some loan programs, so the defaults are a conservative guide and not a cutoff.
+  </p>
+
+  <h2>Optional spending check</h2>
+  <p>
+    If you turn on monthly spending, AffordZip also checks what is left after housing, debts and spending.
+    It requires at least $500 a month to remain, a 15 percent cushion of gross income for an affordable rating and a 25 percent cushion for a stretch rating.
+    Ratings are lowered when the cushion is missing.
+    This check never changes the maximum price, only the color of a ZIP.
+  </p>
+
+  <h2>Mortgage math</h2>
+  <p>The monthly principal and interest payment uses the standard amortization formula.</p>
+  <p><code>payment = P x r x (1 + r)^n / ((1 + r)^n - 1)</code></p>
+  <p>
+    Here P is the loan amount, r is the interest rate divided by 12 and n is the number of monthly payments.
+    The loan amount is the home price minus your down payment.
+    The default rate is 6.5 percent on a 30 year loan, and 15 year loans are supported.
+    Rates are not pulled from a live feed, so update the rate to match current offers.
+  </p>
+
+  <h2>Taxes, insurance, PMI and HOA</h2>
+  <ul>
+    <li>Property tax defaults to a flat 1.1 percent of the home price per year. Real rates vary widely by county and can be much higher or lower.</li>
+    <li>Homeowners insurance defaults to $1,500 per year. Coastal, wildfire and flood areas often cost more.</li>
+    <li>Private mortgage insurance is added at 0.7 percent of the loan per year when the down payment is under 20 percent.</li>
+    <li>HOA dues default to zero and can be entered monthly.</li>
+  </ul>
+  <p>
+    These four items, plus principal and interest, make up the full monthly housing cost used in the ratios above.
+    Because property tax and PMI grow with the price, the maximum price is found by repeated search rather than a closed formula.
+  </p>
+
+  <h2>Income</h2>
+  <p>
+    The ratios above use gross income, as lenders do.
+    Income tax is not deducted, so the monthly budget is not a take-home pay budget.
+    A comfortable budget for your household may be lower than the lender-style limit.
+  </p>
+
+  <h2>Home values and rents</h2>
+  <p>
+    Each ZIP uses a typical (median) home value and median rent from public survey data.
+    See the <a href="/sources">sources page</a> for the datasets and when they were last refreshed.
+    A median is not a listing, so individual homes in the same ZIP can cost far more or less.
+  </p>
+
+  <h2>Data lag</h2>
+  <p>
+    Survey-based values describe prior years and lag the market, often by about two years.
+    Home values are brought forward with the FHFA house price index, which is a price trend and not a new measurement, so treat adjusted values as estimates.
+    In fast moving markets the typical price today can differ noticeably from the number shown.
+    Treat every figure as a starting point for research, not a quote.
+  </p>
+
+  <h2>Limitations</h2>
+  <ul>
+    <li>ZIP codes mix very different homes, and some have too few sales or households to report a value.</li>
+    <li>Credit score, loan program, points, closing costs, savings and other loan details are not modeled.</li>
+    <li>Special assessments, rural land, new construction and condos can behave differently from the median.</li>
+    <li>Rent and purchase figures are separate datasets and are not adjusted to each other.</li>
+    <li>AffordZip shows prices and budgets only. It does not describe or rank the people who live in an area.</li>
+  </ul>
+
+  <h2>Corrections</h2>
+  <p>
+    If a figure or formula looks wrong, write to <a href="mailto:contact@affordzip.com">contact@affordzip.com</a>.
+    The <a href="/about">about page</a> describes how corrections are handled.
+  </p>
+</PageLayout>

@@ -177,6 +177,7 @@ test.describe('InfoTip', () => {
       })
       expect(target.width).toBeGreaterThanOrEqual(44)
       expect(target.height).toBeGreaterThanOrEqual(44)
+      await page.waitForLoadState('networkidle')
       await tip(page).tap()
       const box = (await bubble(page).boundingBox())!
       expect(box.x).toBeGreaterThanOrEqual(0)

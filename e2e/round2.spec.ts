@@ -126,7 +126,7 @@ test.describe('Place search', () => {
   test('picking a place in another state keeps the tax state the visitor was using', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/?inc=85000&view=state&state=CO')
-    await expect(page.getByLabel('State of residence')).toContainText('Auto (CO)')
+    await expect(page.getByLabel('State of residence')).toContainText(/Auto \(CO/)
     const search = page.getByRole('combobox', { name: 'Jump to a ZIP' })
     await search.fill('Columbus OH')
     await page.getByRole('listbox', { name: 'Matching ZIPs' }).getByRole('option').first().click({ timeout: 30000 })

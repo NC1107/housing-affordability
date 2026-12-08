@@ -20,7 +20,9 @@ export interface DataSource {
 
 /**
  * Per-ZIP data quality bits. The low-precision bits mean the ACS margin of error exceeds
- * MAX_MARGIN_SHARE of the estimate; the top-coded bits mean the survey only reports "or more".
+ * MAX_MARGIN_SHARE of the estimate, or the figure is implausibly far below its county's median;
+ * the top-coded bits mean the survey only reports "or more". TAX_RATE_LOWER_BOUND means the
+ * county's median real estate tax is top-coded at TOP_CODED_TAX, so the rate shown is a floor.
  */
 export const QUALITY = {
   LOW_VALUE_PRECISION: 1,
@@ -28,6 +30,7 @@ export const QUALITY = {
   TINY_POPULATION: 4,
   VALUE_TOP_CODED: 8,
   RENT_TOP_CODED: 16,
+  TAX_RATE_LOWER_BOUND: 32,
 } as const
 
 export const MAX_MARGIN_SHARE = 0.3
@@ -41,12 +44,25 @@ export const TOP_CODED_RENT = 3_501
 export const TOP_CODED_HOME_VALUE_SHOWN = 2_000_000
 export const TOP_CODED_RENT_SHOWN = 3_500
 
+/** B25103 reports a median real estate tax of this or more as "$10,000+" and stores 10001. */
+export const TOP_CODED_TAX = 10_001
+
+/** Values and rents below these absolute floors, or far under the county median, are ACS artifacts rather than markets. */
+export const MIN_PLAUSIBLE_HOME_VALUE = 30_000
+export const MIN_PLAUSIBLE_RENT = 300
+export const MIN_SHARE_OF_COUNTY_VALUE = 0.2
+export const MIN_SHARE_OF_COUNTY_RENT = 0.3
+
 export type QualityKind = 'value' | 'rent'
 
 /** False for ZIPs whose figure of the given kind is too uncertain to name as a cheapest or best pick. */
 export function isReliable(quality: number | undefined, kind: QualityKind): boolean {
   const bits = QUALITY.TINY_POPULATION | (kind === 'value' ? QUALITY.LOW_VALUE_PRECISION : QUALITY.LOW_RENT_PRECISION)
   return ((quality ?? 0) & bits) === 0
+}
+
+export function isTaxRateLowerBound(quality: number | undefined): boolean {
+  return ((quality ?? 0) & QUALITY.TAX_RATE_LOWER_BOUND) !== 0
 }
 
 export function isTopCoded(quality: number | undefined, kind: QualityKind): boolean {

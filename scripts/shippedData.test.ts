@@ -78,6 +78,27 @@ describe('local costs and quality flags in the shipped data', () => {
     expect(records.find((r) => r.zip === '90210')!.propertyTaxRate).toBeGreaterThanOrEqual(1.1)
   })
 
+  it('prices a new buyer in Miami-Dade, Houston and Scarsdale at what the reassessed or top-coded sources imply', () => {
+    const rate = (zip: string) => records.find((r) => r.zip === zip)!.propertyTaxRate!
+    expect(rate('33131')).toBeGreaterThan(1.5)
+    expect(rate('33131')).toBeLessThan(1.9)
+    expect(rate('77002')).toBeGreaterThanOrEqual(1.8)
+    expect(rate('10583')).toBeGreaterThan(2.3)
+  })
+
+  it('flags ZIPs in counties with a top-coded median tax as a lower bound', () => {
+    const lowerBound = (zip: string) => (records.find((r) => r.zip === zip)!.quality ?? 0) & QUALITY.TAX_RATE_LOWER_BOUND
+    for (const zip of ['10583', '07450', '94301']) expect(lowerBound(zip), zip).toBeTruthy()
+    expect(lowerBound('77002')).toBe(0)
+  })
+
+  it('flags implausibly cheap values and rents as low confidence', () => {
+    const quality = (zip: string) => records.find((r) => r.zip === zip)!.quality ?? 0
+    for (const zip of ['10475', '58204']) expect(quality(zip) & QUALITY.LOW_VALUE_PRECISION, zip).toBeTruthy()
+    const cheap = records.filter((r) => r.medianHomeValue !== null && r.medianHomeValue < 30000 && ((r.quality ?? 0) & QUALITY.LOW_VALUE_PRECISION) === 0)
+    expect(cheap).toEqual([])
+  })
+
   it('stores top-coded figures as the stated lower bound and flags them', () => {
     const topValue = records.filter((r) => ((r.quality ?? 0) & QUALITY.VALUE_TOP_CODED) !== 0)
     const topRent = records.filter((r) => ((r.quality ?? 0) & QUALITY.RENT_TOP_CODED) !== 0)

@@ -110,7 +110,7 @@ test.describe('Rent vs buy and current ZIP', () => {
     const line = page.getByTestId('break-even')
     await expect(line).toContainText(/Buying beats renting here after about \d+ years?|Buying does not beat renting here within 15 years/, { timeout: 20000 })
     await line.getByRole('button', { name: 'About the break-even estimate' }).click()
-    await expect(page.getByRole('tooltip')).toContainText(/growing 3% a year.*selling costs/)
+    await expect(page.getByRole('tooltip')).toContainText(/growing 3.5% a year.*selling costs/)
   })
 
   test('the summary compares the comfortable price with the current rent', async ({ page }) => {

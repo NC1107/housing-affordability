@@ -22,20 +22,20 @@ export interface BreakEvenAssumptions {
 }
 
 /**
- * Rent growth: the BLS CPI for rent of primary residence has risen roughly 3 percent a year since 2000,
- * and the data has no per-ZIP rent history, so every ZIP gets the same stated rate.
+ * Rent growth: the BLS CPI for rent of primary residence (CUUR0000SEHA) went from 181.1 in January 2000 to 451.5 in
+ * October 2026, 3.5 percent a year, and the data has no per-ZIP rent history, so every ZIP gets the same stated rate.
  * Maintenance: the common 1 percent of value a year rule of thumb, the low end of what homeowner guides cite.
  * Selling costs: about 5 to 5.5 percent in agent commission plus roughly 1.8 percent in seller closing costs
  * (CoreLogic ClosingCorp, via Bankrate), which lands in the usual 6 to 8 percent.
  * Other costs: general inflation of about 3 percent.
  * Opportunity rate: about the 10-year Treasury yield, a low-risk return the cash could have earned.
- * Appreciation: with no ZIP figure, 3 percent, near long-run inflation; the FHFA national index has averaged
- * about 4 percent a year since 1991, so a ZIP figure is held between 0 and 6 percent to keep a hot or cold
+ * Appreciation: with no ZIP figure, 3 percent, near long-run inflation; the FHFA all-transactions national index
+ * went from 167.7 in 1991 Q1 to 723.2 in 2026 Q3, 4.2 percent a year, so a ZIP figure is held between 0 and 6 percent to keep a hot or cold
  * five years from being extrapolated for fifteen.
  * Horizon: 15 years, by which a 30-year mortgage is only half repaid, so a longer answer would lean on guesses.
  */
 export const DEFAULT_BREAK_EVEN: BreakEvenAssumptions = {
-  rentGrowthPct: 3,
+  rentGrowthPct: 3.5,
   maintenancePct: 1,
   sellingCostPct: 7,
   otherCostGrowthPct: 3,

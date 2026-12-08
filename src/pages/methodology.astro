@@ -294,12 +294,12 @@ const percent = (factor: number) => `${((factor - 1) * 100).toFixed(1)} percent`
   </p>
   <ul>
     <li>
-      <strong>Rent growth, {be.rentGrowthPct} percent a year:</strong> the Bureau of Labor Statistics CPI for rent of primary residence has risen roughly 3 percent a year since 2000.
+      <strong>Rent growth, {be.rentGrowthPct} percent a year:</strong> the <a href="https://data.bls.gov/timeseries/CUUR0000SEHA">Bureau of Labor Statistics CPI for rent of primary residence</a> rose from 181.1 in January 2000 to 451.5 in October 2026, about 3.5 percent a year.
       The data has no rent history for a single ZIP, so every ZIP uses the same rate.
     </li>
     <li>
       <strong>Appreciation:</strong> the ZIP's 5-year FHFA house price change, annualised and held between {be.minAppreciationPct} and {be.maxAppreciationPct} percent a year so that a boom or slump is not extended for fifteen years.
-      The FHFA national index has averaged about 4 percent a year since 1991.
+      The <a href="https://www.fhfa.gov/data/hpi/datasets">FHFA all-transactions national index</a> rose about 4.2 percent a year from 1991 to 2026.
       Where the ZIP has no figure of its own, {be.defaultAppreciationPct} percent a year is used and the tooltip says so.
     </li>
     <li>

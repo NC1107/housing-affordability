@@ -171,12 +171,12 @@ export function describeLocalIncomeTax(id: string, wages: number, incomeTaxWages
 }
 
 const STATE_NOTES: Partial<Record<StateCode, string>> = {
-  MD: 'Maryland counties and Baltimore City add their own income tax of 2.25% to 3.3% of taxable income, which is not in your take-home until you choose where you live.',
-  NY: 'New York City residents add a city income tax of 3.1% to 3.9% of taxable income, which is not in your take-home until you choose where you live.',
-  MI: 'Detroit residents add a 2.4% city income tax, and 23 other Michigan cities, including Grand Rapids, Lansing and Flint, tax residents too. None of it is in your take-home until you choose where you live.',
-  PA: 'Philadelphia residents add a wage tax of about 3.7%, which is not in your take-home until you choose where you live.',
-  OH: 'Most Ohio cities and villages levy their own income tax on residents, which is not in your take-home.',
-  MO: 'Kansas City and St. Louis residents pay a city earnings tax, which is not in your take-home.',
+  MD: 'Not included: Maryland county tax (2.25% to 3.3%). Add My current ZIP to include it.',
+  NY: 'Not included: New York City tax (3.1% to 3.9%) if you live there. Add My current ZIP to include it.',
+  MI: 'Not included: Detroit (2.4%) and 23 other Michigan city taxes. Add My current ZIP to include Detroit.',
+  PA: 'Not included: Philadelphia wage tax (about 3.7%) if you live there. Add My current ZIP to include it.',
+  OH: 'Not included: the income tax most Ohio cities and villages charge residents.',
+  MO: 'Not included: the Kansas City and St. Louis earnings tax.',
 }
 
 /** What a state's take-home leaves out when no home ZIP says which locality applies. */

@@ -115,3 +115,21 @@ test.describe('Reloading the page', () => {
     await expect(page.getByLabel('Annual income (before tax)')).toHaveValue('140,000')
   })
 })
+
+test.describe('Take-home tax notes', () => {
+  test('a Maryland resident sees short, Maryland-only notes', async ({ page }) => {
+    await page.goto('/#inc=200000&fst=MD')
+    const card = page.getByTestId('take-home')
+    await expect(card.getByTestId('local-income-tax-note')).toHaveText('Not included: Maryland county tax (2.25% to 3.3%). Add My current ZIP to include it.')
+    await card.getByRole('button', { name: 'About the take-home estimate' }).click()
+    const tip = page.getByRole('tooltip')
+    await expect(tip).toContainText('federal tax, Social Security and Medicare, state tax')
+    await expect(tip).not.toContainText('California')
+  })
+
+  test('a California resident is told SDI is included', async ({ page }) => {
+    await page.goto('/#inc=120000&fst=CA')
+    await page.getByTestId('take-home').getByRole('button', { name: 'About the take-home estimate' }).click()
+    await expect(page.getByRole('tooltip')).toContainText('California SDI')
+  })
+})

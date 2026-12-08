@@ -88,6 +88,17 @@ function Segmented<T extends string | number>({ label, value, options, onChange 
   )
 }
 
+function taxesIncluded(budget: HousingBudget): string[] {
+  const { takeHome } = budget
+  return [
+    'federal tax',
+    'Social Security and Medicare',
+    ...(budget.stateTaxIncluded && takeHome.state > 0 ? ['state tax'] : []),
+    ...(takeHome.statePayroll > 0 ? ['California SDI'] : []),
+    ...(takeHome.localTax ? [`${takeHome.localTax.name} tax`] : []),
+  ]
+}
+
 export function TakeHomeCard({ budget }: { budget: HousingBudget | null }) {
   const [open, setOpen] = useState(false)
   if (!budget) {
@@ -105,9 +116,9 @@ export function TakeHomeCard({ budget }: { budget: HousingBudget | null }) {
         <span className="flex items-center gap-1 text-sm font-medium text-gray-800">
           Est. take-home
           <InfoTip label="About the take-home estimate">
-            {Math.round(takeHome.effectiveRate * 100)}% of gross goes to tax.
+            {Math.round(takeHome.effectiveRate * 100)}% of gross goes to {taxesIncluded(budget).join(', ')}.
             {!budget.stateTaxIncluded && ' Pick a state, set a work ZIP or open a state to include state tax.'}
-            {' '}California SDI is included. Local taxes, other state payroll taxes, credits and deductions are not modeled.
+            {' '}Credits and itemized deductions are not modeled.
           </InfoTip>
         </span>
         <span className="text-lg font-semibold text-gray-900">{formatCurrency(takeHome.takeHomeMonthly)}/mo</span>

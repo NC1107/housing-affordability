@@ -15,7 +15,15 @@ describe('budget with a local income tax', () => {
   it('keeps the state note when no home ZIP says which locality applies', () => {
     const budget = getHousingBudget(makeInputs({ annualIncome: 95_000, residenceState: 'MD' }))!
     expect(budget.takeHome.local).toBe(0)
-    expect(budget.localTaxNote).toContain('Maryland counties')
+    expect(budget.localTaxNote).toBe('Not included: Maryland county tax (2.25% to 3.3%). Add My current ZIP to include it.')
+  })
+
+  it('keeps every state note to one short sentence or two', () => {
+    for (const state of ['MD', 'NY', 'MI', 'PA', 'OH', 'MO'] as const) {
+      const note = getHousingBudget(makeInputs({ annualIncome: 95_000, residenceState: state }))!.localTaxNote!
+      expect(note.startsWith('Not included: ')).toBe(true)
+      expect(note.length).toBeLessThanOrEqual(110)
+    }
   })
 
   it('names a flagged city tax without subtracting it', () => {

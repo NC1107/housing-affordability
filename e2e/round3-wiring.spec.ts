@@ -44,7 +44,7 @@ test.describe('Share links and guide links', () => {
   test('a home ZIP with a local income tax adds a line to the take-home breakdown and lowers take-home', async ({ page }) => {
     await page.goto('/?inc=150000&fst=MD')
     const without = await takeHomeMonthly(page)
-    await expect(page.getByTestId('local-income-tax-note')).toContainText('Maryland counties')
+    await expect(page.getByTestId('local-income-tax-note')).toContainText('Not included: Maryland county tax')
     await page.goto('/?inc=150000&fst=MD&cur=21201')
     await expect(page.getByTestId('take-home')).toBeVisible({ timeout: 20000 })
     await page.getByRole('button', { name: /Show tax breakdown/ }).click()

@@ -3,9 +3,10 @@ import { FOOTER_LINKS, SITE } from '../data/site'
 
 interface Props {
   compact?: boolean
+  wide?: boolean
 }
 
-const { compact = false } = Astro.props
+const { compact = false, wide = false } = Astro.props
 ---
 
 <footer
@@ -18,7 +19,7 @@ const { compact = false } = Astro.props
     class:list={[
       compact
         ? 'flex flex-col gap-x-4 gap-y-0.5 md:flex-row md:items-center md:justify-between'
-        : 'mx-auto max-w-3xl space-y-3',
+        : ['mx-auto space-y-3', wide ? 'max-w-4xl' : 'max-w-3xl'],
     ]}
   >
     <p class="font-medium text-gray-700">{SITE.disclaimer}</p>

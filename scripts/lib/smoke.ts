@@ -1,11 +1,11 @@
 /** Work-ZIP prefixes of large metros: New York, Los Angeles, Chicago, Houston, Atlanta, Miami, Denver, Washington. */
 export const SMOKE_SHARDS = ['100', '900', '606', '770', '303', '331', '802', '200'] as const
 
-/** Free-flow drive minutes between well-known ZIP pairs, to catch a data set that is empty, mis-scaled or fabricated. */
+/** Drive minutes the routing setup itself gives for well-known ZIP pairs (it runs slower than mapping apps' no-traffic times), to catch a data set that is empty, mis-scaled or fabricated. */
 export const REFERENCE_PAIRS = [
-  { work: '77002', home: '77494', minutes: 35 },
-  { work: '90012', home: '90210', minutes: 25 },
-  { work: '60601', home: '60540', minutes: 40 },
+  { work: '77002', home: '77494', minutes: 49 },
+  { work: '90012', home: '90210', minutes: 40 },
+  { work: '60601', home: '60540', minutes: 51 },
 ] as const
 
 const REFERENCE_TOLERANCE = 0.4

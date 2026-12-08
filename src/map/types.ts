@@ -1,0 +1,61 @@
+import type {
+  AffordabilityInputs,
+  FocusZip,
+  HousingDataEntry,
+  StateAffordability,
+  Tenure,
+  WorkLocation,
+  ZipMarker,
+} from '../types'
+import type { LngLatBounds } from '../utils/geometry'
+
+export interface FitTarget {
+  key: string
+  bounds: LngLatBounds
+}
+
+export interface MapViewProps {
+  stateGeoJson: GeoJSON.FeatureCollection | null
+  stateData: StateAffordability[]
+  showChoropleth: boolean
+  onStateClick: (stateCode: string) => void
+  selectedState: string | null
+  zctaGeoJson: GeoJSON.FeatureCollection | null
+  zipMarkers: ZipMarker[]
+  entryByZip: Map<string, HousingDataEntry>
+  reachable: Set<string> | null
+  commuteTimes: Record<string, number> | null
+  highlightedZip: string | null
+  onZipClick: (zip: string) => void
+  workLocation: WorkLocation | null
+  focusZip: FocusZip | null
+  fitTarget: FitTarget | null
+  affordability: AffordabilityInputs
+  tenure?: Tenure
+  suppressPopup?: boolean
+}
+
+export type MapViewKind = 'choropleth' | 'zip-polygons' | 'zip-dots' | 'empty'
+export type LegendMode = 'choropleth' | 'zip' | 'hidden'
+
+export interface MapViewState {
+  kind: MapViewKind
+  legend: LegendMode
+}
+
+export function deriveMapView(
+  showChoropleth: boolean,
+  zctaGeoJson: GeoJSON.FeatureCollection | null,
+  zipMarkerCount: number,
+): MapViewState {
+  const hasPolygons = !!zctaGeoJson?.features.length
+  const kind: MapViewKind = showChoropleth
+    ? 'choropleth'
+    : hasPolygons
+      ? 'zip-polygons'
+      : zipMarkerCount > 0
+        ? 'zip-dots'
+        : 'empty'
+  const legend: LegendMode = showChoropleth ? 'choropleth' : zipMarkerCount > 0 ? 'zip' : 'hidden'
+  return { kind, legend }
+}

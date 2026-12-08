@@ -12,6 +12,7 @@ import { describeVintages, readDataMeta } from '../data/dataMeta'
   path="/"
   toolPage
 >
+  <link slot="head" rel="preconnect" href="https://tiles.openfreemap.org" crossorigin />
   <div class="flex h-dvh flex-col">
     <div class="min-h-0 flex-1">
       <App client:only="react" />

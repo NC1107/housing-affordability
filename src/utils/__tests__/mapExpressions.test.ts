@@ -1,58 +1,47 @@
 import { describe, expect, it } from 'vitest'
 import {
-  NO_DATA_FILL,
-  TIER_FILL,
+  CHOROPLETH_STEPS,
   affordabilityColor,
-  groupZipsByTier,
-  stateFillExpression,
-  zipMembership,
-  zipTierMatch,
+  diffFeatureStates,
+  tierByZip,
 } from '../mapExpressions'
-import type { StateAffordability, ZipMarker } from '../../types'
+import type { ZipMarker } from '../../types'
 
 const markers: ZipMarker[] = [
   { zip: '80202', lat: 0, lon: 0, tier: 'affordable' },
   { zip: '80203', lat: 0, lon: 0, tier: 'stretch' },
-  { zip: '80204', lat: 0, lon: 0, tier: 'affordable' },
 ]
 
-describe('zip expressions', () => {
-  it('groups ZIPs by tier', () => {
-    expect(groupZipsByTier(markers)).toEqual({ affordable: ['80202', '80204'], stretch: ['80203'], unaffordable: [] })
+describe('tierByZip', () => {
+  it('indexes markers by ZIP', () => {
+    expect(tierByZip(markers).get('80203')).toBe('stretch')
+    expect(tierByZip(markers).size).toBe(2)
+  })
+})
+
+describe('diffFeatureStates', () => {
+  it('writes only changed and new ids and removes dropped ones', () => {
+    const prev = new Map([['a', 'x'], ['b', 'y'], ['c', 'z']])
+    const next = new Map([['a', 'x'], ['b', 'changed'], ['d', 'new']])
+    expect(diffFeatureStates(prev, next)).toEqual({ set: [['b', 'changed'], ['d', 'new']], remove: ['c'] })
   })
 
-  it('builds a match with one branch per non-empty tier', () => {
-    expect(zipTierMatch(groupZipsByTier(markers), TIER_FILL, NO_DATA_FILL)).toEqual([
-      'match', ['get', 'zip'], ['80202', '80204'], TIER_FILL.affordable, ['80203'], TIER_FILL.stretch, NO_DATA_FILL,
-    ])
-  })
-
-  it('falls back to the plain value when there are no ZIPs', () => {
-    expect(zipTierMatch(groupZipsByTier([]), TIER_FILL, NO_DATA_FILL)).toBe(NO_DATA_FILL)
-  })
-
-  it('builds membership filters and handles the empty set', () => {
-    expect(zipMembership(['80202'], true)).toEqual(['match', ['get', 'zip'], ['80202'], true, false])
-    expect(zipMembership([], true)).toBe(false)
-    expect(zipMembership([], false)).toBe(true)
+  it('is empty when nothing changed', () => {
+    const state = new Map([['a', 1]])
+    expect(diffFeatureStates(state, new Map(state))).toEqual({ set: [], remove: [] })
   })
 })
 
 describe('state choropleth', () => {
-  const state = (code: string, pct: number): StateAffordability => ({
-    state: code, stateName: code, totalZips: 10, affordableCount: 0, stretchCount: 0,
-    unaffordableCount: 0, pctAffordable: pct, medianHomeValue: null, medianRent: null,
-  })
-
   it('buckets percentages to the legend colors', () => {
-    expect(affordabilityColor(95)).toBe('#15803d')
-    expect(affordabilityColor(45)).toBe('#86efac')
-    expect(affordabilityColor(5)).toBe('#dc2626')
+    expect(affordabilityColor(95)).toBe(CHOROPLETH_STEPS[5].color)
+    expect(affordabilityColor(80)).toBe(CHOROPLETH_STEPS[5].color)
+    expect(affordabilityColor(45)).toBe(CHOROPLETH_STEPS[3].color)
+    expect(affordabilityColor(10)).toBe(CHOROPLETH_STEPS[1].color)
+    expect(affordabilityColor(5)).toBe(CHOROPLETH_STEPS[0].color)
   })
 
-  it('groups states sharing a color into one branch', () => {
-    expect(stateFillExpression([state('CO', 85), state('WA', 90), state('NY', 5)])).toEqual([
-      'match', ['get', 'STUSPS'], ['CO', 'WA'], '#15803d', ['NY'], '#dc2626', '#e5e7eb',
-    ])
+  it('uses a distinct color for every step', () => {
+    expect(new Set(CHOROPLETH_STEPS.map((s) => s.color)).size).toBe(CHOROPLETH_STEPS.length)
   })
 })

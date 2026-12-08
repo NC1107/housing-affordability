@@ -32,7 +32,8 @@ test.describe('App loads and renders', () => {
     const attribution = page.locator('.maplibregl-ctrl-attrib')
     await expect(attribution).toContainText('OpenFreeMap')
     await expect(attribution).toContainText('OpenMapTiles')
-    await expect(attribution).toContainText('OpenStreetMap contributors')
+    await expect(attribution).toContainText('OpenStreetMap')
+    await expect(attribution.getByText('contributors')).toHaveCount(0)
   })
 
   test('has no Geoapify traces, API key prompt or Leaflet', async ({ page }) => {
@@ -84,7 +85,7 @@ test.describe('Income search flow', () => {
     expect(Number(await map(page).getAttribute('data-polygon-count'))).toBeGreaterThan(300)
     const legend = page.getByRole('region', { name: 'Map legend' })
     await expect(legend).toContainText('Affordable')
-    await expect(legend).toContainText('Within 30% of take-home pay')
+    await expect(legend).toContainText('within 30% of take-home')
     await expect(legend).toContainText('lender max')
     await expect(page.getByRole('dialog')).toContainText('80202')
     await page.getByRole('button', { name: 'Close ZIP info' }).click()

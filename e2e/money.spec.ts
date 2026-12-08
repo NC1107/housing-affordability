@@ -3,7 +3,7 @@ import type { Page } from 'playwright/test'
 import { openTakeHomeBreakdown } from './helpers'
 
 async function openBudgetDetails(page: Page) {
-  const toggle = page.getByRole('button', { name: 'Toggle Budget details section' })
+  const toggle = page.getByRole('button', { name: /^Budget details/ })
   await toggle.click()
 }
 

@@ -119,7 +119,7 @@ test.describe('First load and tables', () => {
     await page.goto('/?inc=150000&view=state&state=CO')
     await expect(page.getByTestId('verdict')).toContainText('ZIPs in Colorado', { timeout: 20000 })
     const { total } = await verdictCounts(page)
-    await page.getByRole('button', { name: 'Toggle Area details section' }).click()
+    await page.getByRole('button', { name: /^Area details/ }).click()
     await expect(page.getByText('Data Coverage').locator('..')).toContainText(`${total.toLocaleString('en-US')}/`)
     await page.getByRole('tab', { name: 'ZIPs' }).click()
     const dialog = await openFullTable(page)

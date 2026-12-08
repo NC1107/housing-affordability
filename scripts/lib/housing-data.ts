@@ -329,12 +329,14 @@ export function largestPartByZip(rows: RelationshipRow[]): Map<string, Relations
   return best
 }
 
-const PLACE_SUFFIX = /\s+(city|town|village|borough|municipality|CDP|zona urbana|comunidad|city and borough|urban county|metropolitan government.*|consolidated government.*|unified government.*|\(balance\))$/i
+const BALANCE_SUFFIX = /\s+\(balance\)$/i
+const GOVERNMENT_SUFFIX = /\s+(?:(?:metropolitan|metro|consolidated|unified) government|urban county|city and borough)$/i
+const PLACE_SUFFIX = /\s+(?:city|town|village|borough|municipality|CDP|zona urbana|comunidad)$/i
 
+/** Removes the Census legal-status word once, so a name that is itself "... City" keeps it. */
 export function cleanPlaceName(namelsad: string): string {
-  let name = namelsad.trim()
-  for (let i = 0; i < 2; i++) name = name.replace(PLACE_SUFFIX, '')
-  return name
+  const name = namelsad.trim().replace(BALANCE_SUFFIX, '')
+  return GOVERNMENT_SUFFIX.test(name) ? name.replace(GOVERNMENT_SUFFIX, '') : name.replace(PLACE_SUFFIX, '')
 }
 
 /**

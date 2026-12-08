@@ -115,6 +115,25 @@ describe('buildPlacements', () => {
     expect(cleanPlaceName('Hamden town')).toBe('Hamden')
     expect(cleanPlaceName('Beverly Hills CDP')).toBe('Beverly Hills')
   })
+
+  it('removes exactly one legal suffix so names that end in City keep it', () => {
+    expect(cleanPlaceName('Kansas City city')).toBe('Kansas City')
+    expect(cleanPlaceName('Salt Lake City city')).toBe('Salt Lake City')
+    expect(cleanPlaceName('Garden City village')).toBe('Garden City')
+    expect(cleanPlaceName('Ellicott City CDP')).toBe('Ellicott City')
+    expect(cleanPlaceName('Oklahoma City city')).toBe('Oklahoma City')
+    expect(cleanPlaceName('Jersey City city')).toBe('Jersey City')
+  })
+
+  it('strips compound government suffixes whole', () => {
+    expect(cleanPlaceName('Nashville-Davidson metropolitan government (balance)')).toBe('Nashville-Davidson')
+    expect(cleanPlaceName('Louisville/Jefferson County metro government (balance)')).toBe('Louisville/Jefferson County')
+    expect(cleanPlaceName('Athens-Clarke County unified government (balance)')).toBe('Athens-Clarke County')
+    expect(cleanPlaceName('Lexington-Fayette urban county')).toBe('Lexington-Fayette')
+    expect(cleanPlaceName('Anaconda-Deer Lodge County consolidated government')).toBe('Anaconda-Deer Lodge County')
+    expect(cleanPlaceName('Juneau city and borough')).toBe('Juneau')
+    expect(cleanPlaceName('Boise City city')).toBe('Boise City')
+  })
 })
 
 describe('selectHpi', () => {

@@ -3,7 +3,16 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
+  /* Darker than the default so small text stays at 4.5:1 on white and on the tinted cards. */
+  --color-gray-500: #566070;
   --color-on-accent: #ffffff;
+  --topbar-height: 3rem;
+  --column-left: 20rem;
+  --column-right: 22.5rem;
+  --sheet-peek: 6rem;
+  --target-touch: 2.75rem;
+  --target-min: 1.5rem;
+  --control-height: 2.25rem;
   --color-accent-hover: #1d4ed8;
   --color-accent-active: #1e40af;
 }
@@ -59,6 +68,22 @@
 html {
   scroll-behavior: smooth;
   background-color: var(--color-white);
+}
+
+@utility ctl {
+  min-height: var(--control-height);
+  @media (pointer: coarse) {
+    min-height: var(--target-touch);
+  }
+}
+
+@utility touch-target {
+  min-height: var(--target-min);
+  min-width: var(--target-min);
+  @media (pointer: coarse) {
+    min-height: var(--target-touch);
+    min-width: var(--target-touch);
+  }
 }
 
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
@@ -168,6 +193,18 @@ body.tool-page {
 @media (max-width: 767px) {
   .maplibregl-ctrl-top-right {
     display: none;
+  }
+
+  /* The peeking sheet covers the bottom of the map, so the credit stays above it. */
+  .maplibregl-ctrl-bottom-right,
+  .maplibregl-ctrl-bottom-left {
+    margin-bottom: calc(var(--sheet-peek) + env(safe-area-inset-bottom));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
   }
 }
 

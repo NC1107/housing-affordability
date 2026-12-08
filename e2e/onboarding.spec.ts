@@ -149,14 +149,14 @@ test.describe('Onboarding', () => {
     await fillIncome(page, '120000')
     await continueTo(page, 'Rent or buy')
     await continueTo(page, 'Where do you work?')
-    const zip = dialogOf(page).getByLabel(/Work ZIP/)
+    const zip = dialogOf(page).getByLabel(/^Work location/)
     await zip.fill('80202')
     await zip.blur()
     await continueTo(page, 'Where you stand')
     await expect(dialogOf(page).getByRole('heading', { name: /within 45 minutes of 80202/ })).toBeVisible({ timeout: 20000 })
     await dialogOf(page).getByRole('button', { name: 'See the map' }).click()
     await expect(map(page)).toHaveAttribute('data-reach-count', /^[1-9]\d*$/, { timeout: 20000 })
-    await expect(page.getByLabel(/Work ZIP code/)).toHaveValue('80202')
+    await expect(page.getByLabel(/^Work location/)).toHaveValue('80202')
   })
 
   test('Redo guided setup replaces the big button once it was skipped, in the same session', async ({ page }) => {

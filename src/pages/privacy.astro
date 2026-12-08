@@ -18,8 +18,9 @@ const dollars = (n: number) => `$${n.toLocaleString('en-US')}`
   <h2>What we do not collect</h2>
   <ul>
     <li>There are no accounts or logins.</li>
-    <li>Your income, debts, down payment and any address or ZIP you enter are computed in your browser.</li>
-    <li>We do not store those values on a server and we do not ask for your name or email to use the tool.</li>
+    <li>Your income, debts, down payment and any ZIP or city you enter are computed in your browser.</li>
+    <li>A street address you type as your work location is the one exception: it is sent to our server and the US Census Geocoder to find its ZIP, as described under Work location below.</li>
+    <li>We do not store any of those values on a server and we do not ask for your name or email to use the tool.</li>
   </ul>
 
   <h2>Share links</h2>
@@ -75,8 +76,19 @@ const dollars = (n: number) => `$${n.toLocaleString('en-US')}`
 
   <h2>Work location</h2>
   <p>
-    The work location search matches the ZIP code you enter against ZIP data that ships with the site, in your browser.
-    The ZIP is not sent to any map or geocoding service.
+    The work location field accepts a ZIP code, a city or a street address.
+    A ZIP code or a city name is matched against ZIP and place data that ships with the site, in your browser, and is not sent to any map or geocoding service.
+  </p>
+  <p>
+    A street address is different, because only a geocoder can find a street.
+    When you press Set on an address, your browser sends it to AffordZip's own server, which passes it to the US Census Bureau's public Geocoder (geocoding.geo.census.gov) and returns only the matched ZIP, coordinates and matched address.
+    The Census Bureau sees the address and our server's IP address, not yours, and handles it under its own terms.
+    We do not store or log the address.
+    Because the address travels in the request URL, Cloudflare's standard request logs for our site can include it, as they include every URL you load, and Cloudflare may keep the answer in its cache for up to a week so a repeat lookup is quicker.
+    Our code uses that cache only to answer a repeat lookup, and does not log, list or export any address.
+    The address is never put in a share link, in session storage or in the address bar, and we keep only the ZIP it resolved to.
+  </p>
+  <p>
     The site downloads a commute file named after the first three digits of your work ZIP from our own host.
     Cloudflare therefore sees that prefix in its request logs, as it sees every page and file you load.
   </p>

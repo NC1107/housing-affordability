@@ -35,7 +35,7 @@ test.describe('Share-link privacy', () => {
     await page.goto('/')
     await page.getByLabel('Annual Income').fill('83210')
     await page.getByLabel('Annual Income').blur()
-    await page.getByLabel(/Work ZIP code/).fill('80202')
+    await page.getByLabel(/^Work location/).fill('80202')
     await page.getByRole('button', { name: 'Set', exact: true }).click()
     await expect(page.getByTestId('commute-count')).toBeVisible({ timeout: 20000 })
     expect(page.url()).not.toMatch(/\?|83210|80202/)

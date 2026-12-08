@@ -67,14 +67,14 @@ test.describe('Work ZIP in a neighboring state', () => {
     await page.getByTestId('zip-detail').getByRole('button', { name: 'Use as my work location' }).click()
 
     await expect(page.getByTestId('commute-count')).toContainText('7 ZIPs with data within a 45 minute drive', { timeout: 20000 })
-    await expect(page.getByLabel(/Work ZIP code/)).toHaveValue(DC_WORK_ZIP.zip)
+    await expect(page.getByLabel(/^Work location/)).toHaveValue(DC_WORK_ZIP.zip)
     await expect(map(page)).toHaveAttribute('data-reach-count', '7')
     await expect(page.getByLabel('State of residence')).toContainText('Auto (MD')
   })
 
   test('the commute zone spans DC, Maryland and Virginia', async ({ page }) => {
     await openMarylandView(page)
-    await page.getByLabel(/Work ZIP code/).fill(DC_WORK_ZIP.zip)
+    await page.getByLabel(/^Work location/).fill(DC_WORK_ZIP.zip)
     await page.getByRole('button', { name: 'Set', exact: true }).click()
     await expect(page.getByTestId('commute-count')).toBeVisible({ timeout: 20000 })
     await expect(page.getByRole('heading', { name: 'Commute zone', level: 2 })).toBeVisible()
@@ -86,7 +86,7 @@ test.describe('Work ZIP in a neighboring state', () => {
 
   test('with State on Auto, the work ZIP supplies the state tax and says so', async ({ page }) => {
     await page.goto('/?inc=150000')
-    await page.getByLabel(/Work ZIP code/).fill(DC_WORK_ZIP.zip)
+    await page.getByLabel(/^Work location/).fill(DC_WORK_ZIP.zip)
     await page.getByRole('button', { name: 'Set', exact: true }).click()
     await expect(page.getByTestId('commute-count')).toBeVisible({ timeout: 20000 })
     await expect(page.getByLabel('State of residence')).toHaveValue('')
@@ -97,7 +97,7 @@ test.describe('Work ZIP in a neighboring state', () => {
 
     await page.getByLabel('State of residence').selectOption('MD')
     await expect(page.getByTestId('take-home')).not.toContainText('not included')
-    await expect(page.getByLabel(/Work ZIP code/)).toHaveValue(DC_WORK_ZIP.zip)
+    await expect(page.getByLabel(/^Work location/)).toHaveValue(DC_WORK_ZIP.zip)
   })
 
   test('the use as work location link is quiet and disappears for the work ZIP itself', async ({ page }) => {
@@ -105,7 +105,7 @@ test.describe('Work ZIP in a neighboring state', () => {
     const dialog = page.getByTestId('zip-detail')
     await expect(dialog).toContainText('20001', { timeout: 20000 })
     await expect(dialog.getByRole('button', { name: 'Set as work ZIP' })).toHaveCount(0)
-    await page.getByLabel(/Work ZIP code/).fill(DC_WORK_ZIP.zip)
+    await page.getByLabel(/^Work location/).fill(DC_WORK_ZIP.zip)
     await page.getByRole('button', { name: 'Set', exact: true }).click()
     await expect(page.getByTestId('commute-count')).toBeVisible({ timeout: 20000 })
 

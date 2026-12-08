@@ -80,7 +80,7 @@ test.describe('Dark mode', () => {
       await page.goto('/')
       await page.getByLabel('Annual Income').fill('91234')
       await page.getByLabel('Annual Income').blur()
-      await page.getByLabel(/Work ZIP code/).fill('80202')
+      await page.getByLabel(/^Work location/).fill('80202')
       await page.getByRole('button', { name: 'Dark theme' }).click()
       const keys = await page.evaluate(() => Object.keys(localStorage))
       expect(keys.sort()).toEqual(['affordzip-theme', 'affordzip:onboarding-done'])

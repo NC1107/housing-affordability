@@ -20,6 +20,8 @@ npm run build
 staging="$(mktemp -d)"
 trap 'rm -rf "$staging"' EXIT
 cp -r dist "$staging/dist"
+# Wrangler looks for Pages Functions in ./functions next to the directory it uploads, so the address lookup ships only if it is copied too.
+cp -r functions "$staging/functions"
 
 cd "$staging"
 npx -y wrangler@4 pages deploy dist --project-name affordzip --branch main --commit-dirty=true

@@ -17,7 +17,7 @@ test.describe('Onboarding and the map agree on tax state', () => {
     await expect(dialog.getByRole('heading', { name: 'Rent or buy' })).toBeVisible()
     await dialog.getByRole('button', { name: 'Continue' }).click()
     await expect(dialog.getByRole('heading', { name: 'Where do you work?' })).toBeVisible()
-    const work = dialog.getByLabel(/Work ZIP/)
+    const work = dialog.getByLabel(/^Work location/)
     await work.fill('20024')
     await work.blur()
     await dialog.getByRole('button', { name: 'Continue' }).click()

@@ -53,7 +53,7 @@ test.describe('Phone sheet behaviour', () => {
   test('setting a work ZIP drops the sheet to peek', async ({ page }) => {
     await page.goto('/?inc=100000')
     await handle(page).click()
-    await page.getByLabel(/Work ZIP code/).fill('80202')
+    await page.getByLabel(/^Work location/).fill('80202')
     await page.getByRole('button', { name: 'Set', exact: true }).click()
     await expect(sheet(page)).toHaveAttribute('data-snap', 'peek', { timeout: 20000 })
     await expect(page.getByTestId('sheet-peek')).toContainText('80202', { timeout: 20000 })

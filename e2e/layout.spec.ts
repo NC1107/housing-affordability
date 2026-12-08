@@ -224,11 +224,20 @@ test.describe('Phone sheet', () => {
       previousTop = top
       return settled
     }).toBe(true)
-    const grip = (await handle(page).boundingBox())!
-    await page.mouse.move(grip.x + grip.width / 2, grip.y + 10)
-    await page.mouse.down()
-    await page.mouse.move(grip.x + grip.width / 2, grip.y - 90, { steps: 4 })
-    await page.mouse.up()
+    // Playwright's mouse waits on a round trip per move, so a busy machine stretches the gesture until it no longer reads as a fling; timing it inside the page keeps it fast.
+    await handle(page).evaluate(async (grip) => {
+      const box = grip.getBoundingClientRect()
+      const x = box.x + box.width / 2
+      const y = box.y + 10
+      const fire = (target: EventTarget, type: string, clientY: number) =>
+        target.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, pointerType: 'mouse', clientX: x, clientY }))
+      fire(grip, 'pointerdown', y)
+      for (let step = 1; step <= 4; step++) {
+        await new Promise((resolve) => setTimeout(resolve, 10))
+        fire(window, 'pointermove', y - 25 * step)
+      }
+      fire(window, 'pointerup', y - 100)
+    })
     await expect(sheet(page)).toHaveAttribute('data-snap', 'full')
     await page.keyboard.press('Escape')
     await handle(page).click()

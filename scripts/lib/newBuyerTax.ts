@@ -28,6 +28,12 @@ export const NEW_BUYER_STATE_RULES: Readonly<Record<string, NewBuyerRule>> = {
     note: 'Save Our Homes caps a homestead assessment increase at 3% or CPI, and the assessment resets to just (market) value after a sale. The statewide 2024 average of school and non-school levies is about 16.4 mills, and the homestead exemption removes up to $50,000 (the second $25,000 does not apply to school taxes, so this slightly understates the tax).',
     source: 'Florida Department of Revenue, Statewide Property Tax Overview (2024) (https://floridarevenue.com/property/Documents/2024_County_Profiles.pdf)',
   },
+  DC: {
+    mills: 8.5,
+    exemption: 95_100,
+    note: 'Residential property is taxed at $0.85 per $100 of assessed value (Class 1A). A buyer who files for the homestead deduction, which is $95,100 for tax year 2027, pays that rate on the value above it, about 0.73% of a $698,000 home. The survey rate is lower because long-time owners are taxed on capped assessments below market value.',
+    source: 'DC Office of Tax and Revenue, Real Property Tax Rates (https://otr.cfo.dc.gov/page/real-property-tax-rates) and Notice of Oct. 1, 2026 Tax Changes (https://otr.cfo.dc.gov/release/notice-oct-1-2026-tax-changes)',
+  },
   MI: {
     mills: 35.18,
     assessmentRatio: 0.5,
@@ -52,9 +58,9 @@ const MARYLAND_NOTE = 'Maryland assesses at full cash value, phases increases in
 /** Counties whose total millage is published and clearly above what the survey shows a new buyer pays. */
 export const NEW_BUYER_COUNTY_RULES: Readonly<Record<string, NewBuyerRule>> = {
   '12086': {
-    mills: 19.0,
+    mills: 19.28,
     exemption: 50_000,
-    note: 'Miami-Dade total millage for 2024 runs from 16.95 mills in unincorporated areas to 20.03 mills in the City of Miami, with a median of 19.0 across the 39 millage codes.',
+    note: 'Miami-Dade total millage for 2024 runs from 16.95 mills in unincorporated areas to 20.03 mills in the City of Miami, with a median of 19.28 mills across the 38 millage codes in the chart.',
     source: 'Miami-Dade County Property Appraiser, 2024 adopted millage rates (https://miamidadepa.gov/resources-pa/library/reports/millage/2024-adopted-millage-chart.pdf)',
   },
   ...Object.fromEntries(
@@ -80,7 +86,7 @@ function michiganCity(mills: number, city: string, county: string): NewBuyerRule
     county,
     mills,
     assessmentRatio: 0.5,
-    note: `${city} levies its own city, school and debt millage on top of the county's, which makes the homestead rate ${mills} mills in 2024, about ${(mills / 2).toFixed(1)}% of market value after taxable value uncaps at a sale.`,
+    note: `${city} levies its own city, school and debt millage on top of the county's, which makes the homestead rate ${mills} mills in 2024, about ${(mills / 20).toFixed(1)}% of market value after taxable value uncaps at a sale.`,
     source: MICHIGAN_CITY_SOURCE,
   }
 }
@@ -92,7 +98,7 @@ export const NEW_BUYER_PLACE_RULES: Readonly<Record<string, NewBuyerRule & { pla
   '2638180': { place: 'Highland Park, MI', ...michiganCity(67.966, 'Highland Park', '26163') },
   '2624740': { place: 'Ecorse, MI', ...michiganCity(74.6563, 'Ecorse', '26163') },
   '2668760': { place: 'River Rouge, MI', ...michiganCity(74.0418, 'River Rouge', '26163') },
-  '2636700': { place: 'Harper Woods, MI', ...michiganCity(68.8059, 'Harper Woods', '26163') },
+  '2636700': { place: 'Harper Woods, MI', ...michiganCity(72.0802, 'Harper Woods', '26163') },
   '1245000': {
     place: 'Miami, FL',
     county: '12086',

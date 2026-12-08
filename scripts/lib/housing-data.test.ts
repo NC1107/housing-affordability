@@ -106,6 +106,14 @@ describe('buildPlacements', () => {
     '1|10001|ZCTA5 10001|1|1|G|B5|S|5|3422000|Hoboken city|1|1|G|C1|A|20|0',
   ].join('\n')
 
+  it('names the borough for New York City ZIPs outside Manhattan', () => {
+    const boroughs = [['10468', '36005', 'Bronx'], ['11215', '36047', 'Brooklyn'], ['11375', '36081', 'Queens'], ['10301', '36085', 'Staten Island'], ['10001', '36061', 'New York']]
+    const countyRows = boroughs.map(([zip, fips]) => `1|${zip}|ZCTA5 ${zip}|1|1|G|B5|S|2|${fips}|X County|1|1|G|H1|A|500|0`)
+    const placeRows = boroughs.map(([zip]) => `1|${zip}|ZCTA5 ${zip}|1|1|G|B5|S|4|3651000|New York city|1|1|G|C1|A|400|0`)
+    const placements = buildPlacements([county.split('\n')[0], ...countyRows].join('\n'), [place.split('\n')[0], ...placeRows].join('\n'))
+    for (const [zip, , name] of boroughs) expect(placements.get(zip)!.name, zip).toBe(`${name}, NY`)
+  })
+
   it('picks the state and place covering the most land', () => {
     expect(buildPlacements(county, place).get('10001')).toEqual({ state: 'NY', countyFips: '36061', name: 'New York, NY', placeFips: '3651000' })
   })
@@ -375,7 +383,7 @@ describe('county and state property tax rates', () => {
       rows({ '12': 340000, '26': 210000, '48': 283800 }),
       0.94,
     )
-    expect(rates.county.get('12086')).toBe(1.68)
+    expect(rates.county.get('12086')).toBe(1.7)
     expect(rates.county.get('12031')).toBeGreaterThan(1.3)
     expect(rates.county.get('26163')).toBe(1.76)
     expect(rates.county.get('48201')).toBe(1.8)

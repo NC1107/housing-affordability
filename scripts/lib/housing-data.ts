@@ -394,6 +394,15 @@ export function buildCountyByZip(countyText: string): Map<string, string> {
   return new Map([...counties].map(([zip, county]) => [zip, county.geoid]))
 }
 
+const NEW_YORK_CITY_PLACE = '3651000'
+
+/** The five boroughs are counties of one Census place, so ZIPs outside Manhattan would all read "New York". */
+const NEW_YORK_BOROUGHS: Readonly<Record<string, string>> = { '36005': 'Bronx', '36047': 'Brooklyn', '36081': 'Queens', '36085': 'Staten Island' }
+
+function placeName(place: { geoid: string; name: string }, countyFips: string): string {
+  return place.geoid === NEW_YORK_CITY_PLACE ? NEW_YORK_BOROUGHS[countyFips] ?? 'New York' : cleanPlaceName(place.name)
+}
+
 export function buildPlacements(countyText: string, placeText: string): Map<string, Placement> {
   const counties = largestPartByZip(parseRelationshipFile(countyText, 'GEOID_COUNTY_20', 'NAMELSAD_COUNTY_20'))
   const places = largestPartByZip(parseRelationshipFile(placeText, 'GEOID_PLACE_20', 'NAMELSAD_PLACE_20'))
@@ -407,7 +416,7 @@ export function buildPlacements(countyText: string, placeText: string): Map<stri
     placements.set(zip, {
       state,
       countyFips: county.geoid,
-      name: place && placeState ? `${cleanPlaceName(place.name)}, ${placeState}` : `${county.name}, ${state}`,
+      name: place && placeState ? `${placeName(place, county.geoid)}, ${placeState}` : `${county.name}, ${state}`,
       ...(place && placeState ? { placeFips: place.geoid } : {}),
     })
   }

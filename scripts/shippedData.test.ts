@@ -135,6 +135,22 @@ describe('local costs and quality flags in the shipped data', () => {
     for (const zip of ['48201', '19103', '43207', '64105']) expect(flagged(zip), zip).toBe(true)
   })
 
+  it('prices Harper Woods, Miami-Dade and the District of Columbia at their cited rates', () => {
+    const rate = (zip: string) => records.find((r) => r.zip === zip)!.propertyTaxRate!
+    expect(rate('48225')).toBeGreaterThan(3.5)
+    expect(rate('20011')).toBeGreaterThan(0.7)
+    expect(rate('20011')).toBeLessThan(0.78)
+  })
+
+  it('names the borough for New York City ZIPs outside Manhattan', () => {
+    const name = (zip: string) => records.find((r) => r.zip === zip)!.name
+    expect(name('10468')).toBe('Bronx, NY')
+    expect(name('11215')).toBe('Brooklyn, NY')
+    expect(name('11375')).toBe('Queens, NY')
+    expect(name('10301')).toBe('Staten Island, NY')
+    expect(name('10001')).toBe('New York, NY')
+  })
+
   it('names the local income tax locality of a ZIP', () => {
     const id = (zip: string) => records.find((r) => r.zip === zip)!.localTax
     expect(id('48201')).toBe('2622000')

@@ -3,6 +3,7 @@ import type { AffordabilityInputs, HousingDataEntry } from '../../types'
 import { isAgeRestrictedZip, isOlderPopulationZip, isReliable, isTaxRateEstimated, isTaxRateLowerBound, isTopCoded } from '../../shared/dataContract'
 import { AGE_RESTRICTED_ZIPS } from '../../shared/ageRestricted'
 import { calculateComfortablePrice, getAffordabilityTier, getRentTier } from '../../services/mortgage'
+import { breakEvenLine, estimateBreakEven, type BreakEven } from '../../services/breakEven'
 import { compareRentVsBuy, type RentComparison } from '../../services/rentVsBuy'
 import { appreciationLabel, hpiNote, showsAppreciation } from '../../utils/hpiNote'
 import { formatBounded, formatCurrency, formatTaxRate } from '../../utils/format'
@@ -46,6 +47,15 @@ function DataRow({ label, value, suffix, info }: { label: string; value: string;
   )
 }
 
+function breakEvenTip(result: BreakEven): string {
+  if (result.kind !== 'years' && result.kind !== 'not-within-horizon') return 'The ZIP median rent is the rent of a comparable home, so the comparison needs it, a home value and enough cash to close.'
+  const { used } = result
+  const appreciation = used.appreciationIsDefault
+    ? `${used.defaultAppreciationPct}% a year because this ZIP has no 5-year price change of its own`
+    : `${used.appreciationPct.toFixed(1)}% a year from the ZIP's 5-year change${used.appreciationWasCapped ? `, held between ${used.minAppreciationPct}% and ${used.maxAppreciationPct}%` : ''}`
+  return `Rent at the ZIP median, growing ${used.rentGrowthPct}% a year, against buying and selling: down payment, closing costs, loan payments, tax, insurance, upkeep (${used.maintenancePct}% of value), ${used.sellingCostPct}% selling costs and ${used.opportunityRatePct}% a year the cash could have earned elsewhere. Home value grows ${appreciation}. Tax deductions are left out and years are rounded, so it is a rough guide.`
+}
+
 function RentVsBuyBlock({ entry, inputs }: { entry: HousingDataEntry; inputs: AffordabilityInputs }) {
   const result = compareRentVsBuy(entry.medianHomeValue ?? 0, inputs, entry, entry.medianRent)
   const { buy } = result
@@ -56,6 +66,13 @@ function RentVsBuyBlock({ entry, inputs }: { entry: HousingDataEntry; inputs: Af
     ['Mortgage insurance', buy.pmi],
     ['HOA', buy.hoa],
   ]
+  const breakEven = estimateBreakEven({
+    price: entry.medianHomeValue ?? 0,
+    inputs,
+    local: entry,
+    monthlyRent: entry.medianRent,
+    appreciation5yrPct: showsAppreciation(entry.hpiLevel) ? entry.appreciation5yr ?? null : null,
+  })
   return (
     <section aria-labelledby="rvb-title" data-testid="rent-vs-buy" className="space-y-1 border-t border-gray-200 pt-3 text-xs text-gray-700">
       <h3 id="rvb-title" className="flex items-center gap-1 text-sm font-semibold text-gray-900">
@@ -71,12 +88,16 @@ function RentVsBuyBlock({ entry, inputs }: { entry: HousingDataEntry; inputs: Af
       ))}
       {result.vsCurrentRent && <div data-testid="vs-current-rent" className="pt-1 font-medium text-gray-900">{comparisonText('your current rent', result.vsCurrentRent)}</div>}
       {result.vsZipRent && <div data-testid="vs-zip-rent" className="font-medium text-gray-900">{comparisonText('the ZIP median rent', result.vsZipRent)}</div>}
+      <div data-testid="break-even" className="flex items-center gap-1 font-medium text-gray-900">
+        {breakEvenLine(breakEven)}{result.priceIsLowerBound && (breakEven.kind === 'years' || breakEven.kind === 'not-within-horizon') ? ' (price is a floor)' : ''}
+        <InfoTip label="About the break-even estimate">{breakEvenTip(breakEven)}</InfoTip>
+      </div>
       <div className="flex items-center gap-1 pt-1">
         {buy.downPct.toFixed(1)}% down ({formatCurrency(buy.downPayment)}) and {formatCurrency(buy.closingCosts)} closing costs
         <InfoTip label="About these assumptions">
           Property tax {formatTaxRate(inputs.propertyTaxRate ?? entry.propertyTaxRate ?? 0, inputs.propertyTaxRate === null && isTaxRateLowerBound(entry.quality), isTaxRateEstimated(entry.quality))} and insurance {formatCurrency(inputs.annualInsurance ?? entry.annualInsurance ?? 0)} a year.
           The ZIP median rent is gross rent and includes utilities; the cost to buy leaves out utilities and upkeep.
-          Equity and appreciation are not counted.
+          Equity and appreciation are not counted in the monthly figures.
         </InfoTip>
       </div>
       {!result.withinCash && (

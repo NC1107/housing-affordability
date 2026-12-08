@@ -4,7 +4,7 @@ import { SITE } from '../../data/site'
 import { describeVintages, formatMetaDate, readDataMeta } from '../../data/dataMeta'
 import { loadMetroPages, suggestedIncome, toolHref, type MetroPage } from '../../data/metros'
 import { METRO_DEFAULTS, type TierSide, type ZipPick } from '../../services/metro'
-import { describeCoverage, describeIncome, describeLocalCosts, describeLowest, describeOwnership, describeSpread, formatShare, placeLabel, propertyTaxLabel } from '../../services/metroCopy'
+import { describeCoverage, describeIncome, describeMarried, describeLocalCosts, describeLowest, describeOwnership, describeSpread, formatShare, placeLabel, propertyTaxLabel } from '../../services/metroCopy'
 import { breadcrumbSchema, jsonLdScript, metroDatasetSchema } from '../../services/metroSchema'
 import { formatBounded, formatCurrency } from '../../utils/format'
 import SearchHomes from '../../components/SearchHomes'
@@ -44,7 +44,11 @@ const payment = insights.ownership.payment
 const barMax = Math.max(...insights.bands.map((band) => band.share), 0.01)
 
 const title = `${page.label} affordability: which ZIPs fit $50k to $150k`
-const description = `Median home value ${formatCurrency(summary.medianHomeValue)} and rent ${formatCurrency(summary.medianRent)} across ${summary.zipCount} ZIPs in the ${page.label}. See how many ZIPs are affordable to buy or rent at $50k, $75k, $100k and $150k.`
+const filings = [
+  { id: 'single', label: 'Single', heading: 'Single filer', incomes: summary.incomes },
+  { id: 'married_joint', label: 'Married', heading: 'Married filing jointly', incomes: summary.incomesMarried },
+] as const
+const description = `Median home value ${formatCurrency(summary.medianHomeValue)} and rent ${formatCurrency(summary.medianRent)} across ${summary.zipCount} ZIPs in the ${page.label}. See how many ZIPs are affordable to buy or rent at $50k, $75k, $100k and $150k, for a single filer or a married couple filing jointly.`
 const path = `/metro/${page.slug}`
 
 const structuredData = [
@@ -120,8 +124,8 @@ const stats = [
     </a>
   </p>
   <p class="text-sm text-gray-600">
-    The tables on this page are for a single filer.
-    A married couple filing jointly keeps more of each dollar to the standard deduction and wider brackets, so the same household income reaches more ZIPs:
+    The tables on this page show a single filer and a married couple filing jointly at the same incomes.
+    A couple keeps more of each dollar to the standard deduction and wider brackets, so the same household income reaches more ZIPs:
     <a href={toolHref(page, ctaIncome, 'married_joint')} data-testid="metro-cta-married" data-tool-link>open the map at {formatCurrency(ctaIncome)} married filing jointly</a>.
   </p>
 
@@ -162,47 +166,61 @@ const stats = [
 
   <h2>How many ZIPs fit each income</h2>
   <p>
-    Counts of ZIP codes by tier, using the {summary.buyZipCount} ZIPs with a home value to buy and the {summary.rentZipCount} with a rent to rent, for a single filer in {stateName}, {downPct}% down, a {METRO_DEFAULTS.interestRate}% rate and no other debts.
+    Counts of ZIP codes by tier, using the {summary.buyZipCount} ZIPs with a home value to buy and the {summary.rentZipCount} with a rent to rent, for a single filer or a married couple filing jointly in {stateName}, {downPct}% down, a {METRO_DEFAULTS.interestRate}% rate and no other debts.
+    Incomes are the household's total, so a couple at $100,000 is compared with a single filer at $100,000.
     Affordable keeps the payment within {METRO_DEFAULTS.comfortPct}% of take-home pay, stretch is above that but within a lender's 43% debt-to-income limit, and out of reach is above both.
   </p>
-  <div class="scroll-cue -mx-4 mt-3 overflow-x-auto px-4" tabindex="0" role="region" aria-label="Affordability by income table">
-    <table class="w-full min-w-[40rem] border-collapse text-sm" data-testid="metro-table">
-      <caption class="sr-only">ZIP codes in the {page.label} by affordability tier and income</caption>
-      <thead class="text-left text-sm text-gray-600">
-        <tr>
-          <th rowspan="2" scope="col" class="border-b border-gray-200 py-2 pr-3 align-bottom">Income</th>
-          <th rowspan="2" scope="col" class="border-b border-gray-200 px-3 py-2 text-right align-bottom">Comfortable budget</th>
-          <th colspan="3" scope="colgroup" class="border-l border-gray-200 px-3 pt-2 text-center">To buy</th>
-          <th colspan="3" scope="colgroup" class="border-l border-gray-200 px-3 pt-2 text-center">To rent</th>
-        </tr>
-        <tr>
-          <th scope="col" class="border-b border-gray-200 border-l px-3 py-2 text-right">Affordable</th>
-          <th scope="col" class="border-b border-gray-200 px-3 py-2 text-right">Stretch</th>
-          <th scope="col" class="border-b border-gray-200 px-3 py-2 text-right">Over budget</th>
-          <th scope="col" class="border-b border-gray-200 border-l px-3 py-2 text-right">Affordable</th>
-          <th scope="col" class="border-b border-gray-200 px-3 py-2 text-right">Stretch</th>
-          <th scope="col" class="border-b border-gray-200 px-3 py-2 text-right">Over budget</th>
-        </tr>
-      </thead>
-      <tbody class="tabular-nums">
-        {summary.incomes.map((row) => (
-          <tr class="border-b border-gray-100">
-            <th scope="row" class="py-2 pr-3 text-left font-semibold text-gray-900">{formatCurrency(row.income)}</th>
-            <td class="px-3 py-2 text-right text-gray-600">{formatCurrency(Math.round(row.comfortableMonthly))}/mo</td>
-            {[row.buy, row.rent].map((side) => (
-              [cell(side.affordable, side), cell(side.stretch, side), cell(side.outOfReach, side)].map((c, i) => (
-                <td class:list={['px-3 py-2 text-right', i === 0 && 'border-l border-gray-100 font-semibold text-emerald-700', i === 1 && 'text-amber-700', i === 2 && 'text-gray-600']}>
-                  {c.count}<span class="ml-1 text-xs font-normal text-gray-500">{c.share}</span>
-                </td>
-              ))
-            ))}
-          </tr>
-        ))}
-      </tbody>
-    </table>
+  <div class="mt-3 flex-wrap gap-2 [&:not([hidden])]:flex" data-filing-switch hidden role="group" aria-label="Filing status">
+    {filings.map((filing, index) => (
+      <button type="button" data-filing={filing.id} aria-pressed={index === 0 ? 'true' : 'false'} class="touch-target rounded-full border border-gray-300 px-4 py-1.5 text-sm font-medium text-gray-800 hover:bg-gray-50 aria-pressed:border-transparent aria-pressed:bg-accent-hover aria-pressed:text-on-accent">
+        {filing.label}
+      </button>
+    ))}
   </div>
+  {filings.map((filing) => (
+    <section data-filing-panel={filing.id} aria-labelledby={`filing-${filing.id}`}>
+      <h3 id={`filing-${filing.id}`} data-filing-heading class="!mb-0 !mt-4 text-base font-semibold text-gray-900">{filing.heading}</h3>
+      <div class="scroll-cue -mx-4 mt-3 overflow-x-auto px-4" tabindex="0" role="region" aria-label={`Affordability by income table, ${filing.heading.toLowerCase()}`}>
+        <table class="w-full min-w-[40rem] whitespace-nowrap border-collapse text-sm" data-testid={filing.id === 'single' ? 'metro-table' : 'metro-table-married'}>
+          <caption class="sr-only">ZIP codes in the {page.label} by affordability tier and income, {filing.heading.toLowerCase()}</caption>
+          <thead class="text-left text-sm text-gray-600">
+            <tr>
+              <th rowspan="2" scope="col" class="border-b border-gray-200 py-2 pr-3 align-bottom">Income</th>
+              <th rowspan="2" scope="col" class="border-b border-gray-200 px-3 py-2 text-right align-bottom">Comfortable budget</th>
+              <th colspan="3" scope="colgroup" class="border-l border-gray-200 px-3 pt-2 text-center">To buy</th>
+              <th colspan="3" scope="colgroup" class="border-l border-gray-200 px-3 pt-2 text-center">To rent</th>
+            </tr>
+            <tr>
+              <th scope="col" class="border-b border-gray-200 border-l px-3 py-2 text-right">Affordable</th>
+              <th scope="col" class="border-b border-gray-200 px-3 py-2 text-right">Stretch</th>
+              <th scope="col" class="border-b border-gray-200 px-3 py-2 text-right">Over budget</th>
+              <th scope="col" class="border-b border-gray-200 border-l px-3 py-2 text-right">Affordable</th>
+              <th scope="col" class="border-b border-gray-200 px-3 py-2 text-right">Stretch</th>
+              <th scope="col" class="border-b border-gray-200 px-3 py-2 text-right">Over budget</th>
+            </tr>
+          </thead>
+          <tbody class="tabular-nums">
+            {filing.incomes.map((row) => (
+              <tr class="border-b border-gray-100">
+                <th scope="row" class="py-2 pr-3 text-left font-semibold text-gray-900">{formatCurrency(row.income)}</th>
+                <td class="px-3 py-2 text-right text-gray-600">{formatCurrency(Math.round(row.comfortableMonthly))}/mo</td>
+                {[row.buy, row.rent].map((side) => (
+                  [cell(side.affordable, side), cell(side.stretch, side), cell(side.outOfReach, side)].map((c, i) => (
+                    <td class:list={['px-3 py-2 text-right', i === 0 && 'border-l border-gray-100 font-semibold text-emerald-700', i === 1 && 'text-amber-700', i === 2 && 'text-gray-600']}>
+                      {c.count}<span class="ml-1 text-xs font-normal text-gray-500">{c.share}</span>
+                    </td>
+                  ))
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  ))}
 
   <h2>The cheapest reliable ZIPs each income reaches</h2>
+  <p class="text-sm text-gray-600">The buying and renting sentences and the lists below are for a single filer; the last line of each section sets a married couple against them.</p>
   {summary.incomes.map((row, index) => {
     const text = describeIncome(row, summary.incomes[index - 1])
     const lists: Array<{ heading: string; picks: ZipPick[] }> = [
@@ -217,6 +235,7 @@ const stats = [
         </h3>
         <p class="!mt-2"><strong>Buying.</strong> {text.buy}</p>
         <p class="!mt-2"><strong>Renting.</strong> {text.rent}</p>
+        <p class="!mt-2 text-sm text-gray-600">{describeMarried(row, summary.incomesMarried[index])}</p>
         <div class="mt-3 grid gap-4 md:grid-cols-2">
           {lists.map((list) => (
             <div>
@@ -317,7 +336,7 @@ const stats = [
   <h2>About these numbers</h2>
   <ul>
     <li>
-      <strong>Defaults:</strong> single filer in {stateName}, the state of the principal city, {downPct}% down, {METRO_DEFAULTS.interestRate}% 30-year fixed rate, {assumptions.closingCostPct}% closing costs, mortgage insurance under 20% down, no other debts and no HOA dues.
+      <strong>Defaults:</strong> single filer or married couple filing jointly (standard deduction, one household income) in {stateName}, the state of the principal city, {downPct}% down, {METRO_DEFAULTS.interestRate}% 30-year fixed rate, {assumptions.closingCostPct}% closing costs, mortgage insurance under 20% down, no other debts and no HOA dues.
       Each ZIP's payment uses its own county tax rate, and named picks skip ZIPs whose survey margin of error is large.
       Other states in the metro may tax income differently.
     </li>
@@ -383,4 +402,19 @@ const stats = [
     event.preventDefault()
     window.open(mergeToolHref(link.getAttribute('href') ?? '', stored), '_blank')
   })
+
+  // Both filing tables ship in the HTML, so without script they simply stack; the switch only hides the one not chosen.
+  const switchEl = document.querySelector<HTMLElement>('[data-filing-switch]')
+  if (switchEl) {
+    const buttons = [...switchEl.querySelectorAll<HTMLButtonElement>('button[data-filing]')]
+    const panels = [...document.querySelectorAll<HTMLElement>('[data-filing-panel]')]
+    const show = (filing: string) => {
+      for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.filing === filing))
+      for (const panel of panels) panel.hidden = panel.dataset.filingPanel !== filing
+    }
+    for (const button of buttons) button.addEventListener('click', () => show(button.dataset.filing ?? 'single'))
+    for (const heading of document.querySelectorAll<HTMLElement>('[data-filing-heading]')) heading.classList.add('sr-only')
+    switchEl.hidden = false
+    show('single')
+  }
 </script>

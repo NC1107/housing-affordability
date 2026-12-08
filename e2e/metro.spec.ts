@@ -36,6 +36,50 @@ test.describe('Metro pages', () => {
     await expect(page.getByRole('heading', { name: 'Colorado', level: 2 })).toBeVisible({ timeout: 20000 })
   })
 
+  test('a Single / Married switch shows one filing table at a time and the married numbers differ', async ({ page }) => {
+    await page.goto('/metro/denver-co')
+    const single = page.getByTestId('metro-table')
+    const married = page.getByTestId('metro-table-married')
+    const switcher = page.getByRole('group', { name: 'Filing status' })
+    await expect(switcher).toBeVisible()
+    await expect(single).toBeVisible()
+    await expect(married).toBeHidden()
+    const singleRow = await single.locator('tbody tr').nth(1).innerText()
+
+    await switcher.getByRole('button', { name: 'Married' }).click()
+    await expect(married).toBeVisible()
+    await expect(single).toBeHidden()
+    await expect(switcher.getByRole('button', { name: 'Married' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(married.locator('tbody tr')).toHaveCount(4)
+    const marriedRow = await married.locator('tbody tr').nth(1).innerText()
+    expect(marriedRow).not.toBe(singleRow)
+    const budget = (row: string) => Number(row.match(/\$([\d,]+)\/mo/)![1].replace(/,/g, ''))
+    expect(budget(marriedRow)).toBeGreaterThan(budget(singleRow))
+
+    await switcher.getByRole('button', { name: 'Single' }).click()
+    await expect(single).toBeVisible()
+    await expect(married).toBeHidden()
+  })
+
+  test('both filing tables are plain HTML when scripts are off', async ({ browser }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false })
+    const page = await context.newPage()
+    await page.goto('/metro/denver-co')
+    await expect(page.getByTestId('metro-table')).toBeVisible()
+    await expect(page.getByTestId('metro-table-married')).toBeVisible()
+    await expect(page.getByRole('group', { name: 'Filing status' })).toBeHidden()
+    await expect(page.getByRole('heading', { name: 'Married filing jointly', level: 3 })).toBeVisible()
+    await context.close()
+  })
+
+  test('the filing switch fits a 390px phone without page overflow', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/metro/denver-co')
+    await page.getByRole('group', { name: 'Filing status' }).getByRole('button', { name: 'Married' }).click()
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    expect(overflow).toBeLessThanOrEqual(0)
+  })
+
   test('metro pages are in the sitemap', async ({ request }) => {
     const sitemap = await request.get('/sitemap-0.xml')
     const xml = await sitemap.text()

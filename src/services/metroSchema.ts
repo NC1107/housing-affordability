@@ -42,7 +42,7 @@ export function metroDatasetSchema(input: MetroSchemaInput) {
     license: 'https://www.usa.gov/government-works',
     creator: { '@type': 'Organization', name: SITE.name, url: SITE.url },
     spatialCoverage: input.label,
-    variableMeasured: ['Median home value', 'Median gross rent', 'Share of ZIP codes affordable at set incomes'],
+    variableMeasured: ['Median home value', 'Median gross rent', 'Share of ZIP codes affordable at set incomes, single and married filing jointly'],
     isBasedOn: SOURCES,
     ...(input.dataDate ? { dateModified: input.dataDate } : {}),
     ...(input.temporalCoverage ? { temporalCoverage: input.temporalCoverage } : {}),

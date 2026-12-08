@@ -105,6 +105,14 @@ test.describe('Rent vs buy and current ZIP', () => {
     await expect(page.getByTestId('vs-zip-rent')).toContainText('ZIP median rent')
   })
 
+  test('the ZIP card says when buying beats renting and explains the model', async ({ page }) => {
+    await page.goto('/?inc=150000&rent=1800&view=zip&state=CO&zip=80202')
+    const line = page.getByTestId('break-even')
+    await expect(line).toContainText(/Buying beats renting here after about \d+ years?|Buying does not beat renting here within 15 years/, { timeout: 20000 })
+    await line.getByRole('button', { name: 'About the break-even estimate' }).click()
+    await expect(page.getByRole('tooltip')).toContainText(/growing 3% a year.*selling costs/)
+  })
+
   test('the summary compares the comfortable price with the current rent', async ({ page }) => {
     await page.goto('/?inc=150000&rent=1800')
     await expect(page.getByTestId('summary-rent-vs-buy')).toContainText('your current rent', { timeout: 20000 })

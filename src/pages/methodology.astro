@@ -7,6 +7,7 @@ import { LOCAL_INCOME_TAX_RULES } from '../services/tax/localTax'
 import { AGE_RESTRICTED_ZIPS } from '../shared/ageRestricted'
 import { OLDER_POPULATION_MEDIAN_AGE } from '../shared/dataContract'
 import { STATE_TAX_RULES } from '../services/tax/stateData'
+import { DEFAULT_BREAK_EVEN as be } from '../services/breakEven'
 
 const meta = readDataMeta()
 const rent = meta.rentAdjustment
@@ -282,6 +283,43 @@ const percent = (factor: number) => `${((factor - 1) * 100).toFixed(1)} percent`
     It leaves out equity built, appreciation, maintenance, utilities and the tax treatment of owning, so it compares monthly cash only.
     The ZIP median rent is gross rent, which includes utilities, so the comparison favors buying by roughly what utilities and upkeep cost.
   </p>
+
+  <h2 id="break-even">Rent versus buy break-even</h2>
+  <p>
+    The ZIP card also says after about how many years buying beats renting, or that it does not within {be.horizonYears} years.
+    The model compares, for a sale at the end of each month up to {be.horizonYears} years, the total cost of renting the ZIP's median rent against the total cost of buying its median home with your cash and loan settings.
+    Buying costs the down payment and closing costs, every loan payment, property tax and insurance, mortgage insurance until the balance falls to 80 percent of the price, upkeep and HOA dues, plus the return the cash would have earned elsewhere, less what the sale returns after selling costs and the loan balance.
+    The first month buying comes out ahead is rounded to a whole year.
+    Where the ZIP has no median rent, home value or enough cash to close, the card says so instead of guessing.
+  </p>
+  <ul>
+    <li>
+      <strong>Rent growth, {be.rentGrowthPct} percent a year:</strong> the Bureau of Labor Statistics CPI for rent of primary residence has risen roughly 3 percent a year since 2000.
+      The data has no rent history for a single ZIP, so every ZIP uses the same rate.
+    </li>
+    <li>
+      <strong>Appreciation:</strong> the ZIP's 5-year FHFA house price change, annualised and held between {be.minAppreciationPct} and {be.maxAppreciationPct} percent a year so that a boom or slump is not extended for fifteen years.
+      The FHFA national index has averaged about 4 percent a year since 1991.
+      Where the ZIP has no figure of its own, {be.defaultAppreciationPct} percent a year is used and the tooltip says so.
+    </li>
+    <li>
+      <strong>Upkeep, {be.maintenancePct} percent of the home's value a year:</strong> the common rule of thumb, which is the low end of what homeowner guides cite and is not a measured figure.
+    </li>
+    <li>
+      <strong>Selling costs, {be.sellingCostPct} percent of the sale price:</strong> agent commission of about 5 to 5.5 percent plus roughly 1.8 percent of seller closing costs, the CoreLogic ClosingCorp average reported by Bankrate.
+    </li>
+    <li>
+      <strong>Return on cash, {be.opportunityRatePct} percent a year:</strong> about the 10-year Treasury yield, a low-risk return the down payment and closing costs could have earned.
+    </li>
+    <li>
+      <strong>Other costs:</strong> property tax follows the home's value, and insurance and HOA dues grow {be.otherCostGrowthPct} percent a year, near general inflation.
+      The loan, tax and insurance figures are the same ones the rest of the page uses.
+    </li>
+    <li>
+      <strong>Left out:</strong> mortgage interest and property tax deductions, refinancing, renter's insurance and moving costs.
+      Treat the result as a rough guide to the order of magnitude, not a forecast.
+    </li>
+  </ul>
 
   <h2>Home values and rents</h2>
   <p>

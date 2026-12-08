@@ -101,7 +101,10 @@ export interface MetroSummary {
   rentZipCount: number
   medianHomeValue: number | null
   medianRent: number | null
+  /** Single filer, the default view. */
   incomes: IncomeSummary[]
+  /** The same incomes for a married couple filing jointly on one household income. */
+  incomesMarried: IncomeSummary[]
   cheapestZips: CheapestZip[]
   finding: Finding
   assumptions: MetroAssumptions
@@ -242,8 +245,8 @@ export function summarizeMetro(zips: MetroZip[], state: StateCode): MetroSummary
   const rentByZip = new Map(zips.map((zip) => [zip.zip, zip.medianRent]))
   const costs = metroCosts(zips)
 
-  const incomes = METRO_INCOMES.map((income): IncomeSummary => {
-    const inputs = makeMetroInputs(income, state)
+  const summarizeIncomes = (filingStatus: FilingStatus) => METRO_INCOMES.map((income): IncomeSummary => {
+    const inputs = makeMetroInputs(income, state, undefined, filingStatus)
     return {
       income,
       comfortableMonthly: getHousingBudget(inputs)?.comfortableMonthly ?? 0,
@@ -251,6 +254,8 @@ export function summarizeMetro(zips: MetroZip[], state: StateCode): MetroSummary
       rent: summarizeSide(rentPicks, (pick) => getRentTier(pick.value, inputs)),
     }
   })
+  const incomes = summarizeIncomes('single')
+  const incomesMarried = summarizeIncomes('married_joint')
 
   const cheapestZips = buyPicks
     .filter((pick) => pick.reliable)
@@ -282,6 +287,7 @@ export function summarizeMetro(zips: MetroZip[], state: StateCode): MetroSummary
     medianHomeValue,
     medianRent,
     incomes,
+    incomesMarried,
     cheapestZips,
     finding: { kind: chooseFindingKind(finding, medianHomeValue), ...finding },
     assumptions: {

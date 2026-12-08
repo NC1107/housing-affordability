@@ -4,7 +4,7 @@ import { getHousingBudget } from '../budget'
 import { calculateFullMonthlyPayment, getAffordabilityTier } from '../mortgage'
 import { incomeNeeded, makeMetroInputs, median, nearestMetros, summarizeMetro, type MetroZip, type TierSide } from '../metro'
 import { computeMetroInsights } from '../metroInsights'
-import { describeLocalCosts, describeLowest, describeOwnership, describeSpread, describeCoverage, describeTierSide, formatShare, propertyTaxLabel } from '../metroCopy'
+import { describeLocalCosts, describeLowest, describeOwnership, describeSpread, describeCoverage, describeMarried, describeTierSide, formatShare, propertyTaxLabel } from '../metroCopy'
 
 const zips: MetroZip[] = [
   { zip: '80001', name: 'Alpha, TX', medianHomeValue: 120_000, medianRent: 900 },
@@ -35,6 +35,26 @@ describe('summarizeMetro', () => {
       expect(row.buy.stretch).toBe(expected.filter((t) => t === 'stretch').length)
       expect(row.buy.outOfReach).toBe(expected.filter((t) => t === 'unaffordable').length)
     }
+  })
+
+  it('prices the same incomes for a married couple filing jointly with the app tax services', () => {
+    expect(summary.incomesMarried.map((row) => row.income)).toEqual(summary.incomes.map((row) => row.income))
+    for (const row of summary.incomesMarried) {
+      const inputs = makeMetroInputs(row.income, 'TX', undefined, 'married_joint')
+      expect(row.comfortableMonthly).toBe(getHousingBudget(inputs)!.comfortableMonthly)
+      const expected = zips.filter((z) => z.medianHomeValue !== null).map((z) => getAffordabilityTier(z.medianHomeValue, inputs))
+      expect(row.buy.affordable).toBe(expected.filter((t) => t === 'affordable').length)
+      expect(row.buy.total).toBe(5)
+    }
+  })
+
+  it('gives a couple at least the single filer take-home, so no more ZIPs are lost', () => {
+    summary.incomes.forEach((single, index) => {
+      const married = summary.incomesMarried[index]
+      expect(married.comfortableMonthly).toBeGreaterThan(single.comfortableMonthly)
+      expect(married.buy.affordable).toBeGreaterThanOrEqual(single.buy.affordable)
+      expect(married.rent.affordable).toBeGreaterThanOrEqual(single.rent.affordable)
+    })
   })
 
   it('uses the app budget for the comfortable monthly amount', () => {
@@ -366,5 +386,23 @@ describe('metro pages and bounded or implausible figures', () => {
     const finding = summarizeMetro(set, 'FL').finding
     expect(finding.incomeToBuyMedianMarried).not.toBeNull()
     expect(finding.incomeToBuyMedianMarried!).toBeLessThanOrEqual(finding.incomeToBuyMedian!)
+  })
+})
+
+describe('describeMarried', () => {
+  const summary = summarizeMetro(zips, 'TX')
+
+  it('states joint and single counts from the same income row', () => {
+    const single = summary.incomes[1]
+    const married = summary.incomesMarried[1]
+    const text = describeMarried(single, married)
+    expect(text).toContain(`${married.buy.affordable} of ${married.buy.total} ZIPs to buy (${single.buy.affordable} for a single filer)`)
+    expect(text).toContain(`${married.rent.affordable} of ${married.rent.total} ZIPs to rent (${single.rent.affordable} for a single filer)`)
+    expect(text).toContain('$75,000 household income')
+  })
+
+  it('says nothing for a metro with no data', () => {
+    const empty = summarizeMetro([], 'TX')
+    expect(describeMarried(empty.incomes[0], empty.incomesMarried[0])).toBe('')
   })
 })

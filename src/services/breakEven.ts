@@ -1,0 +1,148 @@
+import type { AffordabilityInputs } from '../types'
+import type { LocalCosts } from './localCosts'
+import { MIN_DOWN_PCT, calculateFullMonthlyPayment, calculateMonthlyPayment } from './mortgage'
+
+export interface BreakEvenAssumptions {
+  /** Yearly rent growth in percent. */
+  rentGrowthPct: number
+  /** Yearly upkeep as a percent of the home's current value. */
+  maintenancePct: number
+  /** Agent commission, transfer tax and seller closing costs as a percent of the sale price. */
+  sellingCostPct: number
+  /** Yearly growth in percent of insurance and HOA dues, which do not follow the home's value. */
+  otherCostGrowthPct: number
+  /** Yearly return in percent the cash for the down payment and closing costs would have earned elsewhere. */
+  opportunityRatePct: number
+  /** Yearly appreciation in percent used where the ZIP has no figure of its own. */
+  defaultAppreciationPct: number
+  /** Bounds in percent on the yearly appreciation taken from the ZIP's 5-year change. */
+  minAppreciationPct: number
+  maxAppreciationPct: number
+  horizonYears: number
+}
+
+/**
+ * Rent growth: the BLS CPI for rent of primary residence has risen roughly 3 percent a year since 2000,
+ * and the data has no per-ZIP rent history, so every ZIP gets the same stated rate.
+ * Maintenance: the common 1 percent of value a year rule of thumb, the low end of what homeowner guides cite.
+ * Selling costs: about 5 to 5.5 percent in agent commission plus roughly 1.8 percent in seller closing costs
+ * (CoreLogic ClosingCorp, via Bankrate), which lands in the usual 6 to 8 percent.
+ * Other costs: general inflation of about 3 percent.
+ * Opportunity rate: about the 10-year Treasury yield, a low-risk return the cash could have earned.
+ * Appreciation: with no ZIP figure, 3 percent, near long-run inflation; the FHFA national index has averaged
+ * about 4 percent a year since 1991, so a ZIP figure is held between 0 and 6 percent to keep a hot or cold
+ * five years from being extrapolated for fifteen.
+ * Horizon: 15 years, by which a 30-year mortgage is only half repaid, so a longer answer would lean on guesses.
+ */
+export const DEFAULT_BREAK_EVEN: BreakEvenAssumptions = {
+  rentGrowthPct: 3,
+  maintenancePct: 1,
+  sellingCostPct: 7,
+  otherCostGrowthPct: 3,
+  opportunityRatePct: 4,
+  defaultAppreciationPct: 3,
+  minAppreciationPct: 0,
+  maxAppreciationPct: 6,
+  horizonYears: 15,
+}
+
+/** Lenders drop mortgage insurance once the balance reaches 80 percent of the original price. */
+const PMI_DROP_LTV = 0.8
+
+export interface BreakEvenInput {
+  price: number
+  inputs: AffordabilityInputs
+  local: (Partial<LocalCosts> & { quality?: number }) | undefined
+  /** Monthly rent for a comparable home, the ZIP's median rent. */
+  monthlyRent: number | null
+  /** The ZIP's 5-year home value change in percent, or null where it has none. */
+  appreciation5yrPct: number | null
+  assumptions?: Partial<BreakEvenAssumptions>
+}
+
+export interface UsedAssumptions extends BreakEvenAssumptions {
+  /** Yearly appreciation in percent actually applied. */
+  appreciationPct: number
+  /** True when the ZIP had no 5-year change and the default was used. */
+  appreciationIsDefault: boolean
+  /** True when the ZIP's 5-year change fell outside the bounds. */
+  appreciationWasCapped: boolean
+}
+
+export type BreakEven =
+  | { kind: 'years'; years: number; used: UsedAssumptions }
+  | { kind: 'not-within-horizon'; horizonYears: number; used: UsedAssumptions }
+  | { kind: 'no-rent' | 'no-price' | 'short-cash' }
+
+export function annualAppreciation(fiveYearPct: number | null, a: BreakEvenAssumptions): { pct: number; isDefault: boolean; capped: boolean } {
+  if (fiveYearPct === null || !Number.isFinite(fiveYearPct) || fiveYearPct <= -100) return { pct: a.defaultAppreciationPct, isDefault: true, capped: false }
+  const annual = ((1 + fiveYearPct / 100) ** (1 / 5) - 1) * 100
+  const pct = Math.min(a.maxAppreciationPct, Math.max(a.minAppreciationPct, annual))
+  return { pct, isDefault: false, capped: pct !== annual }
+}
+
+function balanceAfter(loan: number, annualRatePct: number, termMonths: number, months: number): number {
+  if (months >= termMonths) return 0
+  const i = annualRatePct / 100 / 12
+  if (i === 0) return loan * (1 - months / termMonths)
+  const payment = calculateMonthlyPayment(loan, annualRatePct, termMonths / 12)
+  const growth = (1 + i) ** months
+  return Math.max(0, loan * growth - (payment * (growth - 1)) / i)
+}
+
+const compound = (pct: number, months: number) => (1 + pct / 100) ** (months / 12)
+
+/**
+ * First month in which selling the home leaves the buyer ahead of a renter in a comparable home, rounded to whole years.
+ * Buying costs the cash up front, every monthly cost and the cash's forgone return, less what the sale returns after the loan and selling costs.
+ * Mortgage interest and property tax deductions are left out, so the answer leans slightly against buying for itemizers.
+ */
+export function estimateBreakEven(input: BreakEvenInput): BreakEven {
+  const { price, inputs, local, monthlyRent } = input
+  if (!(price > 0)) return { kind: 'no-price' }
+  if (monthlyRent === null || !(monthlyRent > 0)) return { kind: 'no-rent' }
+  const a: BreakEvenAssumptions = { ...DEFAULT_BREAK_EVEN, ...input.assumptions }
+  const buy = calculateFullMonthlyPayment(price, inputs, local)
+  if (buy.shortfall > 0) return { kind: 'short-cash' }
+
+  const appreciation = annualAppreciation(input.appreciation5yrPct, a)
+  const used: UsedAssumptions = { ...a, appreciationPct: appreciation.pct, appreciationIsDefault: appreciation.isDefault, appreciationWasCapped: appreciation.capped }
+  const termMonths = inputs.loanTermYears * 12
+  const upfront = buy.downPayment + buy.closingCosts
+  const taxRate = (buy.tax * 12) / price
+  const hasPmi = buy.pmi > 0
+
+  let rentPaid = 0
+  let ownerPaid = 0
+  for (let month = 1; month <= a.horizonYears * 12; month++) {
+    const yearIndex = Math.floor((month - 1) / 12)
+    rentPaid += monthlyRent * (1 + a.rentGrowthPct / 100) ** yearIndex
+
+    const value = price * compound(appreciation.pct, month - 1)
+    const pmi = hasPmi && balanceAfter(buy.loan, inputs.interestRate, termMonths, month - 1) > price * PMI_DROP_LTV ? buy.pmi : 0
+    const fixed = (buy.insurance + buy.hoa) * compound(a.otherCostGrowthPct, yearIndex * 12)
+    ownerPaid += (month <= termMonths ? buy.principal : 0) + pmi + fixed + (value * (taxRate + a.maintenancePct / 100)) / 12
+
+    const proceeds = price * compound(appreciation.pct, month) * (1 - a.sellingCostPct / 100) - balanceAfter(buy.loan, inputs.interestRate, termMonths, month)
+    const forgoneReturn = upfront * (compound(a.opportunityRatePct, month) - 1)
+    if (upfront + ownerPaid + forgoneReturn - proceeds <= rentPaid) {
+      return { kind: 'years', years: Math.max(1, Math.round(month / 12)), used }
+    }
+  }
+  return { kind: 'not-within-horizon', horizonYears: a.horizonYears, used }
+}
+
+export function breakEvenLine(result: BreakEven): string {
+  switch (result.kind) {
+    case 'years':
+      return `Buying beats renting here after about ${result.years} ${result.years === 1 ? 'year' : 'years'}`
+    case 'not-within-horizon':
+      return `Buying does not beat renting here within ${result.horizonYears} years`
+    case 'no-rent':
+      return 'Break-even needs a median rent, which this ZIP does not have'
+    case 'no-price':
+      return 'Break-even needs a median home value, which this ZIP does not have'
+    case 'short-cash':
+      return `Break-even waits until your cash covers closing costs and a ${MIN_DOWN_PCT}% down payment`
+  }
+}

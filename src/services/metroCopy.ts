@@ -91,6 +91,13 @@ export function describeIncome(summary: IncomeSummary, previous?: IncomeSummary)
   }
 }
 
+/** One sentence setting the joint filing counts against the single ones at the same household income. */
+export function describeMarried(single: IncomeSummary, married: IncomeSummary): string {
+  const part = (verb: string, from: TierSide, to: TierSide) => `${to.affordable} of ${to.total} ZIPs to ${verb} (${from.affordable} for a single filer)`
+  if (married.buy.total === 0 && married.rent.total === 0) return ''
+  return `Married filing jointly at the same ${formatCurrency(single.income)} household income, ${part('buy', single.buy, married.buy)} and ${part('rent', single.rent, married.rent)} are comfortably affordable.`
+}
+
 const moneyList = (picks: ZipPick[]) => picks.map((pick) => `${placeLabel(pick)} (${formatBounded(pick.value, pick.topCoded === true)})`).join(', ')
 
 /** How widely ZIP prices spread inside one metro, from the percentile and band figures. */

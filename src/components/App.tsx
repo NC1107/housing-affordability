@@ -20,8 +20,6 @@ import { computeStanding, shouldShowOnboarding } from '../services/onboarding'
 import type { OnboardingAction, OnboardingResult } from './onboarding/Onboarding'
 import type { AppProps } from './onboardingSlot'
 import { applyShareState, buildShareUrl, decodeShareState, describeShareContents, encodeShareState, type ShareState } from '../utils/urlState'
-import { isLocalIncomeTaxZip } from '../shared/dataContract'
-import { describeLocalIncomeTaxNote } from '../services/tax/localTax'
 import { standingLocalCosts } from './onboarding/standingLocal'
 import { saveSessionInputs } from '../utils/sessionInputs'
 import { escapeOwnedElsewhere } from '../utils/escapeOwner'
@@ -152,6 +150,12 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
 
   const hasIncome = userInputs.annualIncome !== null && userInputs.annualIncome > 0
   const workLocation = work.location
+  // Entries exist only for states that have been opened, so nothing below may treat this as the whole country.
+  const loadedEntries = useMemo(() => [...shards.values()].flat(), [shards])
+  const entryByZip = useMemo(() => new Map(loadedEntries.map((e) => [e.zip, e])), [loadedEntries])
+  // The home ZIP decides which local income tax applies; without one only the state-level note can be shown.
+  const homeLocalTax = currentZip ? entryByZip.get(currentZip)?.localTax ?? null : null
+
   // Tax residence is where the user lives; the work ZIP's state is only the last resort, so a commuter still gets a state tax.
   const taxState = useMemo(
     () => resolveTaxState({
@@ -166,8 +170,8 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   const taxNote = !taxState && selectedState === 'PR' ? PUERTO_RICO_TAX_NOTE : null
 
   const formInputs = useMemo<AffordabilityInputs>(
-    () => ({ ...userInputs, residenceState: userInputs.residenceState ?? autoState }),
-    [userInputs, autoState],
+    () => ({ ...userInputs, residenceState: userInputs.residenceState ?? autoState, residenceLocalTax: homeLocalTax }),
+    [userInputs, autoState, homeLocalTax],
   )
 
   // Everything below recomputes per ZIP, so it follows the inputs one render behind while they are being edited.
@@ -178,13 +182,10 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   // The nationwide choropleth must not change when a state is opened, so it ignores the selected state.
   const nationwideInputs = settledInputs
   const affordability = useMemo<AffordabilityInputs>(
-    () => (settledInputs.residenceState || !autoState ? settledInputs : { ...settledInputs, residenceState: autoState }),
-    [settledInputs, autoState],
+    () => ({ ...settledInputs, residenceState: settledInputs.residenceState ?? autoState, residenceLocalTax: homeLocalTax }),
+    [settledInputs, autoState, homeLocalTax],
   )
 
-  // Entries exist only for states that have been opened, so nothing below may treat this as the whole country.
-  const loadedEntries = useMemo(() => [...shards.values()].flat(), [shards])
-  const entryByZip = useMemo(() => new Map(loadedEntries.map((e) => [e.zip, e])), [loadedEntries])
   const settledStates = useMemo(() => {
     const codes = new Set(shards.keys())
     for (const key of failed) if (key.startsWith('state:')) codes.add(key.slice('state:'.length))
@@ -299,7 +300,6 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     [formInputs.residenceState, selectedState, workLocation, costTables],
   )
   const pinnedEntry = currentZip ? entryByZip.get(currentZip) ?? null : null
-  const localTaxNote = pinnedEntry && isLocalIncomeTaxZip(pinnedEntry.quality) ? describeLocalIncomeTaxNote(pinnedEntry.state) : null
   const listedEntries = useMemo(
     () => (pinnedEntry && !visibleEntries.includes(pinnedEntry) ? [pinnedEntry, ...visibleEntries] : visibleEntries),
     [pinnedEntry, visibleEntries],
@@ -1049,7 +1049,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
 
   const onboardingNode = onboardingOpen
     ? onboarding({
-        inputs: userInputs,
+        inputs: { ...userInputs, residenceLocalTax: homeLocalTax },
         entries: onboardingEntries ?? NO_TIER_ENTRIES,
         entriesLoading: onboardingEntries === null,
         onNeedEntries: requestOnboardingEntries,
@@ -1112,7 +1112,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
                 <>
                   <TabPanel idPrefix="sheet" id="you" active={sheetTab === 'you'} className="space-y-4 p-4">
                     {youPanel}
-                    <TakeHomeCard budget={budget} localTaxNote={localTaxNote} />
+                    <TakeHomeCard budget={budget} />
                   </TabPanel>
                   <TabPanel idPrefix="sheet" id="areas" active={sheetTab === 'areas'} className="p-4">
                     {snap === 'full' ? (
@@ -1163,7 +1163,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
             {youPanel}
           </div>
           <div className="shrink-0 border-t border-gray-200 bg-white p-3">
-            <TakeHomeCard budget={budget} localTaxNote={localTaxNote} />
+            <TakeHomeCard budget={budget} />
           </div>
         </section>
         {mapNode}

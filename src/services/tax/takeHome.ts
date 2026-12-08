@@ -1,4 +1,5 @@
 import { calculateFederalIncomeTax } from './federal'
+import { estimateLocalIncomeTax, localTaxState } from './localTax'
 import { calculateFica } from './fica'
 import { roundCents } from './progressive'
 import { calculateStateIncomeTax, calculateStatePayrollTax } from './stateTax'
@@ -24,7 +25,12 @@ export function estimateTakeHome(input: TakeHomeInput): TakeHomeEstimate {
 
   const statePayroll = roundCents(calculateStatePayrollTax(gross, state))
 
-  const totalTax = roundCents(federal + socialSecurity + medicare + additionalMedicare + stateTax + statePayroll)
+  const localTax = input.localTaxId && localTaxState(input.localTaxId) === state
+    ? estimateLocalIncomeTax(input.localTaxId, gross, incomeTaxWages, filingStatus)
+    : null
+  const local = localTax?.annual ?? 0
+
+  const totalTax = roundCents(federal + socialSecurity + medicare + additionalMedicare + stateTax + statePayroll + local)
   const takeHomeAnnual = roundCents(gross - deductions - totalTax)
 
   return {
@@ -34,7 +40,8 @@ export function estimateTakeHome(input: TakeHomeInput): TakeHomeEstimate {
     additionalMedicare,
     state: stateTax,
     statePayroll,
-    local: 0,
+    local,
+    localTax,
     totalTax,
     takeHomeAnnual,
     takeHomeMonthly: roundCents(takeHomeAnnual / 12),

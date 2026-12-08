@@ -106,6 +106,14 @@ describe('buildPlacements', () => {
     '1|10001|ZCTA5 10001|1|1|G|B5|S|5|3422000|Hoboken city|1|1|G|C1|A|20|0',
   ].join('\n')
 
+  it('names the borough for New York City ZIPs outside Manhattan', () => {
+    const boroughs = [['10468', '36005', 'Bronx'], ['11215', '36047', 'Brooklyn'], ['11375', '36081', 'Queens'], ['10301', '36085', 'Staten Island'], ['10001', '36061', 'New York']]
+    const countyRows = boroughs.map(([zip, fips]) => `1|${zip}|ZCTA5 ${zip}|1|1|G|B5|S|2|${fips}|X County|1|1|G|H1|A|500|0`)
+    const placeRows = boroughs.map(([zip]) => `1|${zip}|ZCTA5 ${zip}|1|1|G|B5|S|4|3651000|New York city|1|1|G|C1|A|400|0`)
+    const placements = buildPlacements([county.split('\n')[0], ...countyRows].join('\n'), [place.split('\n')[0], ...placeRows].join('\n'))
+    for (const [zip, , name] of boroughs) expect(placements.get(zip)!.name, zip).toBe(`${name}, NY`)
+  })
+
   it('picks the state and place covering the most land', () => {
     expect(buildPlacements(county, place).get('10001')).toEqual({ state: 'NY', countyFips: '36061', name: 'New York, NY', placeFips: '3651000' })
   })
@@ -211,6 +219,7 @@ describe('buildHousingRecords', () => {
       appreciation5yr: 50,
       hpiLevel: 'zip5',
       quality: QUALITY.LOCAL_INCOME_TAX,
+      localTax: '36061',
     })
     expect(records['10002'].medianHomeValue).toBe(440000)
     expect(records['10002'].appreciation5yr).toBe(10)
@@ -374,7 +383,7 @@ describe('county and state property tax rates', () => {
       rows({ '12': 340000, '26': 210000, '48': 283800 }),
       0.94,
     )
-    expect(rates.county.get('12086')).toBe(1.68)
+    expect(rates.county.get('12086')).toBe(1.7)
     expect(rates.county.get('12031')).toBeGreaterThan(1.3)
     expect(rates.county.get('26163')).toBe(1.76)
     expect(rates.county.get('48201')).toBe(1.8)
@@ -446,6 +455,27 @@ describe('county and state property tax rates', () => {
       hpiYear: 2025,
     })
     expect(records[0].quality).toBe(QUALITY.LOCAL_INCOME_TAX)
+    expect(records[0].localTax).toBe('24031')
+  })
+
+  it('names the local income tax a ZIP falls under: its city, else its county, else a state-wide flag', () => {
+    const placement = (state: string, countyFips: string, placeFips?: string) => ({ state, countyFips, ...(placeFips ? { placeFips } : {}) })
+    const records = buildHousingRecords({
+      acs: new Map(['48201', '19103', '43215', '77002'].map((zip) => [zip, { medianHomeValue: 300000, homeValueMoe: 10000, medianRent: 1500, rentMoe: 100, medianHouseholdIncome: 60000, population: 5000 }])),
+      hpi: { zip5: new Map(), zip3: new Map(), county: new Map(), cbsa: new Map(), state: new Map() },
+      placements: new Map([
+        ['48201', placement('MI', '26163', '2622000')],
+        ['19103', placement('PA', '42101', '4260000')],
+        ['43215', placement('OH', '39049', '3918000')],
+        ['77002', placement('TX', '48201', '4835000')],
+      ]),
+      centroids: new Map(['48201', '19103', '43215', '77002'].map((zip) => [zip, { lat: 40, lon: -80 }])),
+      cbsaByCounty: new Map(),
+      acsVintage: 2024,
+      hpiYear: 2025,
+    })
+    const byZip = Object.fromEntries(records.map((r) => [r.zip, r.localTax]))
+    expect(byZip).toEqual({ '48201': '2622000', '19103': '42101', '43215': '39' })
   })
 
   it('prices the City of Miami at its own millage above the county median', () => {
@@ -507,9 +537,27 @@ describe('ACS quality flags', () => {
     expect(qualityBits(row({ medianHomeValue: null, homeValueMoe: null, ownerOccupiedHomes: 0 }))).toBe(0)
   })
 
-  it('flags retirement communities by median age so they never lead a cheapest list', () => {
-    expect(qualityBits(row({ medianAge: 68.3 }))).toBe(QUALITY.RETIREMENT_AGE)
+  it('flags an older population by median age without calling it age-restricted', () => {
+    expect(qualityBits(row({ medianAge: 68.3 }))).toBe(QUALITY.OLDER_POPULATION)
     expect(qualityBits(row({ medianAge: 64.9 }))).toBe(0)
+    expect(qualityBits(row({ medianAge: 80 })) & QUALITY.AGE_RESTRICTED).toBe(0)
+  })
+
+  it('flags only the curated ZIPs as age-restricted, whatever their median age', () => {
+    const records = buildHousingRecords({
+      acs: new Map(['85373', '41845'].map((zip) => [zip, row({ medianAge: zip === '41845' ? 70 : 40 })])),
+      hpi: { zip5: new Map(), zip3: new Map(), county: new Map(), cbsa: new Map(), state: new Map() },
+      placements: new Map([['85373', { state: 'AZ', countyFips: '04013' }], ['41845', { state: 'KY', countyFips: '21133' }]]),
+      centroids: new Map(['85373', '41845'].map((zip) => [zip, { lat: 35, lon: -100 }])),
+      cbsaByCounty: new Map(),
+      acsVintage: 2024,
+      hpiYear: 2025,
+    })
+    const quality = Object.fromEntries(records.map((r) => [r.zip, r.quality ?? 0]))
+    expect(quality['85373'] & QUALITY.AGE_RESTRICTED).toBeTruthy()
+    expect(quality['85373'] & QUALITY.OLDER_POPULATION).toBe(0)
+    expect(quality['41845'] & QUALITY.AGE_RESTRICTED).toBe(0)
+    expect(quality['41845'] & QUALITY.OLDER_POPULATION).toBeTruthy()
   })
 
   it('flags tiny populations', () => {

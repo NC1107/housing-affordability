@@ -29,6 +29,8 @@ export interface HousingDataEntry {
   annualInsurance?: number
   /** QUALITY bits from the data contract. */
   quality?: number
+  /** Id of the local income tax rule the ZIP falls under; pass it as AffordabilityInputs.residenceLocalTax when this is the home ZIP. */
+  localTax?: string
 }
 
 export interface HousingStats extends AreaStats {
@@ -51,6 +53,8 @@ export interface AffordabilityInputs {
   filingStatus: FilingStatus
   /** State whose income tax applies. Null means no state tax is included. */
   residenceState: StateCode | null
+  /** Local income tax id of the home ZIP (a ZIP record's localTax); null when the home ZIP is unknown or has none. */
+  residenceLocalTax: string | null
   tenure: Tenure
   comfortPct: number       // default 30 (% of take-home pay spent on housing)
   /** Cash on hand for down payment plus closing costs, in dollars. Null means not entered. */

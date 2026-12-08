@@ -3,7 +3,7 @@
     "id": "take-home",
     "term": "Take-home pay",
     "short": "What lands in your account each month after federal, state and payroll taxes, before any spending.",
-    "definition": "Take-home pay is your income after federal income tax, state income tax and payroll taxes (Social Security and Medicare). AffordZip estimates it from your gross income, filing status and state, using the standard deduction. It does not include retirement contributions, health premiums or local income taxes, so your real paycheck can differ.",
+    "definition": "Take-home pay is your income after federal income tax, state income tax and payroll taxes (Social Security and Medicare). AffordZip estimates it from your gross income, filing status and state, using the standard deduction. It does not include retirement contributions or health premiums, and it subtracts a local income tax only for Maryland, New York City, Detroit and Philadelphia once you pin a home ZIP there, so your real paycheck can differ.",
     "formula": "take-home = gross income - income taxes - payroll taxes",
     "related": [
       "comfortable-price",

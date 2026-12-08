@@ -1,6 +1,7 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import type { AffordabilityInputs, HousingDataEntry } from '../../types'
-import { isReliable, isRetirementCommunity, isTaxRateLowerBound, isTopCoded } from '../../shared/dataContract'
+import { isAgeRestrictedZip, isOlderPopulationZip, isReliable, isTaxRateEstimated, isTaxRateLowerBound, isTopCoded } from '../../shared/dataContract'
+import { AGE_RESTRICTED_ZIPS } from '../../shared/ageRestricted'
 import { calculateComfortablePrice, getAffordabilityTier, getRentTier } from '../../services/mortgage'
 import { compareRentVsBuy, type RentComparison } from '../../services/rentVsBuy'
 import { appreciationLabel, hpiNote, showsAppreciation } from '../../utils/hpiNote'
@@ -73,7 +74,7 @@ function RentVsBuyBlock({ entry, inputs }: { entry: HousingDataEntry; inputs: Af
       <div className="flex items-center gap-1 pt-1">
         {buy.downPct.toFixed(1)}% down ({formatCurrency(buy.downPayment)}) and {formatCurrency(buy.closingCosts)} closing costs
         <InfoTip label="About these assumptions">
-          Property tax {formatTaxRate(inputs.propertyTaxRate ?? entry.propertyTaxRate ?? 0, inputs.propertyTaxRate === null && isTaxRateLowerBound(entry.quality))} and insurance {formatCurrency(inputs.annualInsurance ?? entry.annualInsurance ?? 0)} a year.
+          Property tax {formatTaxRate(inputs.propertyTaxRate ?? entry.propertyTaxRate ?? 0, inputs.propertyTaxRate === null && isTaxRateLowerBound(entry.quality), isTaxRateEstimated(entry.quality))} and insurance {formatCurrency(inputs.annualInsurance ?? entry.annualInsurance ?? 0)} a year.
           The ZIP median rent is gross rent and includes utilities; the cost to buy leaves out utilities and upkeep.
           Equity and appreciation are not counted.
         </InfoTip>
@@ -174,9 +175,14 @@ export default function ZipDetail({ entry, affordability, hasIncome, backLabel, 
         )}
         {driveMinutes != null && <DataRow label="Drive to work" value={driveMinutes === 0 ? 'Work ZIP' : `${driveMinutes} min`} info={<InfoTip term="drive-time-estimate" />} />}
         {entry.medianHouseholdIncome != null && <DataRow label="Median household income" value={formatCurrency(entry.medianHouseholdIncome)} />}
-        {isRetirementCommunity(entry.quality) && (
+        {isAgeRestrictedZip(entry.quality) && (
           <div data-testid="age-restricted-note" className="text-sm text-gray-800">
-            Median resident age 65 or older: this ZIP may include 55+ communities where much of the housing is limited to older buyers.
+            Age-restricted (55+) community{AGE_RESTRICTED_ZIPS[entry.zip] ? `: ${AGE_RESTRICTED_ZIPS[entry.zip].community}` : ''}. Much of the housing here is limited to older buyers, so these prices may not apply to you.
+          </div>
+        )}
+        {!isAgeRestrictedZip(entry.quality) && isOlderPopulationZip(entry.quality) && (
+          <div data-testid="older-population-note" className="text-sm text-gray-800">
+            Older population: median age 65 or more. It may include 55+ communities.
           </div>
         )}
         {lowConfidence && (

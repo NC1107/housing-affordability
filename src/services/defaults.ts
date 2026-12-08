@@ -4,6 +4,7 @@ export const DEFAULT_AFFORDABILITY: AffordabilityInputs = {
   annualIncome: null,
   filingStatus: 'single',
   residenceState: null,
+  residenceLocalTax: null,
   tenure: 'buy',
   comfortPct: 30,
   cashForDownPayment: null,

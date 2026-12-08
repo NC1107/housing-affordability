@@ -22,7 +22,7 @@ const noIncomeTax = (name: string, source: string): StateTaxRule => ({
 
 /**
  * Brackets, standard deductions and personal exemptions for a single taxpayer or a joint couple
- * with no dependents. Head of household uses the single column.
+ * with no dependents. Head of household uses the single column unless the rule says otherwise.
  * Amounts are cross-checked against the Tax Foundation 2026 table,
  * https://taxfoundation.org/data/all/state/state-income-tax-rates-2026/
  * and each entry links the state revenue agency as its source.
@@ -104,7 +104,7 @@ export const STATE_TAX_RULES: Record<StateCode, StateTaxRule> = {
     ),
     standardDeduction: NO_AMOUNT,
     personalExemption: pair(15000, 24000),
-    exemptionPhaseOut: { start: pair(30000, 48000), rate: 1 },
+    exemptionPhaseOut: { kind: 'linear', start: pair(30000, 48000), rate: 1 },
   },
   DE: {
     name: 'Delaware',
@@ -241,13 +241,22 @@ export const STATE_TAX_RULES: Record<StateCode, StateTaxRule> = {
   MD: {
     name: 'Maryland',
     taxYear: 2026,
-    source: 'https://www.marylandtaxes.gov/',
+    source: 'https://www.marylandcomptroller.gov/content/dam/mdcomp/tax/forms/worksheets/2025-PV-Worksheet.pdf',
     brackets: pair(
       rows([0, 2], [1000, 3], [2000, 4], [3000, 4.75], [100000, 5], [125000, 5.25], [150000, 5.5], [250000, 5.75], [500000, 6.25], [1000000, 6.5]),
       rows([0, 2], [1000, 3], [2000, 4], [3000, 4.75], [150000, 5], [175000, 5.25], [225000, 5.5], [300000, 5.75], [600000, 6.25], [1200000, 6.5])
     ),
     standardDeduction: pair(3350, 6700),
+    headOfHouseholdDeduction: 6700,
+    headOfHouseholdUsesJointSchedule: true,
     personalExemption: pair(3200, 6400),
+    exemptionPhaseOut: {
+      kind: 'steps',
+      tiers: pair(
+        [{ upTo: 100000, share: 1 }, { upTo: 125000, share: 0.5 }, { upTo: 150000, share: 0.25 }],
+        [{ upTo: 150000, share: 1 }, { upTo: 175000, share: 0.5 }, { upTo: 200000, share: 0.25 }]
+      ),
+    },
   },
   MA: {
     name: 'Massachusetts',

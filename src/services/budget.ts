@@ -1,5 +1,5 @@
 import type { AffordabilityInputs } from '../types'
-import { estimateTakeHome, type TakeHomeEstimate } from './tax'
+import { describeLocalIncomeTax, describeLocalIncomeTaxNote, estimateTakeHome, hasLocalIncomeTax, type TakeHomeEstimate } from './tax'
 
 /** Used when no state is known, so only federal tax and FICA are applied. */
 const NO_INCOME_TAX_STATE = 'TX'
@@ -8,6 +8,11 @@ export interface HousingBudget {
   grossMonthly: number
   takeHome: TakeHomeEstimate
   stateTaxIncluded: boolean
+  /**
+   * What the take-home says about local income tax: the sentence for the home ZIP's locality when it has
+   * one, the state's general note when the home ZIP is unknown, or null where no local tax is known.
+   */
+  localTaxNote: string | null
   /** Highest monthly housing cost a lender would underwrite, from gross income and DTI limits. */
   lenderMaxMonthly: number
   /** Housing cost at comfortPct of take-home pay, never above the lender maximum. */
@@ -43,6 +48,13 @@ export function describeDebtImpact(inputs: AffordabilityInputs): DebtImpact | nu
   return { changesResult: true, reason: 'Your debts are subtracted from the share of income a lender allows, which lowers the maximum. The comfortable budget is a share of take-home pay and does not subtract them.' }
 }
 
+function describeLocalTax(inputs: AffordabilityInputs, gross: number): string | null {
+  if (!inputs.residenceState) return null
+  const id = inputs.residenceLocalTax
+  if (id && hasLocalIncomeTax(id)) return describeLocalIncomeTax(id, gross, gross, inputs.filingStatus)
+  return describeLocalIncomeTaxNote(inputs.residenceState)
+}
+
 function computeBudget(inputs: AffordabilityInputs): HousingBudget | null {
   if (inputs.annualIncome === null || inputs.annualIncome <= 0) return null
   const grossMonthly = inputs.annualIncome / 12
@@ -50,6 +62,7 @@ function computeBudget(inputs: AffordabilityInputs): HousingBudget | null {
     grossIncome: inputs.annualIncome,
     filingStatus: inputs.filingStatus,
     state: inputs.residenceState ?? NO_INCOME_TAX_STATE,
+    localTaxId: inputs.residenceState ? inputs.residenceLocalTax : null,
   })
   const lenderMaxMonthly = lenderMaxMonthlyHousing(grossMonthly, inputs)
   const comfortableMonthly = Math.min(lenderMaxMonthly, takeHome.takeHomeMonthly * (inputs.comfortPct / 100))
@@ -57,6 +70,7 @@ function computeBudget(inputs: AffordabilityInputs): HousingBudget | null {
     grossMonthly,
     takeHome,
     stateTaxIncluded: inputs.residenceState !== null,
+    localTaxNote: describeLocalTax(inputs, inputs.annualIncome),
     lenderMaxMonthly,
     comfortableMonthly,
   }

@@ -5,7 +5,7 @@ import {
   MAX_MARGIN_SHARE,
   MIN_OWNER_OCCUPIED_HOMES,
   MIN_POPULATION,
-  RETIREMENT_MEDIAN_AGE,
+  OLDER_POPULATION_MEDIAN_AGE,
   QUALITY,
   TOP_CODED_HOME_VALUE,
   TOP_CODED_HOME_VALUE_SHOWN,
@@ -21,7 +21,8 @@ import {
   type HpiLevel,
   type RentAdjustment,
 } from '../../src/shared/dataContract'
-import { hasLocalIncomeTax } from '../../src/services/tax/localTax'
+import { isCuratedAgeRestrictedZip } from '../../src/shared/ageRestricted'
+import { resolveLocalTaxId } from '../../src/services/tax/localTax'
 import { rentFactorForState } from './cpi'
 import { NEW_BUYER_COUNTY_RULES, NEW_BUYER_PLACE_RULES, NEW_BUYER_STATE_RULES, newBuyerRate, topCodedEstimate, type RateTrend } from './newBuyerTax'
 import { STATE_BY_FIPS } from './stateFips'
@@ -393,6 +394,15 @@ export function buildCountyByZip(countyText: string): Map<string, string> {
   return new Map([...counties].map(([zip, county]) => [zip, county.geoid]))
 }
 
+const NEW_YORK_CITY_PLACE = '3651000'
+
+/** The five boroughs are counties of one Census place, so ZIPs outside Manhattan would all read "New York". */
+const NEW_YORK_BOROUGHS: Readonly<Record<string, string>> = { '36005': 'Bronx', '36047': 'Brooklyn', '36081': 'Queens', '36085': 'Staten Island' }
+
+function placeName(place: { geoid: string; name: string }, countyFips: string): string {
+  return place.geoid === NEW_YORK_CITY_PLACE ? NEW_YORK_BOROUGHS[countyFips] ?? 'New York' : cleanPlaceName(place.name)
+}
+
 export function buildPlacements(countyText: string, placeText: string): Map<string, Placement> {
   const counties = largestPartByZip(parseRelationshipFile(countyText, 'GEOID_COUNTY_20', 'NAMELSAD_COUNTY_20'))
   const places = largestPartByZip(parseRelationshipFile(placeText, 'GEOID_PLACE_20', 'NAMELSAD_PLACE_20'))
@@ -406,7 +416,7 @@ export function buildPlacements(countyText: string, placeText: string): Map<stri
     placements.set(zip, {
       state,
       countyFips: county.geoid,
-      name: place && placeState ? `${cleanPlaceName(place.name)}, ${placeState}` : `${county.name}, ${state}`,
+      name: place && placeState ? `${placeName(place, county.geoid)}, ${placeState}` : `${county.name}, ${state}`,
       ...(place && placeState ? { placeFips: place.geoid } : {}),
     })
   }
@@ -479,7 +489,7 @@ export function buildHousingRecords(input: BuildInput): HousingRecord[] {
     const quality = qualityBits(values, placement ? {
       value: countyMedians?.value.get(placement.countyFips),
       rent: countyMedians?.rent.get(placement.countyFips),
-    } : undefined) | taxRateBits(taxRates, placement)
+    } : undefined) | taxRateBits(taxRates, placement) | (isCuratedAgeRestrictedZip(zip) ? QUALITY.AGE_RESTRICTED : 0)
     let homeValue = values.medianHomeValue
     if (quality & QUALITY.VALUE_TOP_CODED) {
       homeValue = TOP_CODED_HOME_VALUE_SHOWN
@@ -494,6 +504,7 @@ export function buildHousingRecords(input: BuildInput): HousingRecord[] {
         ? Math.round(values.medianRent * rentFactorForState(rentAdjustment, placement?.state))
         : values.medianRent
     const taxRate = placement ? propertyTaxRate(taxRates, placement) : undefined
+    const localTaxId = placement ? resolveLocalTaxId(placement) : null
 
     records.push({
       ...base,
@@ -504,6 +515,7 @@ export function buildHousingRecords(input: BuildInput): HousingRecord[] {
       ...(selected ? { hpiLevel: selected.level } : {}),
       ...(taxRate !== undefined ? { propertyTaxRate: taxRate } : {}),
       ...(quality !== 0 ? { quality } : {}),
+      ...(localTaxId ? { localTax: localTaxId } : {}),
     })
   }
   return records
@@ -517,7 +529,7 @@ function propertyTaxRate(taxRates: TaxRates | undefined, placement: Placement): 
 
 function taxRateBits(taxRates: TaxRates | undefined, placement: Placement | undefined): number {
   if (!placement) return 0
-  const localTax = hasLocalIncomeTax(placement.countyFips) ? QUALITY.LOCAL_INCOME_TAX : 0
+  const localTax = resolveLocalTaxId(placement) ? QUALITY.LOCAL_INCOME_TAX : 0
   if (!taxRates) return localTax
   if (taxRates.estimatedCounties.has(placement.countyFips)) return localTax | QUALITY.TAX_RATE_ESTIMATED
   return localTax | (taxRates.lowerBoundCounties.has(placement.countyFips) ? QUALITY.TAX_RATE_LOWER_BOUND : 0)
@@ -538,7 +550,7 @@ export function qualityBits(values: AcsRecord, county?: CountyBenchmark): number
   if (uncertain(values.medianHomeValue, values.homeValueMoe) || thinOwnerBase(values) || topCodedAgainstIncome(values) || implausiblyLow(values.medianHomeValue, MIN_PLAUSIBLE_HOME_VALUE, MIN_SHARE_OF_COUNTY_VALUE, county?.value)) bits |= QUALITY.LOW_VALUE_PRECISION
   if (uncertain(values.medianRent, values.rentMoe) || implausiblyLow(values.medianRent, MIN_PLAUSIBLE_RENT, MIN_SHARE_OF_COUNTY_RENT, county?.rent)) bits |= QUALITY.LOW_RENT_PRECISION
   if (values.population !== null && values.population < MIN_POPULATION) bits |= QUALITY.TINY_POPULATION
-  if (values.medianAge != null && values.medianAge >= RETIREMENT_MEDIAN_AGE) bits |= QUALITY.RETIREMENT_AGE
+  if (values.medianAge != null && values.medianAge >= OLDER_POPULATION_MEDIAN_AGE) bits |= QUALITY.OLDER_POPULATION
   if (values.medianHomeValue !== null && values.medianHomeValue >= TOP_CODED_HOME_VALUE) bits |= QUALITY.VALUE_TOP_CODED
   if (values.medianRent !== null && values.medianRent >= TOP_CODED_RENT) bits |= QUALITY.RENT_TOP_CODED
   return bits

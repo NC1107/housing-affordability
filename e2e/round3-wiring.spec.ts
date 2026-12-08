@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures'
+import { takeHomeMonthly } from './helpers'
 
 const dialogOf = (page: import('playwright/test').Page) => page.getByRole('dialog')
 const PRICE = /Comfortable price[\s\S]*?(\$[\d,]+)/
@@ -40,15 +41,25 @@ test.describe('Share links and guide links', () => {
     await expect(table).toContainText('80301')
   })
 
-  test('a flagged home ZIP adds the local income tax note to the take-home breakdown', async ({ page }) => {
-    await page.goto('/?inc=150000&fst=MD&cur=20601')
-    await page.getByRole('button', { name: /Show tax breakdown/ }).click()
+  test('a home ZIP with a local income tax adds a line to the take-home breakdown and lowers take-home', async ({ page }) => {
+    await page.goto('/?inc=150000&fst=MD')
+    const without = await takeHomeMonthly(page)
     await expect(page.getByTestId('local-income-tax-note')).toContainText('Maryland counties')
+    await page.goto('/?inc=150000&fst=MD&cur=21201')
+    await expect(page.getByTestId('take-home')).toBeVisible({ timeout: 20000 })
+    await page.getByRole('button', { name: /Show tax breakdown/ }).click()
+    await expect(page.getByTestId('take-home')).toContainText('Local income tax (Baltimore City', { timeout: 20000 })
+    expect(await takeHomeMonthly(page)).toBeLessThan(without)
   })
 
-  test('a ZIP with an older population says so without claiming an age restriction', async ({ page }) => {
+  test('a curated age-restricted ZIP says so on its detail card', async ({ page }) => {
+    await page.goto('/?inc=150000&view=zip&state=AZ&zip=85373')
+    await expect(page.getByTestId('age-restricted-note')).toContainText('55+')
+  })
+
+  test('an older-population ZIP says so without claiming an age restriction', async ({ page }) => {
     await page.goto('/?inc=150000&view=zip&state=AZ&zip=85118')
-    await expect(page.getByTestId('age-restricted-note')).toContainText('Median resident age 65 or older')
-    await expect(page.getByTestId('age-restricted-note')).not.toContainText('Age-restricted')
+    await expect(page.getByTestId('older-population-note')).toContainText('Older population: median age 65 or more')
+    await expect(page.getByTestId('age-restricted-note')).toHaveCount(0)
   })
 })

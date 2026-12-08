@@ -131,14 +131,51 @@ describe('local costs and quality flags in the shipped data', () => {
   it('flags ZIPs in counties with a local income tax that take-home leaves out', () => {
     const flagged = (zip: string) => isLocalIncomeTaxZip(records.find((r) => r.zip === zip)!.quality)
     for (const zip of ['20878', '21201', '20745', '10001', '11201']) expect(flagged(zip), zip).toBe(true)
-    for (const zip of ['43207', '77002', '22201', '10583']) expect(flagged(zip), zip).toBe(false)
+    for (const zip of ['77002', '22201', '10583']) expect(flagged(zip), zip).toBe(false)
+    for (const zip of ['48201', '19103', '43207', '64105']) expect(flagged(zip), zip).toBe(true)
+  })
+
+  it('prices Harper Woods, Miami-Dade and the District of Columbia at their cited rates', () => {
+    const rate = (zip: string) => records.find((r) => r.zip === zip)!.propertyTaxRate!
+    expect(rate('48225')).toBeGreaterThan(3.5)
+    expect(rate('20011')).toBeGreaterThan(0.7)
+    expect(rate('20011')).toBeLessThan(0.78)
+  })
+
+  it('names the borough for New York City ZIPs outside Manhattan', () => {
+    const name = (zip: string) => records.find((r) => r.zip === zip)!.name
+    expect(name('10468')).toBe('Bronx, NY')
+    expect(name('11215')).toBe('Brooklyn, NY')
+    expect(name('11375')).toBe('Queens, NY')
+    expect(name('10301')).toBe('Staten Island, NY')
+    expect(name('10001')).toBe('New York, NY')
+  })
+
+  it('names the local income tax locality of a ZIP', () => {
+    const id = (zip: string) => records.find((r) => r.zip === zip)!.localTax
+    expect(id('48201')).toBe('2622000')
+    expect(id('21201')).toBe('24510')
+    expect(id('11215')).toBe('36047')
+    expect(id('10468')).toBe('36005')
+    expect(id('19103')).toBe('42101')
+    expect(id('43215')).toBe('39')
+    expect(id('49503')).toBe('2634000')
+    expect(id('77002')).toBeUndefined()
   })
 
   it('flags thin business-district ZIPs and retirement communities', () => {
     const quality = (zip: string) => records.find((r) => r.zip === zip)!.quality ?? 0
     expect(quality('20006') & QUALITY.LOW_VALUE_PRECISION).toBeTruthy()
-    for (const zip of ['08759', '85351', '32162', '92637']) expect(quality(zip) & QUALITY.RETIREMENT_AGE, zip).toBeTruthy()
-    expect(quality('10001') & QUALITY.RETIREMENT_AGE).toBe(0)
+    for (const zip of ['08759', '85351', '85373', '85375', '32162', '92637', '08757']) expect(quality(zip) & QUALITY.AGE_RESTRICTED, zip).toBeTruthy()
+    expect(quality('10001') & QUALITY.AGE_RESTRICTED).toBe(0)
+  })
+
+  it('marks an older population by median age without calling it age-restricted', () => {
+    const quality = (zip: string) => records.find((r) => r.zip === zip)!.quality ?? 0
+    for (const zip of ['41845', '49961', '13333', '85118']) {
+      expect(quality(zip) & QUALITY.OLDER_POPULATION, zip).toBeTruthy()
+      expect(quality(zip) & QUALITY.AGE_RESTRICTED, zip).toBe(0)
+    }
   })
 
   it('flags ZIPs in counties with a top-coded median tax as a lower bound', () => {

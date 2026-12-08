@@ -4,7 +4,7 @@ import { calculateFullMonthlyPayment, getAffordabilityTier, getRentTier } from '
 import { getHousingBudget } from './budget'
 import { DEFAULT_AFFORDABILITY } from './defaults'
 import { effectiveCosts, FALLBACK_LOCAL_COSTS, type LocalCosts } from './localCosts'
-import { isReliable, isRetirementCommunity, isTopCoded } from '../shared/dataContract'
+import { isAgeRestrictedZip, isReliable, isTopCoded } from '../shared/dataContract'
 import type { FilingStatus } from './tax'
 
 export const METRO_INCOMES = [50_000, 75_000, 100_000, 150_000] as const
@@ -182,7 +182,7 @@ function toPicks(zips: MetroZip[], field: 'medianHomeValue' | 'medianRent'): Can
         value,
         costs: { propertyTaxRate: zip.propertyTaxRate, annualInsurance: zip.annualInsurance, quality: zip.quality },
         topCoded: isTopCoded(zip.quality, kind),
-        reliable: isReliable(zip.quality, kind) && !(kind === 'value' && isRetirementCommunity(zip.quality)),
+        reliable: isReliable(zip.quality, kind) && !(kind === 'value' && isAgeRestrictedZip(zip.quality)),
       })
     }
   }

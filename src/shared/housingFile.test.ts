@@ -17,9 +17,9 @@ import { computeAreaStats } from './housingStats'
 const meta: DataMeta = { acsVintage: 2024, hpiYear: 2025, fetchedAt: '2026-01-01', sources: [] }
 
 const records: HousingRecord[] = [
-  { zip: '10001', lat: 40.7506, lon: -73.9972, state: 'NY', name: 'New York, NY', medianHomeValue: 900000, medianRent: 3000, medianHouseholdIncome: 90000, appreciation5yr: 12.5, hpiLevel: 'zip5' },
+  { zip: '10001', lat: 40.7506, lon: -73.9972, state: 'NY', name: 'New York, NY', medianHomeValue: 900000, medianRent: 3000, medianHouseholdIncome: 90000, appreciation5yr: 12.5, hpiLevel: 'zip5', localTax: '36061' },
   { zip: '00501', lat: 40.8154, lon: -73.0451, state: 'NY', name: 'Holtsville, NY', medianHomeValue: null, medianRent: 1500 },
-  { zip: '10002', lat: 40.7157, lon: -73.9863, state: 'NY', name: 'New York, NY', medianHomeValue: 800000, medianRent: null, hpiLevel: 'zip3' },
+  { zip: '10002', lat: 40.7157, lon: -73.9863, state: 'NY', name: 'New York, NY', medianHomeValue: 800000, medianRent: null, hpiLevel: 'zip3', localTax: '36061' },
   { zip: '77002', lat: 29.75, lon: -95.36, state: 'TX', name: 'Houston, TX', medianHomeValue: 300000, medianRent: 1500, propertyTaxRate: 1.62, quality: 5 },
   { zip: '99999', lat: 64.5, lon: -165.25, medianHomeValue: null, medianRent: null },
 ]
@@ -35,6 +35,8 @@ describe('state file', () => {
     expect('medianHouseholdIncome' in decoded[2]).toBe(false)
     expect('propertyTaxRate' in decoded[1]).toBe(false)
     expect('quality' in decoded[1]).toBe(false)
+    expect('localTax' in decoded[0]).toBe(false)
+    expect(decoded[2].localTax).toBe('36061')
   })
 
   it('stores each name once and repeats only an index delta', () => {
@@ -62,6 +64,7 @@ describe('state file', () => {
     expect(() => decodeStateFile({ ...file, lonDeltas: file.lonDeltas.slice(1) })).toThrow(/lonDeltas/)
     expect(() => decodeStateFile({ ...file, state: [7, 0, 0, 0, 0] })).toThrow(/out of range/)
     expect(() => decodeStateFile({ ...file, hpiLevels: ['zip9'] })).toThrow(/HPI level/)
+    expect(() => decodeStateFile({ ...file, localTax: [9, 0, 0, 0, 0] })).toThrow(/out of range/)
   })
 })
 

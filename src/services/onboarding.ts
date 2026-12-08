@@ -1,5 +1,5 @@
 import type { AffordabilityInputs, AffordabilityTier, TierEntry } from '../types'
-import { isReliable, isRetirementCommunity, isTopCoded } from '../shared/dataContract'
+import { isAgeRestrictedZip, isReliable, isTopCoded } from '../shared/dataContract'
 import { getHousingBudget } from './budget'
 import { reachableZips } from './commute'
 import type { LocalCosts } from './localCosts'
@@ -158,7 +158,7 @@ export function toShares(counts: Pick<TierCounts, 'withData' | 'affordable' | 's
 }
 
 function isReliableValue(entry: TierEntry, kind: 'value' | 'rent'): boolean {
-  return isReliable(entry.quality, kind) && !isTopCoded(entry.quality, kind) && !(kind === 'value' && isRetirementCommunity(entry.quality))
+  return isReliable(entry.quality, kind) && !isTopCoded(entry.quality, kind) && !(kind === 'value' && isAgeRestrictedZip(entry.quality))
 }
 
 function cityOf(entry: TierEntry): string {

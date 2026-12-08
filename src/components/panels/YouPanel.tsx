@@ -77,7 +77,7 @@ function Segmented<T extends string | number>({ label, value, options, onChange 
   )
 }
 
-export function TakeHomeCard({ budget, localTaxNote = null }: { budget: HousingBudget | null; localTaxNote?: string | null }) {
+export function TakeHomeCard({ budget }: { budget: HousingBudget | null }) {
   const [open, setOpen] = useState(false)
   if (!budget) {
     return (
@@ -116,6 +116,7 @@ export function TakeHomeCard({ budget, localTaxNote = null }: { budget: HousingB
             ['Federal income tax', `${formatCurrency(takeHome.federal)}/yr`],
             ['Social Security and Medicare', `${formatCurrency(payroll)}/yr`],
             ['State income tax', budget.stateTaxIncluded ? `${formatCurrency(takeHome.state)}/yr` : 'not included'],
+            ...(takeHome.localTax ? [[`Local income tax (${takeHome.localTax.name})${takeHome.localTax.approximate ? ', estimate' : ''}`, `${takeHome.localTax.approximate ? 'about ' : ''}${formatCurrency(takeHome.localTax.annual)}/yr`] as const] : []),
             ...(takeHome.statePayroll > 0 ? [['California SDI (1.3%)', `${formatCurrency(takeHome.statePayroll)}/yr`] as const] : []),
           ] as const).map(([term, value]) => (
             <div key={term} className="flex justify-between">
@@ -125,7 +126,7 @@ export function TakeHomeCard({ budget, localTaxNote = null }: { budget: HousingB
           ))}
         </dl>
       )}
-      {localTaxNote && <p data-testid="local-income-tax-note" className="mt-1 text-xs text-gray-700">{localTaxNote}</p>}
+      {!takeHome.localTax && budget.localTaxNote && <p data-testid="local-income-tax-note" className="mt-1 text-xs text-gray-700">{budget.localTaxNote}</p>}
     </div>
   )
 }

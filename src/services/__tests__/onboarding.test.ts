@@ -162,7 +162,7 @@ describe('computeStanding', () => {
     it('skips ZIPs with unreliable or top-coded figures', () => {
       const inputs = makeInputs()
       const first = computeStanding(inputs, ENTRIES)!.areas[0].zip
-      for (const quality of [QUALITY.LOW_VALUE_PRECISION, QUALITY.VALUE_TOP_CODED, QUALITY.TINY_POPULATION, QUALITY.RETIREMENT_AGE]) {
+      for (const quality of [QUALITY.LOW_VALUE_PRECISION, QUALITY.VALUE_TOP_CODED, QUALITY.TINY_POPULATION, QUALITY.AGE_RESTRICTED]) {
         const flagged = ENTRIES.map((e) => (e.zip === first ? { ...e, quality } : e))
         expect(computeStanding(inputs, flagged)!.areas.map((a) => a.zip)).not.toContain(first)
       }

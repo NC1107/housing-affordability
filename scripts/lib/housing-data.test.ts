@@ -419,9 +419,9 @@ describe('ACS quality flags', () => {
   })
 
   it('flags top-coded values and stores them as the stated lower bound', () => {
-    expect(qualityBits(row({ medianHomeValue: 2000001, homeValueMoe: null, medianRent: 3501, rentMoe: null }))).toBe(QUALITY.VALUE_TOP_CODED | QUALITY.RENT_TOP_CODED)
+    expect(qualityBits(row({ medianHomeValue: 2000001, homeValueMoe: null, medianRent: 3501, rentMoe: null, medianHouseholdIncome: 250001 }))).toBe(QUALITY.VALUE_TOP_CODED | QUALITY.RENT_TOP_CODED)
     const [record] = buildHousingRecords({
-      acs: new Map([['90210', row({ medianHomeValue: 2000001, homeValueMoe: null, medianRent: 3501, rentMoe: null })]]),
+      acs: new Map([['90210', row({ medianHomeValue: 2000001, homeValueMoe: null, medianRent: 3501, rentMoe: null, medianHouseholdIncome: 250001 })]]),
       hpi: { zip5: new Map([['90210', { 2020: 100, 2022: 100, 2025: 150 }]]), zip3: new Map(), county: new Map(), cbsa: new Map(), state: new Map() },
       placements: new Map([['90210', { state: 'CA', countyFips: '06037' }]]),
       centroids: new Map([['90210', { lat: 34, lon: -118 }]]),

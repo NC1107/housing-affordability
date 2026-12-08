@@ -1,4 +1,5 @@
 ---
+import PageLayout from '../layouts/PageLayout.astro'
 import { readDataMeta } from '../data/dataMeta'
 import { readHousingData } from '../data/housingFile'
 import { DEFAULT_COMMUTE_MINUTES, MAX_COMMUTE_MINUTES, MIN_COMMUTE_MINUTES } from '../services/commute'
@@ -10,7 +11,7 @@ import { STATE_NAMES } from '../utils/stateNames'
 
 const meta = readDataMeta()
 const { records } = readHousingData()
-if (!meta.localCosts) throw new Error('The home guide needs the local cost tables in the housing data')
+if (!meta.localCosts) throw new Error('The guide needs the local cost tables in the housing data')
 const f = computeGuideFigures(records, meta.localCosts)
 const { example, tax, insurance, rentVsBuy } = f
 
@@ -25,8 +26,13 @@ const SAMPLE_PRICE = 300_000
 const yearlyTax = (ratePct: number) => (SAMPLE_PRICE * ratePct) / 100
 ---
 
-<section id="guide" aria-labelledby="guide-title" data-testid="home-guide" class="page-prose mx-auto max-w-3xl px-4 py-12">
-  <h2 id="guide-title" class="!mt-0">How AffordZip finds the ZIP codes you can afford</h2>
+<PageLayout
+  title="How AffordZip finds the ZIP codes you can afford"
+  description="How AffordZip turns your income, debts and cash into a comfortable budget, a lender maximum and a tier for every ZIP code, with the figures behind each step."
+  path="/guide"
+>
+<div data-testid="home-guide">
+  <h1>How AffordZip finds the ZIP codes you can afford</h1>
   <p>
     AffordZip compares your budget with the median home value and rent of {formatNumber(f.zipCount)} ZIP codes, {formatNumber(f.zipsWithValue)} of which have a home value; the rest have only a rent.
     Every figure on this page comes from the same public Census and FHFA data and the same formulas the map uses.
@@ -119,4 +125,5 @@ const yearlyTax = (ratePct: number) => (SAMPLE_PRICE * ratePct) / 100
   <p>
     To compare whole regions, read the <a href="/metro">metro guides</a> for the {TOP_METRO_CBSA_CODES.length} largest metros, or the <a href="/methodology">methodology</a> for every formula and its limits.
   </p>
-</section>
+</div>
+</PageLayout>

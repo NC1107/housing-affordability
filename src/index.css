@@ -108,13 +108,6 @@ html:not([data-input='keyboard']) [data-sheet-handle]:focus-visible {
   outline-color: var(--color-blue-400);
 }
 
-/* On a phone the tool owns the screen; the guide below it opens only when asked for. */
-html[data-tool-lock],
-html[data-tool-lock] body {
-  overflow: hidden;
-  overscroll-behavior: none;
-}
-
 .skip-link {
   position: absolute;
   left: 0.5rem;
@@ -159,6 +152,12 @@ html[data-tool-lock] body {
     linear-gradient(to left, var(--color-white) 30%, transparent) 100% 0 / 2rem 100% no-repeat local,
     linear-gradient(to right, rgb(0 0 0 / 0.14), transparent) 0 0 / 0.75rem 100% no-repeat scroll,
     linear-gradient(to left, rgb(0 0 0 / 0.14), transparent) 100% 0 / 0.75rem 100% no-repeat scroll;
+}
+
+html:has(body.tool-page),
+body.tool-page {
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
 body.tool-page {

@@ -56,6 +56,15 @@ export function GuidedSetupButton({ onClick }: { onClick: () => void }) {
   )
 }
 
+/** The quiet form for someone who has already been through the setup; it takes no row of its own. */
+export function RedoGuidedSetupLink({ onClick, className = '' }: { onClick: () => void; className?: string }) {
+  return (
+    <button type="button" onClick={onClick} className={`touch-target inline-flex items-center rounded text-xs font-medium text-gray-600 underline-offset-2 hover:text-gray-900 hover:underline ${className}`}>
+      Redo guided setup
+    </button>
+  )
+}
+
 function Segmented<T extends string | number>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void }) {
   const labelId = `seg-${label.replace(/\W+/g, '-').toLowerCase()}`
   return (

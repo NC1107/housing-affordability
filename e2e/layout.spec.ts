@@ -216,6 +216,14 @@ test.describe('Phone sheet', () => {
     await page.goto('/?inc=85000')
     await handle(page).click()
     await expect(sheet(page)).toHaveAttribute('data-snap', 'half')
+    // The sheet still slides for 300ms after the snap attribute changes, and a grip measured mid-slide makes the fling too slow to count.
+    let previousTop = -1
+    await expect.poll(async () => {
+      const top = (await handle(page).boundingBox())!.y
+      const settled = top === previousTop
+      previousTop = top
+      return settled
+    }).toBe(true)
     const grip = (await handle(page).boundingBox())!
     await page.mouse.move(grip.x + grip.width / 2, grip.y + 10)
     await page.mouse.down()

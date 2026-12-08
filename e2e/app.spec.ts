@@ -17,7 +17,7 @@ test.describe('App loads and renders', () => {
     await expect(page.getByText('Enter your annual income to see which ZIPs fit your budget.')).toBeVisible({ timeout: 20000 })
     await expect(page.getByLabel(/Work ZIP code/)).toBeVisible()
     await expect(page.getByLabel(INCOME_LABEL)).toHaveValue('')
-    await expect(page.getByRole('button', { name: 'Start guided setup' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Redo guided setup' })).toBeVisible()
   })
 
   test('renders a MapLibre map with OpenFreeMap attribution', async ({ page }) => {

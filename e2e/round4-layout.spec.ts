@@ -51,7 +51,6 @@ test.describe('Keyboard focus stays in view on a phone and a tablet', () => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height })
       await page.goto('/?inc=85000')
       await expect(page.getByTestId('sheet-peek')).toContainText('ZIPs', { timeout: 20000 })
-      await expect(page.locator('[data-guide-area]')).toHaveAttribute('inert', '')
       const offscreen: string[] = []
       const seen = new Set<string>()
       for (let i = 0; i < 40; i++) {
@@ -72,20 +71,11 @@ test.describe('Keyboard focus stays in view on a phone and a tablet', () => {
       expect(seen.size).toBeGreaterThan(3)
     })
   }
-
-  test('the guide is reachable again once it is opened', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 })
-    await page.goto('/#guide')
-    await expect(page.getByTestId('home-guide')).toBeInViewport()
-    await expect(page.locator('[data-guide-area]')).not.toHaveAttribute('inert', '')
-    await page.getByRole('link', { name: 'Back to map' }).click()
-    await expect(page.locator('[data-guide-area]')).toHaveAttribute('inert', '')
-  })
 })
 
 test.describe('Content pages never scroll sideways at 360', () => {
   test.use({ viewport: { width: 360, height: 740 } })
-  const PATHS = ['/methodology', '/sources', '/about', '/privacy', '/terms', '/glossary', '/metro', '/metro/baltimore-md']
+  const PATHS = ['/methodology', '/sources', '/about', '/privacy', '/terms', '/glossary', '/metro', '/metro/baltimore-md', '/guide']
   for (const path of PATHS) {
     test(path, async ({ page }) => {
       await page.goto(path)
@@ -93,4 +83,33 @@ test.describe('Content pages never scroll sideways at 360', () => {
       expect(overflow.scroll).toBeLessThanOrEqual(overflow.client)
     })
   }
+})
+
+test.describe('The home page is exactly one screen', () => {
+  const VIEWPORTS = [
+    { width: 1440, height: 900 },
+    { width: 1024, height: 768 },
+    { width: 768, height: 1024 },
+    { width: 390, height: 844 },
+    { width: 844, height: 390 },
+  ]
+  for (const viewport of VIEWPORTS) {
+    test(`has no page scroll at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+      await page.setViewportSize(viewport)
+      await page.addInitScript(() => window.localStorage.setItem('affordzip:onboarding-done', '1'))
+      await page.goto('/?inc=85000')
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+      const extent = await page.evaluate(() => ({ scroll: document.documentElement.scrollHeight, client: document.documentElement.clientHeight }))
+      expect(extent.scroll).toBeLessThanOrEqual(extent.client)
+      await page.mouse.wheel(0, 800)
+      expect(await page.evaluate(() => window.scrollY)).toBe(0)
+    })
+  }
+
+  test('the guide lives at /guide and the old /#guide link lands there', async ({ page }) => {
+    await page.goto('/#guide')
+    await expect(page).toHaveURL(/\/guide$/)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('How AffordZip finds the ZIP codes you can afford')
+    await expect(page.getByTestId('home-guide')).toContainText('lender maximum')
+  })
 })

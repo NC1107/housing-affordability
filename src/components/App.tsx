@@ -8,7 +8,7 @@ import ThemeButton from './ThemeButton'
 import CopyLinkButton from './CopyLinkButton'
 import ErrorBoundary from './ErrorBoundary'
 import AreaPanel, { type AreaTab } from './panels/AreaPanel'
-import YouPanel, { GuidedSetupButton, TakeHomeCard } from './panels/YouPanel'
+import YouPanel, { GuidedSetupButton, RedoGuidedSetupLink, TakeHomeCard } from './panels/YouPanel'
 import ZipDetail from './panels/ZipDetail'
 import BottomSheet, { type BottomSheetHandle, type Snap } from './layout/BottomSheet'
 import { TabList, TabPanel, type TabDef } from './layout/Tabs'
@@ -16,7 +16,7 @@ import TopBar, { ShareButton, Stepper, type StepId, type StepState } from './lay
 import ZipSearch from './layout/ZipSearch'
 import { defaultOnboardingSlot } from './onboarding/defaultSlot'
 import { resolveTaxState } from '../services/taxState'
-import { computeStanding, shouldShowOnboarding } from '../services/onboarding'
+import { computeStanding, isOnboardingDone, shouldShowOnboarding } from '../services/onboarding'
 import type { OnboardingAction, OnboardingResult } from './onboarding/Onboarding'
 import type { AppProps } from './onboardingSlot'
 import { applyShareState, buildShareUrl, decodeShareState, describeShareContents, encodeShareState, type ShareState } from '../utils/urlState'
@@ -25,7 +25,6 @@ import { readSessionInputs, saveSessionInputs } from '../utils/sessionInputs'
 import { escapeOwnedElsewhere } from '../utils/escapeOwner'
 import { readCapturedSearch, reloadOnShareLink } from '../utils/capturedSearch'
 import { useDataRetry } from '../hooks/useDataRetry'
-import { useToolScrollLock } from '../hooks/useToolScrollLock'
 import { formatCurrency, formatNumber } from '../utils/format'
 import { isTextEntry, trackInputModality } from '../utils/dom'
 import { stateName } from '../utils/stateNames'
@@ -152,6 +151,11 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [compareZips, setCompareZips] = useState<string[]>(() => initialShare.compare ?? [])
   const [onboardingOpen, setOnboardingOpen] = useState(() => shouldShowOnboarding({ search: readCapturedSearch() }, safeLocalStorage()))
+  const [onboardingDone, setOnboardingDone] = useState(() => isOnboardingDone(safeLocalStorage()))
+  useEffect(() => {
+    // The dialog records completion when it closes, so reading storage then picks up a finish or skip in this session.
+    if (!onboardingOpen) setOnboardingDone(isOnboardingDone(safeLocalStorage()))
+  }, [onboardingOpen])
   const sheetRef = useRef<BottomSheetHandle>(null)
   const mainRef = useRef<HTMLElement>(null)
   const areaHeadingRef = useRef<HTMLHeadingElement>(null)
@@ -287,7 +291,10 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   }, [scopeEntries, scopeTiers, showUnaffordable, settledHasIncome])
 
   useEffect(() => reloadOnShareLink(), [])
-  useToolScrollLock(narrow)
+  useEffect(() => {
+    // The guide used to sit below the map at /#guide; a fragment is never sent to the server, so old links are redirected here.
+    if (window.location.hash === '#guide') window.location.replace('/guide')
+  }, [])
   const retryData = useDataRetry(failed)
 
   useEffect(() => {
@@ -827,7 +834,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       commuteAvailable={commuteAvailable}
       currentZip={currentZip}
       onCurrentZip={setCurrentZip}
-      onStartGuidedSetup={narrow ? undefined : () => setOnboardingOpen(true)}
+      onStartGuidedSetup={narrow || onboardingDone ? undefined : () => setOnboardingOpen(true)}
     />
   )
 
@@ -1146,7 +1153,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
                     )}
                   </TabPanel>
                   <TabPanel idPrefix="sheet" id="options" active={sheetTab === 'options'} className="space-y-4 p-4">
-                    <GuidedSetupButton onClick={() => setOnboardingOpen(true)} />
+                    {!onboardingDone && <GuidedSetupButton onClick={() => setOnboardingOpen(true)} />}
                     <CopyLinkButton getShare={getShare} />
                     <nav aria-label="About" className="rounded-xl border border-gray-200">
                       <h2 className="px-3 pt-3 text-sm font-semibold text-gray-900">About</h2>
@@ -1160,6 +1167,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
                     </nav>
                     <p className="text-xs text-gray-700">{SITE.disclaimer}</p>
                     {sourceLine && <p className="text-xs text-gray-700">{sourceLine}</p>}
+                    {onboardingDone && <RedoGuidedSetupLink onClick={() => setOnboardingOpen(true)} className="-mx-1 px-1" />}
                   </TabPanel>
                 </>
               )}
@@ -1183,7 +1191,10 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       <main id="main" tabIndex={-1} className="flex min-h-0 flex-1 outline-none">
         <section aria-labelledby="you-title" className="flex w-[var(--column-left)] shrink-0 flex-col border-r border-gray-200 bg-white">
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4">
-            <h2 id="you-title" tabIndex={-1} className="text-base font-bold text-gray-900 outline-none">You</h2>
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 id="you-title" tabIndex={-1} className="text-base font-bold text-gray-900 outline-none">You</h2>
+              {onboardingDone && <RedoGuidedSetupLink onClick={() => setOnboardingOpen(true)} />}
+            </div>
             {youPanel}
           </div>
           <div className="shrink-0 border-t border-gray-200 bg-white p-3">

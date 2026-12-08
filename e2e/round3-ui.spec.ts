@@ -18,7 +18,6 @@ test.describe('Phone', () => {
     await page.goto('/')
     await page.getByRole('button', { name: 'Skip' }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
-    await expect(page.locator('html')).toHaveAttribute('data-tool-lock', '')
     await page.locator('[data-sheet-handle]').click()
     await expect(page.getByRole('region', { name: 'Results panel' })).not.toHaveAttribute('data-snap', 'peek')
     await expect(page.getByLabel(INCOME_LABEL)).toBeFocused()
@@ -38,17 +37,14 @@ test.describe('Phone', () => {
     expect(box.height).toBeGreaterThanOrEqual(43)
   })
 
-  test('the guide opens from Options, scrolls, and Back to map returns to the locked tool', async ({ page }) => {
+  test('the guide opens from Options as its own page', async ({ page }) => {
     await page.addInitScript(() => window.localStorage.setItem('affordzip:onboarding-done', '1'))
     await page.goto('/')
     await page.locator('[data-sheet-handle]').click()
     await page.getByRole('tab', { name: 'Options' }).click()
     await page.getByRole('navigation', { name: 'About' }).getByRole('link', { name: 'Guide', exact: true }).click()
-    await expect(page.locator('html')).not.toHaveAttribute('data-tool-lock', '')
-    await expect(page.getByTestId('home-guide')).toBeInViewport()
-    await page.getByRole('link', { name: 'Back to map' }).click()
-    await expect(page.locator('html')).toHaveAttribute('data-tool-lock', '')
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
+    await expect(page).toHaveURL(/\/guide$/)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   })
 
   test('the sheet handle names what activating it does', async ({ page }) => {

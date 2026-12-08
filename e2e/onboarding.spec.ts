@@ -159,10 +159,15 @@ test.describe('Onboarding', () => {
     await expect(page.getByLabel(/Work ZIP code/)).toHaveValue('80202')
   })
 
-  test('Start guided setup reopens it after it was skipped', async ({ page }) => {
+  test('Redo guided setup replaces the big button once it was skipped, in the same session', async ({ page }) => {
     await page.goto('/')
+    await expect(page.getByRole('button', { name: 'Start guided setup' })).toHaveCount(1)
+    await expect(page.getByRole('button', { name: 'Redo guided setup' })).toHaveCount(0)
     await dialogOf(page).getByRole('button', { name: 'Skip', exact: true }).click()
-    await page.getByRole('button', { name: 'Start guided setup' }).click()
+    await expect(page.getByRole('button', { name: 'Start guided setup' })).toHaveCount(0)
+    const redo = page.getByRole('button', { name: 'Redo guided setup' })
+    expect((await redo.boundingBox())!.height).toBeLessThan(32)
+    await redo.click()
     await expect(dialogOf(page)).toBeVisible()
     await expect(dialogOf(page).getByRole('heading', { name: 'Your income' })).toBeVisible()
   })
@@ -170,7 +175,7 @@ test.describe('Onboarding', () => {
   test.describe('on a phone', () => {
     test.use({ viewport: { width: 390, height: 800 }, hasTouch: true })
 
-    test('fits the screen, and Start guided setup lives in the Options tab', async ({ page }) => {
+    test('fits the screen, and Redo guided setup lives in the Options tab', async ({ page }) => {
       await page.goto('/')
       const box = (await dialogOf(page).boundingBox())!
       expect(box.x).toBeGreaterThanOrEqual(0)
@@ -179,7 +184,7 @@ test.describe('Onboarding', () => {
       await dialogOf(page).getByRole('button', { name: 'Skip', exact: true }).click()
       await page.getByRole('region', { name: 'Results panel' }).getByRole('button', { name: /results panel|income field/i }).click()
       await page.getByRole('tab', { name: 'Options' }).click()
-      await page.getByRole('button', { name: 'Start guided setup' }).click()
+      await page.getByRole('button', { name: 'Redo guided setup' }).click()
       await expect(dialogOf(page)).toBeVisible()
     })
   })

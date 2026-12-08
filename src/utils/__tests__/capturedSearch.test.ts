@@ -19,11 +19,11 @@ describe('share parameter capture', () => {
     expect(run('?inc=90000', '')).toEqual({ captured: '?inc=90000', url: '/' })
   })
 
-  it('leaves a plain anchor such as #guide alone', () => {
-    expect(run('', '#guide')).toEqual({ captured: '', url: undefined })
+  it('leaves a plain anchor such as #top alone', () => {
+    expect(run('', '#top')).toEqual({ captured: '', url: undefined })
   })
 
   it('keeps a plain anchor when only the query carried the share state', () => {
-    expect(run('?inc=90000', '#guide')).toEqual({ captured: '?inc=90000', url: '/#guide' })
+    expect(run('?inc=90000', '#top')).toEqual({ captured: '?inc=90000', url: '/#top' })
   })
 })

@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures'
 import { shareParams } from './helpers'
 
-const STATIC_PAGES = ['/methodology', '/sources', '/glossary', '/about', '/privacy', '/terms']
+const STATIC_PAGES = ['/guide', '/methodology', '/sources', '/glossary', '/about', '/privacy', '/terms']
 const DISCLAIMER = 'Estimates only, not financial, lending or legal advice.'
 
 test.describe('Static pages and head', () => {
@@ -30,8 +30,11 @@ test.describe('Static pages and head', () => {
     await expect(page.getByRole('link', { name: /Open Database License/ }).first()).toBeVisible()
   })
 
-  test('the home page server-renders the guide below the tool', async ({ page }) => {
-    await page.goto('/')
+  test('the guide page is server-rendered with one h1 and is in the sitemap', async ({ page, request }) => {
+    await page.goto('/guide')
+    await expect(page).toHaveTitle(/How AffordZip finds the ZIP codes you can afford \| AffordZip/)
+    await expect(page.locator('h1')).toHaveCount(1)
+    expect(await (await request.get('/sitemap-0.xml')).text()).toContain('https://affordzip.com/guide')
     const guide = page.getByTestId('home-guide')
     await expect(guide).toContainText('How the budget is set')
     await expect(guide).toContainText('lender maximum')

@@ -35,6 +35,16 @@ export function shouldShowOnboarding(location: Pick<Location, 'search'>, storage
   }
 }
 
+/** True once the visitor finished or skipped the guided setup on this device. Unreadable storage counts as done, since the full button would have nothing to offer a visitor who cannot be remembered. */
+export function isOnboardingDone(storage: ReadableStorage | null): boolean {
+  if (!storage) return true
+  try {
+    return storage.getItem(ONBOARDING_STORAGE_KEY) !== null
+  } catch {
+    return true
+  }
+}
+
 /** Records that onboarding was finished or skipped. Nothing else about the visitor is stored. */
 export function markOnboardingDone(storage: WritableStorage | null): void {
   try {

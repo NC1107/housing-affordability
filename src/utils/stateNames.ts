@@ -1,9 +1,5 @@
-/**
- * US State Abbreviations Lookup
- * For expanding state codes (e.g., "NC") to full names (e.g., "North Carolina")
- */
 
-export const STATE_ABBREVIATIONS: Record<string, string> = {
+export const STATE_NAMES: Record<string, string> = {
   'AL': 'Alabama',
   'AK': 'Alaska',
   'AZ': 'Arizona',
@@ -58,11 +54,6 @@ export const STATE_ABBREVIATIONS: Record<string, string> = {
   'PR': 'Puerto Rico',
 }
 
-/**
- * Expands a state abbreviation to its full name
- * @param abbr - State abbreviation (e.g., "NC")
- * @returns Full state name (e.g., "North Carolina") or original input if not found
- */
-export function expandStateAbbreviation(abbr: string): string {
-  return STATE_ABBREVIATIONS[abbr.toUpperCase()] || abbr
+export function stateName(code: string): string {
+  return STATE_NAMES[code.toUpperCase()] ?? code
 }

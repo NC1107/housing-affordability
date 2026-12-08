@@ -1,0 +1,119 @@
+import { describe, expect, it } from 'vitest'
+import { appReducer, initialAppState, type AppState } from './appReducer'
+import type { WorkLocation } from '../types'
+
+const denver: WorkLocation = { zip: '80202', lat: 39.75, lon: -104.99, state: 'CO', name: 'Denver, CO' }
+
+const drilled: AppState = {
+  ...initialAppState,
+  search: { status: 'ready', error: null },
+  selection: { state: 'CA', zip: '90001', highlightedZip: '90001', focusZip: null },
+  zcta: { loading: false, geoJson: { type: 'FeatureCollection', features: [] }, error: null },
+}
+
+describe('appReducer work location', () => {
+  it('setting a work ZIP leaves any state drill-down, starts loading commute times and does not fly yet', () => {
+    const next = appReducer(drilled, { type: 'SET_WORK_LOCATION', location: denver })
+    expect(next.work.location).toEqual(denver)
+    expect(next.work.commute).toEqual({ status: 'loading' })
+    expect(next.selection.state).toBeNull()
+    expect(next.selection.zip).toBeNull()
+    expect(next.selection.focusZip).toBeNull()
+    expect(next.zcta.geoJson).toBeNull()
+  })
+
+  it('clearing the work ZIP resets the commute state but keeps the search', () => {
+    const withWork = appReducer(drilled, { type: 'SET_WORK_LOCATION', location: denver })
+    const next = appReducer(withWork, { type: 'CLEAR_WORK_LOCATION' })
+    expect(next.work.location).toBeNull()
+    expect(next.work.commute).toEqual({ status: 'idle' })
+    expect(next.search.status).toBe('ready')
+  })
+
+  it('keeps the commute minutes across work ZIP changes', () => {
+    const adjusted = appReducer(initialAppState, { type: 'SET_COMMUTE_MINUTES', minutes: 45 })
+    const next = appReducer(adjusted, { type: 'SET_WORK_LOCATION', location: denver })
+    expect(next.work.minutes).toBe(45)
+  })
+
+  it('available commute times keep the commute view without selecting a state', () => {
+    const withWork = appReducer(drilled, { type: 'SET_WORK_LOCATION', location: denver })
+    const next = appReducer(withWork, { type: 'COMMUTE_LOADED', zip: '80202', lookup: { status: 'ready', times: { '80202': 0 } }, nonce: 1 })
+    expect(next.work.commute.status).toBe('loaded')
+    expect(next.selection.state).toBeNull()
+    expect(next.selection.focusZip).toBeNull()
+  })
+
+  it('missing commute times fall back to the work ZIP state view and fly to the work ZIP', () => {
+    const withWork = appReducer(drilled, { type: 'SET_WORK_LOCATION', location: denver })
+    const next = appReducer(withWork, { type: 'COMMUTE_LOADED', zip: '80202', lookup: { status: 'unavailable' }, nonce: 7 })
+    expect(next.selection.state).toBe('CO')
+    expect(next.selection.focusZip).toEqual({ lat: 39.75, lon: -104.99, zip: '80202', _t: 7 })
+  })
+
+  it('ignores commute results for a work ZIP that is no longer set', () => {
+    const withWork = appReducer(drilled, { type: 'SET_WORK_LOCATION', location: denver })
+    const cleared = appReducer(withWork, { type: 'CLEAR_WORK_LOCATION' })
+    expect(appReducer(cleared, { type: 'COMMUTE_LOADED', zip: '80202', lookup: { status: 'unavailable' }, nonce: 1 })).toBe(cleared)
+  })
+})
+
+describe('appReducer drill-down', () => {
+  it('selecting a state clears the selected ZIP', () => {
+    const next = appReducer(drilled, { type: 'SELECT_STATE', stateCode: 'CO' })
+    expect(next.selection.state).toBe('CO')
+    expect(next.selection.zip).toBeNull()
+    expect(next.selection.highlightedZip).toBeNull()
+  })
+
+  it('going back to all states clears the polygons and selection', () => {
+    const next = appReducer(drilled, { type: 'BACK_TO_STATES' })
+    expect(next.selection.state).toBeNull()
+    expect(next.zcta.geoJson).toBeNull()
+    expect(next.selection.highlightedZip).toBeNull()
+  })
+
+  it('closing the ZIP info keeps the map highlight', () => {
+    const next = appReducer(drilled, { type: 'CLOSE_ZIP_INFO' })
+    expect(next.selection.zip).toBeNull()
+    expect(next.selection.highlightedZip).toBe('90001')
+  })
+
+  it('selecting a ZIP focuses it with the caller nonce', () => {
+    const next = appReducer(drilled, { type: 'SELECT_ZIP', lat: 1, lon: 2, zip: '90002', nonce: 5 })
+    expect(next.selection.focusZip).toEqual({ lat: 1, lon: 2, zip: '90002', _t: 5 })
+    expect(next.selection.zip).toBe('90002')
+  })
+})
+
+describe('appReducer search and ZIP boundaries', () => {
+  it('tracks the search lifecycle', () => {
+    const loading = appReducer(initialAppState, { type: 'SEARCH_STARTED' })
+    expect(loading.search).toEqual({ status: 'loading', error: null })
+    const failed = appReducer(loading, { type: 'SEARCH_FAILED', message: 'boom' })
+    expect(failed.search).toEqual({ status: 'failed', error: 'boom' })
+    const retry = appReducer(failed, { type: 'SEARCH_STARTED' })
+    expect(retry.search.error).toBeNull()
+    const done = appReducer(retry, { type: 'SEARCH_SUCCEEDED', allEntries: [], stateGeoJson: null })
+    expect(done.search.status).toBe('ready')
+  })
+
+  it('keeps the previous state outlines when a search returns none', () => {
+    const geo: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] }
+    const first = appReducer(initialAppState, { type: 'SEARCH_SUCCEEDED', allEntries: [], stateGeoJson: geo })
+    expect(appReducer(first, { type: 'SEARCH_SUCCEEDED', allEntries: [], stateGeoJson: null }).stateGeoJson).toBe(geo)
+  })
+
+  it('loads and clears ZIP boundaries', () => {
+    const loading = appReducer(initialAppState, { type: 'ZCTA_LOADING' })
+    expect(loading.zcta.loading).toBe(true)
+    const geo: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] }
+    const loaded = appReducer(loading, { type: 'ZCTA_LOADED', geoJson: geo, error: 'partial' })
+    expect(loaded.zcta).toEqual({ loading: false, geoJson: geo, error: 'partial' })
+    expect(appReducer(loaded, { type: 'ZCTA_CLEARED' }).zcta).toEqual({ loading: false, geoJson: null, error: null })
+  })
+
+  it('toggles unaffordable ZIPs', () => {
+    expect(appReducer(initialAppState, { type: 'SET_SHOW_UNAFFORDABLE', value: false }).showUnaffordable).toBe(false)
+  })
+})

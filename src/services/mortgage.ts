@@ -1,5 +1,6 @@
 import type { AffordabilityInputs, AffordabilityTier, HousingDataEntry } from '../types'
 import { getHousingBudget } from './budget'
+import { getCostBands, tierForCost } from './costBands'
 
 const PMI_RATE = 0.007
 
@@ -80,7 +81,7 @@ export function calculateComfortablePrice(inputs: AffordabilityInputs): number {
  * Get the effective max home price - either user-set manual price or the lender maximum.
  */
 export function getEffectiveMaxPrice(inputs: AffordabilityInputs): number | null {
-  if (inputs.useManualMaxPrice && inputs.manualMaxPrice !== null && inputs.manualMaxPrice > 0) {
+  if (inputs.manualMaxPrice !== null && inputs.manualMaxPrice > 0) {
     return inputs.manualMaxPrice
   }
   if (!inputs.annualIncome || inputs.annualIncome <= 0) return null
@@ -93,8 +94,6 @@ export function getRentBudgets(inputs: AffordabilityInputs): { lenderMax: number
   return budget ? { lenderMax: budget.lenderMaxMonthly, comfortable: budget.comfortableMonthly } : null
 }
 
-const MINIMUM_MONTHLY_CUSHION = 500
-
 /**
  * Tier for a monthly housing cost (mortgage payment or rent).
  * - affordable: within the comfortable budget (comfortPct of take-home pay)
@@ -102,28 +101,12 @@ const MINIMUM_MONTHLY_CUSHION = 500
  * - unaffordable: above the lender maximum
  *
  * When includeSpending is on, the cash left from take-home pay after housing, debts and
- * spending can lower the tier: a 15% cushion for affordable, 25% for stretch, and at least $500.
+ * spending can lower the tier; see getCostBands.
  */
 export function getCostTier(monthlyCost: number | null, inputs: AffordabilityInputs): AffordabilityTier {
-  const budget = getHousingBudget(inputs)
-  if (monthlyCost === null || !budget) return 'unknown'
-
-  let tier: AffordabilityTier
-  if (monthlyCost <= budget.comfortableMonthly) tier = 'affordable'
-  else if (monthlyCost <= budget.lenderMaxMonthly) tier = 'stretch'
-  else tier = 'unaffordable'
-
-  if (inputs.includeSpending && inputs.monthlySpending > 0) {
-    const takeHomeMonthly = budget.takeHome.takeHomeMonthly
-    const remaining = takeHomeMonthly - monthlyCost - inputs.monthlyDebts - inputs.monthlySpending
-    const remainingPct = remaining / takeHomeMonthly
-
-    if (remaining < MINIMUM_MONTHLY_CUSHION) tier = 'unaffordable'
-    else if (remainingPct < 0.15 && tier === 'affordable') tier = 'stretch'
-    if (remainingPct < 0.25 && tier === 'stretch') tier = 'unaffordable'
-  }
-
-  return tier
+  const bands = getCostBands(inputs)
+  if (monthlyCost === null || !bands) return 'unknown'
+  return tierForCost(monthlyCost, bands)
 }
 
 export function getAffordabilityTier(homePrice: number | null, inputs: AffordabilityInputs): AffordabilityTier {

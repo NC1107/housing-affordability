@@ -21,3 +21,9 @@ export function formatAttribution(meta: Pick<DataMeta, 'acsVintage' | 'hpiYear'>
   if (meta.hpiYear) parts.push(`FHFA HPI ${meta.hpiYear}`)
   return `Source: ${parts.join('; ')}`
 }
+
+const numberFormatter = new Intl.NumberFormat('en-US')
+
+export function formatNumber(value: number): string {
+  return numberFormatter.format(value)
+}

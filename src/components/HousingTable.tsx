@@ -1,16 +1,21 @@
-import { useState, useEffect, useRef, useMemo } from 'react'
-import type { HousingDataEntry, AffordabilityInputs, AffordabilityTier } from '../types'
-import { getEntryTier } from '../services/mortgage'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import type { AffordabilityTier, HousingDataEntry } from '../types'
 import { hpiNote } from '../utils/hpiNote'
-import { formatCurrency as _formatCurrency } from '../utils/format'
+import { formatCurrency } from '../utils/format'
 
 interface HousingTableProps {
   entries: HousingDataEntry[]
-  affordability?: AffordabilityInputs
+  tierByZip: ReadonlyMap<string, AffordabilityTier>
   onZipClick?: (lat: number, lon: number, zip: string) => void
   highlightedZip?: string | null
   commuteTimes?: Record<string, number> | null
+  heightClass?: string
 }
+
+type SortKey = 'zip' | 'medianHomeValue' | 'medianRent' | 'medianHouseholdIncome' | 'driveMinutes'
+type SortDir = 'asc' | 'desc'
+
+const PAGE_SIZE = 100
 
 const tierBgClass: Record<AffordabilityTier, string> = {
   affordable: 'bg-green-50',
@@ -19,56 +24,79 @@ const tierBgClass: Record<AffordabilityTier, string> = {
   unknown: '',
 }
 
-type SortKey = 'zip' | 'medianHomeValue' | 'medianRent' | 'medianHouseholdIncome' | 'driveMinutes'
-type SortDir = 'asc' | 'desc'
-
-function formatCurrency(value: number | null): string {
-  return _formatCurrency(value, '-')
+const tierLabel: Record<AffordabilityTier, string> = {
+  affordable: 'Within budget',
+  stretch: 'Stretch',
+  unaffordable: 'Over budget',
+  unknown: 'No data',
 }
 
-export default function HousingTable({ entries, affordability, onZipClick, highlightedZip, commuteTimes }: HousingTableProps) {
-  const [sortKey, setSortKey] = useState<SortKey>('medianHomeValue')
-  const [sortDir, setSortDir] = useState<SortDir>('asc')
-  const highlightedRowRef = useRef<HTMLTableRowElement>(null)
+const dash = (value: number | null | undefined) => formatCurrency(value ?? null, '-')
 
-  const hasIncomeData = useMemo(
-    () => entries.some(e => e.medianHouseholdIncome != null),
-    [entries]
-  )
+interface RowProps {
+  entry: HousingDataEntry
+  tier: AffordabilityTier
+  isHighlighted: boolean
+  driveMinutes: number | undefined
+  showDrive: boolean
+  showIncome: boolean
+  onZipClick?: (lat: number, lon: number, zip: string) => void
+}
 
-  // Memoize affordability tier map to avoid recalculating on every render
-  const tierMap = useMemo(() => {
-    if (!affordability) return new Map<string, AffordabilityTier>()
-
-    const map = new Map<string, AffordabilityTier>()
-    for (const entry of entries) {
-      map.set(entry.zip, getEntryTier(entry, affordability))
-    }
-    return map
-  }, [entries, affordability])
+const Row = memo(function Row({ entry, tier, isHighlighted, driveMinutes, showDrive, showIncome, onZipClick }: RowProps) {
+  const rowRef = useRef<HTMLTableRowElement>(null)
 
   useEffect(() => {
-    if (highlightedZip && highlightedRowRef.current) {
-      highlightedRowRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    }
-  }, [highlightedZip])
+    if (isHighlighted) rowRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [isHighlighted])
 
-  if (!entries.length) return null
+  const select = () => onZipClick?.(entry.lat, entry.lon, entry.zip)
 
-  function handleSort(key: SortKey) {
-    if (sortKey === key) {
-      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
-    } else {
-      setSortKey(key)
-      setSortDir('asc')
-    }
-  }
+  return (
+    <tr
+      ref={rowRef}
+      tabIndex={onZipClick ? 0 : undefined}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          select()
+        }
+      }}
+      onClick={select}
+      title={tierLabel[tier]}
+      className={`${tierBgClass[tier]} hover:brightness-95 ${onZipClick ? 'cursor-pointer' : ''} ${isHighlighted ? 'ring-2 ring-blue-400 ring-inset' : ''} focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600`}
+    >
+      <td className="px-2 py-1.5 align-top">
+        <span className="font-mono text-gray-800">{entry.zip}</span>
+        {entry.name && <span className="block max-w-[9.5rem] truncate text-xs text-gray-500">{entry.name}</span>}
+      </td>
+      <td className="px-2 py-1.5 text-right align-top text-gray-700" title={hpiNote(entry.hpiLevel) ?? undefined}>
+        {dash(entry.medianHomeValue)}
+      </td>
+      <td className="px-2 py-1.5 text-right align-top text-gray-700">{dash(entry.medianRent)}</td>
+      {showDrive && (
+        <td className="whitespace-nowrap px-2 py-1.5 text-right align-top text-gray-700">
+          {driveMinutes === undefined ? '-' : driveMinutes === 0 ? 'Work' : `${driveMinutes} min`}
+        </td>
+      )}
+      {showIncome && <td className="hidden px-2 py-1.5 text-right align-top text-gray-700 md:table-cell">{dash(entry.medianHouseholdIncome)}</td>}
+    </tr>
+  )
+})
 
-  // Memoize sorted array to avoid sorting on every render
+export default function HousingTable({ entries, tierByZip, onZipClick, highlightedZip, commuteTimes, heightClass = 'max-h-72' }: HousingTableProps) {
+  const [sortKey, setSortKey] = useState<SortKey>('medianHomeValue')
+  const [sortDir, setSortDir] = useState<SortDir>('asc')
+  const [limit, setLimit] = useState(PAGE_SIZE)
+
+  const hasIncomeData = useMemo(() => entries.some((e) => e.medianHouseholdIncome != null), [entries])
+
   const sorted = useMemo(() => {
+    const valueOf = (e: HousingDataEntry) =>
+      sortKey === 'driveMinutes' ? commuteTimes?.[e.zip] ?? null : e[sortKey] ?? null
     return [...entries].sort((a, b) => {
-      const aVal = sortKey === 'driveMinutes' ? commuteTimes?.[a.zip] ?? null : a[sortKey] ?? null
-      const bVal = sortKey === 'driveMinutes' ? commuteTimes?.[b.zip] ?? null : b[sortKey] ?? null
+      const aVal = valueOf(a)
+      const bVal = valueOf(b)
       if (aVal === null && bVal === null) return 0
       if (aVal === null) return 1
       if (bVal === null) return -1
@@ -77,110 +105,78 @@ export default function HousingTable({ entries, affordability, onZipClick, highl
     })
   }, [entries, sortKey, sortDir, commuteTimes])
 
-  const arrow = (key: SortKey) =>
-    sortKey === key ? (sortDir === 'asc' ? ' ↑' : ' ↓') : ''
+  useEffect(() => setLimit(PAGE_SIZE), [entries, sortKey, sortDir])
+
+  const highlightedIndex = highlightedZip ? sorted.findIndex((e) => e.zip === highlightedZip) : -1
+  const visibleCount = Math.max(limit, highlightedIndex + 1)
+  const visible = sorted.slice(0, visibleCount)
+
+  if (!entries.length) return null
+
+  function handleSort(key: SortKey) {
+    if (sortKey === key) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
+    else {
+      setSortKey(key)
+      setSortDir('asc')
+    }
+  }
+
+  const header = (key: SortKey, label: string, className: string, title?: string) => (
+    <th
+      scope="col"
+      aria-sort={sortKey === key ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
+      title={title}
+      className={`px-2 py-2 font-medium text-gray-600 ${className}`}
+    >
+      <button
+        type="button"
+        onClick={() => handleSort(key)}
+        className="whitespace-nowrap hover:text-gray-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+      >
+        {label}
+        {sortKey === key ? (sortDir === 'asc' ? ' ↑' : ' ↓') : ''}
+      </button>
+    </th>
+  )
 
   return (
-    <div className="overflow-auto max-h-64 border border-gray-200 rounded-lg">
-      <table className="w-full text-sm min-w-[500px]" aria-label="Housing data by ZIP code">
-        <thead className="bg-gray-50 sticky top-0">
-          <tr>
-            <th
-              onClick={() => handleSort('zip')}
-              aria-sort={sortKey === 'zip' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
-              scope="col"
-              className="text-left px-3 py-2 text-gray-600 font-medium cursor-pointer hover:text-gray-900 whitespace-nowrap"
-            >
-              ZIP{arrow('zip')}
-            </th>
-            <th
-              onClick={() => handleSort('medianHomeValue')}
-              aria-sort={sortKey === 'medianHomeValue' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
-              scope="col"
-              className="text-right px-3 py-2 text-gray-600 font-medium cursor-pointer hover:text-gray-900 whitespace-nowrap"
-            >
-              Home Value{arrow('medianHomeValue')}
-            </th>
-            <th
-              onClick={() => handleSort('medianRent')}
-              aria-sort={sortKey === 'medianRent' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
-              scope="col"
-              className="text-right px-3 py-2 text-gray-600 font-medium cursor-pointer hover:text-gray-900 whitespace-nowrap"
-            >
-              Rent{arrow('medianRent')}
-            </th>
-            {commuteTimes && (
-              <th
-                onClick={() => handleSort('driveMinutes')}
-                aria-sort={sortKey === 'driveMinutes' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
-                scope="col"
-                title="Free-flow driving time without traffic"
-                className="text-right px-3 py-2 text-gray-600 font-medium cursor-pointer hover:text-gray-900 whitespace-nowrap"
-              >
-                Drive{arrow('driveMinutes')}
-              </th>
-            )}
-            {hasIncomeData && (
-              <th
-                onClick={() => handleSort('medianHouseholdIncome')}
-                aria-sort={sortKey === 'medianHouseholdIncome' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
-                scope="col"
-                title="Median household income"
-                className="text-right px-3 py-2 text-gray-600 font-medium cursor-pointer hover:text-gray-900 whitespace-nowrap hidden md:table-cell"
-              >
-                Income{arrow('medianHouseholdIncome')}
-              </th>
-            )}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-gray-100">
-          {sorted.map((entry) => {
-            const tier = tierMap.get(entry.zip) ?? 'unknown'
-            const isHighlighted = entry.zip === highlightedZip
-
-            const handleKeyDown = (e: React.KeyboardEvent) => {
-              if ((e.key === 'Enter' || e.key === ' ') && onZipClick) {
-                e.preventDefault()
-                onZipClick(entry.lat, entry.lon, entry.zip)
-              }
-            }
-
-            return (
-            <tr
-              key={entry.zip}
-              ref={isHighlighted ? highlightedRowRef : undefined}
-              tabIndex={onZipClick ? 0 : undefined}
-              onKeyDown={handleKeyDown}
-              className={`${tierBgClass[tier]} hover:brightness-95 ${onZipClick ? 'cursor-pointer' : ''} ${isHighlighted ? 'ring-2 ring-blue-400 ring-inset' : ''} focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none py-3 md:py-2`}
-              onClick={() => onZipClick?.(entry.lat, entry.lon, entry.zip)}
-            >
-              <td className="px-3 py-2 font-mono text-gray-700">
-                {entry.zip}
-                {entry.name && (
-                  <span className="text-gray-500 font-sans ml-1 text-xs">{entry.name}</span>
-                )}
-              </td>
-              <td className="text-right px-3 py-2 text-gray-700" title={hpiNote(entry.hpiLevel) ?? undefined}>
-                {formatCurrency(entry.medianHomeValue)}
-              </td>
-              <td className="text-right px-3 py-2 text-gray-700">
-                {formatCurrency(entry.medianRent)}
-              </td>
-              {commuteTimes && (
-                <td className="text-right px-3 py-2 text-gray-700 whitespace-nowrap">
-                  {commuteTimes[entry.zip] === undefined ? '-' : commuteTimes[entry.zip] === 0 ? 'Work' : `${commuteTimes[entry.zip]} min`}
-                </td>
-              )}
-              {hasIncomeData && (
-                <td className="text-right px-3 py-2 text-gray-700 hidden md:table-cell">
-                  {formatCurrency(entry.medianHouseholdIncome ?? null)}
-                </td>
-              )}
+    <div>
+      <div className={`overflow-auto ${heightClass} rounded-lg border border-gray-200`}>
+        <table className="w-full text-sm" aria-label="Housing data by ZIP code">
+          <thead className="sticky top-0 bg-gray-50 shadow-[0_1px_0_#e5e7eb]">
+            <tr>
+              {header('zip', 'ZIP', 'text-left')}
+              {header('medianHomeValue', 'Value', 'text-right', 'Median home value')}
+              {header('medianRent', 'Rent', 'text-right', 'Median monthly rent')}
+              {commuteTimes && header('driveMinutes', 'Drive', 'text-right', 'Free-flow driving time without traffic')}
+              {hasIncomeData && header('medianHouseholdIncome', 'Income', 'hidden text-right md:table-cell', 'Median household income')}
             </tr>
-            )
-          })}
-        </tbody>
-      </table>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {visible.map((entry) => (
+              <Row
+                key={entry.zip}
+                entry={entry}
+                tier={tierByZip.get(entry.zip) ?? 'unknown'}
+                isHighlighted={entry.zip === highlightedZip}
+                driveMinutes={commuteTimes?.[entry.zip]}
+                showDrive={!!commuteTimes}
+                showIncome={hasIncomeData}
+                onZipClick={onZipClick}
+              />
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {visibleCount < sorted.length && (
+        <button
+          type="button"
+          onClick={() => setLimit(visibleCount + PAGE_SIZE)}
+          className="mt-2 w-full rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+        >
+          Show {Math.min(PAGE_SIZE, sorted.length - visibleCount)} more ({visibleCount} of {sorted.length})
+        </button>
+      )}
     </div>
   )
 }

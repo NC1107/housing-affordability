@@ -3,6 +3,7 @@ import BaseLayout from '../layouts/BaseLayout.astro'
 import SiteFooter from '../components/SiteFooter.astro'
 import App from '../components/App'
 import { SITE } from '../data/site'
+import { describeVintages, readDataMeta } from '../data/dataMeta'
 ---
 
 <BaseLayout
@@ -15,7 +16,7 @@ import { SITE } from '../data/site'
     <div class="min-h-0 flex-1">
       <App client:only="react" />
     </div>
-    <SiteFooter compact />
+    <SiteFooter compact dataNote={describeVintages(readDataMeta())} />
   </div>
   <noscript>
     <p style="padding: 1rem">

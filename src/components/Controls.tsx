@@ -4,6 +4,10 @@ import {
   MAX_COMMUTE_MINUTES,
   MIN_COMMUTE_MINUTES,
 } from '../services/commute'
+import { formatNumber } from '../utils/format'
+import { sliderTickLeft } from '../utils/slider'
+
+const MIDDLE_TICK_MINUTES = 30
 
 interface ControlsProps {
   minutes: number
@@ -18,8 +22,8 @@ export default function Controls({ minutes, onMinutesChange, loading, message, r
   return (
     <div className="space-y-3">
       <div>
-        <label htmlFor="commute-minutes" className="block text-sm font-medium text-gray-700 mb-1">
-          Drive time to work: <span className="font-semibold text-blue-600">{minutes} min</span>
+        <label htmlFor="commute-minutes" className="mb-1 block text-sm font-medium text-gray-700">
+          Drive time to work: <span className="font-semibold text-blue-700">{minutes} min</span>
         </label>
         <input
           id="commute-minutes"
@@ -31,26 +35,28 @@ export default function Controls({ minutes, onMinutesChange, loading, message, r
           onChange={(e) => onMinutesChange(parseInt(e.target.value, 10))}
           disabled={disabled}
           aria-valuetext={`${minutes} minutes`}
-          className="w-full accent-blue-600 disabled:opacity-50"
+          className="block h-4 w-full accent-blue-600 disabled:opacity-50"
         />
-        <div className="flex justify-between text-xs text-gray-500 mt-1">
-          <span>{MIN_COMMUTE_MINUTES} min</span>
-          <span>30 min</span>
-          <span>{MAX_COMMUTE_MINUTES} min</span>
+        <div className="relative mt-1.5 h-4 text-xs text-gray-500" aria-hidden="true">
+          <span className="absolute left-0">{MIN_COMMUTE_MINUTES} min</span>
+          <span className="absolute -translate-x-1/2" style={{ left: sliderTickLeft(MIDDLE_TICK_MINUTES, MIN_COMMUTE_MINUTES, MAX_COMMUTE_MINUTES) }}>
+            {MIDDLE_TICK_MINUTES} min
+          </span>
+          <span className="absolute right-0">{MAX_COMMUTE_MINUTES} min</span>
         </div>
       </div>
 
       <p className="text-xs text-gray-500">{COMMUTE_DISCLAIMER}</p>
 
-      {loading && <p className="text-xs text-gray-500 italic">Loading commute times...</p>}
+      {loading && <p className="text-xs italic text-gray-500">Loading commute times...</p>}
       {message && (
-        <p role="status" data-testid="commute-message" className="text-xs rounded-lg border border-amber-200 bg-amber-50 p-2 text-amber-800">
+        <p role="status" data-testid="commute-message" className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
           {message}
         </p>
       )}
       {reachableCount !== null && !loading && (
         <p data-testid="commute-count" className="text-xs font-medium text-gray-700">
-          {reachableCount.toLocaleString()} ZIP{reachableCount === 1 ? '' : 's'} within a {minutes} minute drive
+          {formatNumber(reachableCount)} ZIP{reachableCount === 1 ? '' : 's'} within a {minutes} minute drive
         </p>
       )}
     </div>

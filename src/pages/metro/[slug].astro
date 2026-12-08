@@ -7,7 +7,7 @@ import { METRO_DEFAULTS, type TierSide, type ZipPick } from '../../services/metr
 import { describeFinding, describeIncome, formatShare, placeLabel } from '../../services/metroCopy'
 import { breadcrumbSchema, jsonLdScript, metroDatasetSchema } from '../../services/metroSchema'
 import { formatCurrency } from '../../utils/format'
-import { STATE_ABBREVIATIONS } from '../../utils/stateNames'
+import { STATE_NAMES } from '../../utils/stateNames'
 
 export function getStaticPaths() {
   return loadMetroPages().map((page) => ({ params: { slug: page.slug }, props: { page } }))
@@ -24,7 +24,7 @@ const lastUpdated = formatMetaDate(meta.fetchedAt)
 const vintages = describeVintages(meta)
 const acsWindow = meta.acsVintage ? `${meta.acsVintage - 4}-${meta.acsVintage}` : null
 const finding = describeFinding(summary.finding, page.label)
-const stateName = STATE_ABBREVIATIONS[page.state] ?? page.state
+const stateName = STATE_NAMES[page.state] ?? page.state
 const ctaIncome = suggestedIncome(page)
 const downPct = METRO_DEFAULTS.downPaymentPct
 

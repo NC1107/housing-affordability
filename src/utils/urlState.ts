@@ -1,7 +1,7 @@
 import type { AffordabilityInputs, Tenure } from '../types'
 import { DEFAULT_COMMUTE_MINUTES, clampCommuteMinutes } from '../services/commute'
 import type { FilingStatus } from '../services/tax'
-import { STATE_ABBREVIATIONS } from './stateNames'
+import { STATE_NAMES } from './stateNames'
 
 export type ShareView = 'nationwide' | 'state' | 'zip'
 
@@ -56,7 +56,7 @@ function clamp(value: number, min: number, max: number): number {
 
 function parseStateCode(raw: string | null): string | null {
   const code = raw?.toUpperCase() ?? ''
-  return code in STATE_ABBREVIATIONS ? code : null
+  return code in STATE_NAMES ? code : null
 }
 
 function parseZip(raw: string | null): string | null {

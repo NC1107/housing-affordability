@@ -1,6 +1,7 @@
 import type { HousingStats, AffordabilityInputs } from '../types'
-import { calculateComfortablePrice, getEffectiveMaxPrice, getEntryTier } from '../services/mortgage'
+import { calculateComfortablePrice, getEffectiveMaxPrice } from '../services/mortgage'
 import { getHousingBudget } from '../services/budget'
+import type { TierCounts } from '../services/tiers'
 import { appreciationLabel, showsAppreciation } from '../utils/hpiNote'
 import { formatCurrency, formatAttribution } from '../utils/format'
 
@@ -8,6 +9,7 @@ interface HousingSummaryProps {
   stats: HousingStats | null
   loading?: boolean
   affordability?: AffordabilityInputs
+  counts: TierCounts | null
   context?: 'commute' | 'state' | 'nationwide' | 'none'
   stateName?: string
 }
@@ -16,6 +18,7 @@ export default function HousingSummary({
   stats,
   loading,
   affordability,
+  counts,
   context = 'none',
   stateName
 }: HousingSummaryProps) {
@@ -35,14 +38,9 @@ export default function HousingSummary({
   const isRent = affordability?.tenure === 'rent'
   const budget = hasIncome && affordability ? getHousingBudget(affordability) : null
 
-  const withData = stats.entries.filter((e) => (isRent ? e.medianRent : e.medianHomeValue) !== null).length
-  const tierCounts = { affordable: 0, stretch: 0 }
-  if (hasIncome && affordability) {
-    for (const entry of stats.entries) {
-      const tier = getEntryTier(entry, affordability)
-      if (tier === 'affordable' || tier === 'stretch') tierCounts[tier]++
-    }
-  }
+  const total = counts?.total ?? stats.zipCount
+  const withData = counts?.withData ?? 0
+  const tierCounts = counts ?? { affordable: 0, stretch: 0 }
 
   const zipCountSubtitles: Record<NonNullable<HousingSummaryProps['context']>, string | null> = {
     commute: 'within your drive time',
@@ -54,8 +52,8 @@ export default function HousingSummary({
   const cards: Array<{ label: string; value: string; sub: string | null; highlight?: string }> = [
     { label: 'Median Home Value', value: formatCurrency(stats.medianHomeValue), sub: stats.minHomeValue !== null ? `${formatCurrency(stats.minHomeValue)} – ${formatCurrency(stats.maxHomeValue)}` : null },
     { label: 'Median Rent', value: formatCurrency(stats.medianRent), sub: stats.minRent !== null ? `${formatCurrency(stats.minRent)} – ${formatCurrency(stats.maxRent)}` : null },
-    { label: 'ZIP Codes', value: stats.zipCount.toString(), sub: zipCountSubtitles[context] },
-    { label: 'Data Coverage', value: `${withData}/${stats.zipCount}`, sub: 'ZIPs with data' },
+    { label: 'ZIP Codes', value: total.toString(), sub: zipCountSubtitles[context] },
+    { label: 'Data Coverage', value: `${withData}/${total}`, sub: `ZIPs with ${isRent ? 'rent' : 'home value'} data` },
   ]
 
   if (affordability && budget) {

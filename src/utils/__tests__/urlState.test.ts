@@ -20,7 +20,6 @@ const defaults: AffordabilityInputs = {
   monthlySpending: 0,
   includeSpending: false,
   manualMaxPrice: null,
-  useManualMaxPrice: false,
 }
 
 const base: ShareState = {

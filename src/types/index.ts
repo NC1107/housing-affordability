@@ -21,13 +21,6 @@ export interface HousingDataEntry {
   medianHouseholdIncome?: number | null
   appreciation5yr?: number | null  // 5-year home value appreciation percentage
   hpiLevel?: HpiLevel  // finest FHFA HPI geography used to bring medianHomeValue forward; absent means unadjusted
-  fmr?: {
-    br0: number | null
-    br1: number | null
-    br2: number | null
-    br3: number | null
-    br4: number | null
-  }
 }
 
 export interface DataSource {
@@ -91,7 +84,6 @@ export interface AffordabilityInputs {
   includeSpending: boolean // default false - whether to factor spending into affordability
   // Manual max price override
   manualMaxPrice: number | null      // User-set max price (null = use calculated)
-  useManualMaxPrice: boolean          // Toggle between manual and calculated
 }
 
 export type AffordabilityTier = 'affordable' | 'stretch' | 'unaffordable' | 'unknown'
@@ -99,6 +91,7 @@ export type AffordabilityTier = 'affordable' | 'stretch' | 'unaffordable' | 'unk
 export interface StateAffordability {
   state: string           // "NY"
   stateName: string       // "New York"
+  /** ZIPs with a value for the chosen tenure; the tier counts add up to this. */
   totalZips: number
   affordableCount: number
   stretchCount: number

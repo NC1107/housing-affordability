@@ -1,75 +1,76 @@
-import { useEffect } from 'react'
-import type { HousingDataEntry, AffordabilityInputs } from '../types'
-import HousingTable from './HousingTable'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
 
 interface TableModalProps {
   isOpen: boolean
   onClose: () => void
-  entries: HousingDataEntry[]
-  affordability?: AffordabilityInputs
-  highlightedZip: string | null
-  onZipClick?: (lat: number, lon: number, zip: string) => void
-  commuteTimes?: Record<string, number> | null
+  title: string
+  children: ReactNode
 }
 
-export default function TableModal({
-  isOpen,
-  onClose,
-  entries,
-  affordability,
-  highlightedZip,
-  onZipClick,
-  commuteTimes,
-}: TableModalProps) {
-  // Handle Escape key
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+export default function TableModal({ isOpen, onClose, title, children }: TableModalProps) {
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const returnFocusRef = useRef<HTMLElement | null>(null)
+  const titleId = useId()
+
   useEffect(() => {
     if (!isOpen) return
+    returnFocusRef.current = document.activeElement as HTMLElement | null
+    dialogRef.current?.querySelector<HTMLElement>('button')?.focus()
+    return () => returnFocusRef.current?.focus()
+  }, [isOpen])
 
-    function handleEscape(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose()
+  useEffect(() => {
+    if (!isOpen) return
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        onClose()
+        return
+      }
+      if (e.key !== 'Tab' || !dialogRef.current) return
+      const focusable = [...dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)]
+      if (!focusable.length) return
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault()
+        first.focus()
+      }
     }
-
-    window.addEventListener('keydown', handleEscape)
-    return () => window.removeEventListener('keydown', handleEscape)
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
   }, [isOpen, onClose])
 
   if (!isOpen) return null
 
   return (
-    <div
-      className="fixed inset-0 z-[2000] bg-black/50 flex items-center justify-center p-4"
-      onClick={onClose}
-    >
+    <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/50 p-3 md:p-6" onClick={onClose}>
       <div
-        className="bg-white rounded-lg shadow-2xl max-w-6xl w-full max-h-[90vh] flex flex-col"
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="flex h-[88dvh] w-full max-w-6xl flex-col rounded-lg bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b border-gray-200">
-          <h2 className="text-lg font-semibold text-gray-900">
-            Housing Data - Full View ({entries.length} ZIPs)
-          </h2>
+        <div className="flex items-center justify-between border-b border-gray-200 p-4">
+          <h2 id={titleId} className="text-lg font-semibold text-gray-900">{title}</h2>
           <button
+            type="button"
             onClick={onClose}
-            className="p-2 rounded-full hover:bg-gray-100 transition-colors"
+            className="rounded-full p-2 transition-colors hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
             aria-label="Close table view"
           >
-            <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg className="h-5 w-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
         </div>
-
-        {/* Table Content */}
-        <div className="flex-1 overflow-auto p-4">
-          <HousingTable
-            entries={entries}
-            affordability={affordability}
-            onZipClick={onZipClick}
-            highlightedZip={highlightedZip}
-            commuteTimes={commuteTimes}
-          />
-        </div>
+        <div className="min-h-0 flex-1 overflow-auto p-4">{children}</div>
       </div>
     </div>
   )

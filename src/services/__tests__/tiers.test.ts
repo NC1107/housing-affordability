@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest'
+import { classifyEntries, createTierClassifier, groupByState, summarizeStates } from '../tiers'
+import { getEntryTier } from '../mortgage'
+import { makeInputs } from './makeInputs'
+import type { AffordabilityInputs, HousingDataEntry } from '../../types'
+
+function entry(zip: string, state: string, medianHomeValue: number | null, medianRent: number | null): HousingDataEntry {
+  return { zip, state, lat: 0, lon: 0, medianHomeValue, medianRent }
+}
+
+const entries = [
+  entry('80202', 'CO', 150000, 1200),
+  entry('80203', 'CO', 900000, 3500),
+  entry('27601', 'NC', 200000, null),
+]
+
+function summarize(list: HousingDataEntry[], inputs: AffordabilityInputs) {
+  return summarizeStates(groupByState(list), classifyEntries(list, inputs).tierByZip)
+}
+
+describe('summarizeStates', () => {
+  const inputs = makeInputs({ annualIncome: 100000 })
+
+  it('counts tiers per state for purchases', () => {
+    const co = summarize(entries, inputs).find((s) => s.state === 'CO')!
+    expect(co.totalZips).toBe(2)
+    expect(co.affordableCount).toBe(1)
+    expect(co.unaffordableCount).toBe(1)
+    expect(co.pctAffordable).toBe(50)
+  })
+
+  it('uses rent values and skips ZIPs without rent when renting', () => {
+    const rentStates = summarize(entries, { ...inputs, tenure: 'rent' })
+    expect(rentStates.find((s) => s.state === 'NC')).toBeUndefined()
+    const co = rentStates.find((s) => s.state === 'CO')!
+    expect(co.affordableCount).toBe(1)
+    expect(co.unaffordableCount).toBe(1)
+  })
+
+  it('sorts by share affordable, highest first', () => {
+    expect(summarize(entries, inputs)[0].state).toBe('NC')
+  })
+
+})
+
+describe('classifyEntries', () => {
+  it('counts add up: withData is the sum of the three tiers and total includes ZIPs without a value', () => {
+    const { counts } = classifyEntries([...entries, entry('99999', 'AK', null, null)], makeInputs({ annualIncome: 100000 }))
+    expect(counts.total).toBe(4)
+    expect(counts.withData).toBe(3)
+    expect(counts.affordable + counts.stretch + counts.unaffordable).toBe(counts.withData)
+  })
+
+  it('has no tiers without an income', () => {
+    const { counts, tierByZip } = classifyEntries(entries, makeInputs({ annualIncome: null }))
+    expect(counts.withData).toBe(0)
+    expect(tierByZip.get('80202')).toBe('unknown')
+  })
+})
+
+describe('createTierClassifier matches the per-ZIP amortization', () => {
+  const incomes = [25_000, 47_000, 85_000, 150_000, 400_000]
+  const variants: Array<Partial<AffordabilityInputs>> = [
+    {},
+    { tenure: 'rent' },
+    { downPaymentPct: 5 },
+    { downPaymentPct: 50, interestRate: 0 },
+    { loanTermYears: 15, hoaMonthly: 300, annualInsurance: 4000 },
+    { monthlyDebts: 800, comfortPct: 40 },
+    { includeSpending: true, monthlySpending: 2500 },
+    { includeSpending: true, monthlySpending: 5000, tenure: 'rent' },
+    { includeSpending: true, monthlySpending: 1200, downPaymentPct: 10, monthlyDebts: 300 },
+  ]
+
+  it('agrees on a dense value sweep', () => {
+    for (const income of incomes) {
+      for (const variant of variants) {
+        const inputs = makeInputs({ annualIncome: income, ...variant })
+        const classify = createTierClassifier(inputs)
+        for (let value = 1000; value <= 3_000_000; value += value < 20_000 ? 997 : 14_999) {
+          const sample = { medianHomeValue: value, medianRent: Math.round(value / 150) }
+          expect(classify(sample), `income ${income} ${JSON.stringify(variant)} value ${value}`).toBe(getEntryTier(sample, inputs))
+        }
+      }
+    }
+  })
+
+  it('returns unknown for missing values and for no income', () => {
+    expect(createTierClassifier(makeInputs())({ medianHomeValue: null, medianRent: 1000 })).toBe('unknown')
+    expect(createTierClassifier(makeInputs({ tenure: 'rent' }))({ medianHomeValue: 1, medianRent: null })).toBe('unknown')
+    expect(createTierClassifier(makeInputs({ annualIncome: null }))({ medianHomeValue: 1, medianRent: 1 })).toBe('unknown')
+  })
+})

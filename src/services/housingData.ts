@@ -1,6 +1,4 @@
-import type { HpiLevel, HousingDataEntry, HousingStats, DataMeta, AffordabilityInputs, StateAffordability, WorkLocation } from '../types'
-import { getEntryTier } from './mortgage'
-import { STATE_ABBREVIATIONS } from '../utils/stateNames'
+import type { HpiLevel, HousingDataEntry, HousingStats, DataMeta, WorkLocation } from '../types'
 
 interface ZipRecord {
   name?: string
@@ -10,13 +8,6 @@ interface ZipRecord {
   medianHouseholdIncome?: number | null
   appreciation5yr?: number | null
   hpiLevel?: HpiLevel
-  fmr?: {
-    br0: number | null
-    br1: number | null
-    br2: number | null
-    br3: number | null
-    br4: number | null
-  }
 }
 
 interface RawHousingData {
@@ -112,8 +103,6 @@ export function buildStats(entries: HousingDataEntry[]): HousingStats {
   }
 }
 
-const STATE_NAMES = STATE_ABBREVIATIONS
-
 let entriesPromise: Promise<HousingDataEntry[]> | null = null
 let centroidMapPromise: Promise<Map<string, { lat: number; lon: number }>> | null = null
 
@@ -150,44 +139,4 @@ export async function findWorkLocation(zip: string): Promise<WorkLocation | null
   if (!coords) return null
   const record = housingData[zip]
   return { zip, lat: coords.lat, lon: coords.lon, state: record?.state ?? null, name: record?.name }
-}
-
-/** Entries that have a value for the chosen tenure. */
-function hasTenureValue(entry: HousingDataEntry, inputs: AffordabilityInputs): boolean {
-  return (inputs.tenure === 'rent' ? entry.medianRent : entry.medianHomeValue) !== null
-}
-
-export function summarizeStates(entries: HousingDataEntry[], inputs: AffordabilityInputs): StateAffordability[] {
-  const byState = new Map<string, { entries: HousingDataEntry[]; affordable: number; stretch: number; unaffordable: number }>()
-
-  for (const entry of entries) {
-    if (!entry.state || !hasTenureValue(entry, inputs)) continue
-    const info = byState.get(entry.state) ?? { entries: [], affordable: 0, stretch: 0, unaffordable: 0 }
-    byState.set(entry.state, info)
-    info.entries.push(entry)
-    const tier = getEntryTier(entry, inputs)
-    if (tier === 'affordable') info.affordable++
-    else if (tier === 'stretch') info.stretch++
-    else info.unaffordable++
-  }
-
-  const states: StateAffordability[] = []
-  for (const [stateCode, info] of byState) {
-    const homeValues = info.entries.map((e) => e.medianHomeValue).filter((v): v is number => v !== null)
-    const rents = info.entries.map((e) => e.medianRent).filter((v): v is number => v !== null)
-    const total = info.entries.length
-    states.push({
-      state: stateCode,
-      stateName: STATE_NAMES[stateCode] || stateCode,
-      totalZips: total,
-      affordableCount: info.affordable,
-      stretchCount: info.stretch,
-      unaffordableCount: info.unaffordable,
-      pctAffordable: Math.round(((info.affordable + info.stretch) / total) * 100),
-      medianHomeValue: median(homeValues),
-      medianRent: median(rents),
-    })
-  }
-
-  return states.sort((a, b) => b.pctAffordable - a.pctAffordable)
 }

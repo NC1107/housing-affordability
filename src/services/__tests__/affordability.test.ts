@@ -101,12 +101,12 @@ describe('getEffectiveMaxPrice', () => {
   })
 
   it('returns the manual price when enabled', () => {
-    expect(getEffectiveMaxPrice(makeInputs({ useManualMaxPrice: true, manualMaxPrice: 500000 }))).toBe(500000)
+    expect(getEffectiveMaxPrice(makeInputs({ manualMaxPrice: 500000 }))).toBe(500000)
   })
 
   it('falls back to calculated when manual is null or 0', () => {
-    const nullManual = makeInputs({ useManualMaxPrice: true, manualMaxPrice: null })
-    const zeroManual = makeInputs({ useManualMaxPrice: true, manualMaxPrice: 0 })
+    const nullManual = makeInputs({ manualMaxPrice: null })
+    const zeroManual = makeInputs({ manualMaxPrice: 0 })
     expect(getEffectiveMaxPrice(nullManual)).toBe(calculateMaxHomePrice(nullManual))
     expect(getEffectiveMaxPrice(zeroManual)).toBe(calculateMaxHomePrice(zeroManual))
   })

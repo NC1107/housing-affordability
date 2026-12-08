@@ -13,6 +13,8 @@ interface Props {
 const { title, description, path, toolPage = false } = Astro.props
 const canonical = new URL(path === '/' ? '/' : path, SITE.url).href
 const ogImage = new URL(SITE.ogImage, SITE.url).href
+// Runs before any third-party script so share-link parameters never reach them through location or Referer.
+const CAPTURE_SHARE_PARAMS = "window.__AFFORDZIP_SEARCH__=location.search;if(location.search)history.replaceState(null,'',location.pathname+location.hash)"
 const fullTitle = path === '/' ? title : `${title} | ${SITE.name}`
 ---
 
@@ -26,6 +28,7 @@ const fullTitle = path === '/' ? title : `${title} | ${SITE.name}`
         ? 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover'
         : 'width=device-width, initial-scale=1'}
     />
+    {toolPage && <script is:inline set:html={CAPTURE_SHARE_PARAMS} />}
     <title>{fullTitle}</title>
     <meta name="description" content={description} />
     <meta name="theme-color" content={SITE.themeColor} />

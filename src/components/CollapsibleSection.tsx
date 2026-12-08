@@ -38,7 +38,7 @@ export default function CollapsibleSection({
           )}
         </span>
         <span
-          className="text-gray-400 group-hover:text-gray-600
+          className="text-gray-500 group-hover:text-gray-700
                     transition-transform duration-200"
           style={{ transform: expanded ? 'rotate(0deg)' : 'rotate(-90deg)' }}
         >

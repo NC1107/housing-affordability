@@ -2,14 +2,15 @@ import type { AffordabilityInputs, AffordabilityTier } from '../types'
 import type { StateCode } from './tax'
 import { calculateFullMonthlyPayment, getAffordabilityTier, getRentTier } from './mortgage'
 import { getHousingBudget } from './budget'
+import { DEFAULT_AFFORDABILITY } from './defaults'
 
 export const METRO_INCOMES = [50_000, 75_000, 100_000, 150_000] as const
 
-/** Matches the app's default interest rate; the down payment is lower than the app's 20 percent default. */
+/** The app defaults, except for a lower down payment. */
 export const METRO_DEFAULTS = {
   downPaymentPct: 10,
-  interestRate: 6.5,
-  comfortPct: 30,
+  interestRate: DEFAULT_AFFORDABILITY.interestRate,
+  comfortPct: DEFAULT_AFFORDABILITY.comfortPct,
 } as const
 
 const MAX_SEARCH_INCOME = 2_000_000
@@ -84,24 +85,10 @@ const CHEAPEST_COUNT = 5
 
 export function makeMetroInputs(annualIncome: number, state: StateCode): AffordabilityInputs {
   return {
+    ...DEFAULT_AFFORDABILITY,
     annualIncome,
-    filingStatus: 'single',
     residenceState: state,
-    tenure: 'buy',
-    comfortPct: METRO_DEFAULTS.comfortPct,
-    downPaymentPct: METRO_DEFAULTS.downPaymentPct,
-    interestRate: METRO_DEFAULTS.interestRate,
-    loanTermYears: 30,
-    propertyTaxRate: 1.1,
-    annualInsurance: 1500,
-    monthlyDebts: 0,
-    hoaMonthly: 0,
-    frontDtiPct: 28,
-    backDtiPct: 36,
-    monthlySpending: 0,
-    includeSpending: false,
-    manualMaxPrice: null,
-    useManualMaxPrice: false,
+    ...METRO_DEFAULTS,
   }
 }
 

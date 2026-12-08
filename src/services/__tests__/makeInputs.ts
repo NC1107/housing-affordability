@@ -20,7 +20,6 @@ export function makeInputs(overrides: Partial<AffordabilityInputs> = {}): Afford
     monthlySpending: 0,
     includeSpending: false,
     manualMaxPrice: null,
-    useManualMaxPrice: false,
     ...overrides,
   }
 }

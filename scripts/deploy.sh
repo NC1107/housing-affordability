@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Builds the site and uploads it to the affordzip Cloudflare Pages project.
+# Needs CLOUDFLARE_API_TOKEN (Pages edit) and CLOUDFLARE_ACCOUNT_ID in the environment.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+: "${CLOUDFLARE_API_TOKEN:?set CLOUDFLARE_API_TOKEN}"
+: "${CLOUDFLARE_ACCOUNT_ID:?set CLOUDFLARE_ACCOUNT_ID}"
+
+# precompute.ts writes meta.json only after every shard is done, so its presence means the set is complete.
+if [[ ! -f public/data/commute/meta.json ]]; then
+  echo "public/data/commute is missing or incomplete: run npm run precompute-commute first" >&2
+  exit 1
+fi
+
+npm run build
+
+# Wrangler's auto-setup rewrites an Astro project for Workers when it runs inside one, so upload from a bare copy.
+staging="$(mktemp -d)"
+trap 'rm -rf "$staging"' EXIT
+cp -r dist "$staging/dist"
+
+cd "$staging"
+npx -y wrangler@4 pages deploy dist --project-name affordzip --branch main --commit-dirty=true

@@ -12,6 +12,7 @@
     "build-zcta": "tsx scripts/build-zcta.ts",
     "bench-data": "tsx scripts/bench-housing-data.ts",
     "precompute-commute": "tsx scripts/commute/precompute.ts",
+    "deploy": "bash scripts/deploy.sh",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",

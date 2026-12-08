@@ -117,6 +117,8 @@ async function main() {
     console.log(`${key}: ${shards.get(key)!.length} work ZIPs (${done}/${keys.length}, ${elapsedMin.toFixed(1)} min)`)
   }
 
+  // meta.json marks a complete shard set, which a partial --only run is not.
+  if (only) return
   writeFileSync(
     join(OUT_DIR, 'meta.json'),
     JSON.stringify({

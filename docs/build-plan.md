@@ -29,7 +29,18 @@ Goal: put the income-first affordability map live on affordzip.com with no paid 
 3. **Astro migration** (parallel): Astro app hosting the React tool, URL-state share links, methodology, sources, about, privacy and terms pages, disclaimers, Plausible-ready analytics slot.
 4. **Map and commute** (after 3, done): MapLibre with OpenFreeMap, Geoapify removed, ZIP-based work location, precomputed free-flow drive times loaded from static per-prefix files, take-home pay wired into the budget.
 5. **Metro pages** (after 1-3): the 20 largest metros as static pages with computed findings from the data, sitemap, robots, structured data.
-6. **Deploy** (needs Nick): Cloudflare Pages project on affordzip.com, Search Console, Plausible or Cloudflare Web Analytics.
+6. **Deploy** (live 2026-12-07): Cloudflare Pages project `affordzip` serves affordzip.com, and www redirects to the apex with a 301.
+   Cloudflare Web Analytics runs through the beacon Pages injects.
+   Deploy with `npm run deploy` after `npm run precompute-commute`; it needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+   Still open and needing Nick: Search Console verification, and the AdSense application, which his home network's DNS blocker currently prevents.
+
+## Commute precompute
+
+- Valhalla runs on the home server in `npc_projects/affordzip-routing` and is stopped when not in use.
+- `thor.source_to_target_algorithm` is `timedistancematrix`, because costmatrix ran out of 36 GB with eight one-to-many requests.
+- `service_limits.auto.max_matrix_distance` is 135 km, because unreachable targets otherwise make every search expand to 400 km and the run takes days.
+- A full US run takes about 2-3 hours at concurrency 8.
+- Valhalla's default speeds run about 1.3 times slower than typical free-flow estimates, so commute times are on the conservative side.
 
 ## Done means
 

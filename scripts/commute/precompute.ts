@@ -4,11 +4,12 @@
  *
  * Usage: VALHALLA_URL=http://localhost:8002 npm run precompute-commute [-- --force] [-- --only=100,941]
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, writeFileSync } from 'fs'
 import { join } from 'path'
+import { readHousingData } from '../../src/data/housingFile'
+import type { CommuteShard } from '../../src/shared/dataContract'
 import {
   type Centroid,
-  type CommuteShard,
   candidateHomes,
   chunk,
   parseMatrixTimes,
@@ -16,7 +17,6 @@ import {
 } from './lib'
 
 const ROOT = join(import.meta.dirname, '..', '..')
-const CENTROIDS_PATH = join(ROOT, 'public', 'data', 'zip-centroids.json')
 const OUT_DIR = join(ROOT, 'public', 'data', 'commute')
 
 const VALHALLA_URL = process.env.VALHALLA_URL ?? 'http://localhost:8002'
@@ -29,15 +29,9 @@ const SEARCH_RADIUS_KM = 110
 // The Geofabrik US extract has no Puerto Rico, Virgin Islands or Pacific territories.
 const SKIPPED_PREFIXES = new Set(['006', '007', '008', '009', '969'])
 
-interface CentroidFeature {
-  properties: { ZCTA5CE20: string }
-  geometry: { coordinates: [number, number] }
-}
-
 function loadCentroids(): Centroid[] {
-  const geojson = JSON.parse(readFileSync(CENTROIDS_PATH, 'utf8')) as { features: CentroidFeature[] }
-  return geojson.features
-    .map((f) => ({ zip: f.properties.ZCTA5CE20, lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] }))
+  return readHousingData()
+    .records.map(({ zip, lat, lon }) => ({ zip, lat, lon }))
     .filter((c) => !SKIPPED_PREFIXES.has(shardKey(c.zip)))
 }
 

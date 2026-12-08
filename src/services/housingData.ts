@@ -1,43 +1,15 @@
-import type { HpiLevel, HousingDataEntry, HousingStats, DataMeta, AffordabilityInputs, StateAffordability, WorkLocation } from '../types'
+import type { HousingDataEntry, HousingStats, DataMeta, AffordabilityInputs, StateAffordability, WorkLocation } from '../types'
 import { getEntryTier } from './mortgage'
 import { STATE_ABBREVIATIONS } from '../utils/stateNames'
-
-interface ZipRecord {
-  name?: string
-  state?: string
-  medianHomeValue: number | null
-  medianRent: number | null
-  medianHouseholdIncome?: number | null
-  appreciation5yr?: number | null
-  hpiLevel?: HpiLevel
-  fmr?: {
-    br0: number | null
-    br1: number | null
-    br2: number | null
-    br3: number | null
-    br4: number | null
-  }
-}
-
-interface RawHousingData {
-  [zip: string]: ZipRecord
-}
-
-interface ZipCentroid {
-  type: 'FeatureCollection'
-  features: Array<{
-    type: 'Feature'
-    properties: { ZCTA5CE20: string }
-    geometry: { type: 'Point'; coordinates: [number, number] }
-  }>
-}
+import { decodeHousingFile } from '../shared/housingFile'
+import { dataUrl } from './dataUrl'
 
 const zctaCache = new Map<string, GeoJSON.FeatureCollection>()
 
 export async function loadZctaBoundaries(stateCode: string): Promise<GeoJSON.FeatureCollection | null> {
   if (zctaCache.has(stateCode)) return zctaCache.get(stateCode)!
   try {
-    const res = await fetch(`${import.meta.env.BASE_URL}data/zcta/${stateCode}.json`)
+    const res = await fetch(dataUrl(`zcta/${stateCode}`))
     if (!res.ok) return null
     const geojson = await res.json() as GeoJSON.FeatureCollection
     zctaCache.set(stateCode, geojson)
@@ -48,44 +20,30 @@ export async function loadZctaBoundaries(stateCode: string): Promise<GeoJSON.Fea
 }
 
 let metaCache: DataMeta | null = null
-let housingDataPromise: Promise<RawHousingData> | null = null
-let centroidPromise: Promise<ZipCentroid> | null = null
 
-async function loadHousingData(): Promise<RawHousingData> {
-  if (!housingDataPromise) {
-    housingDataPromise = (async () => {
-      try {
-        const res = await fetch(`${import.meta.env.BASE_URL}data/housing-data.json`)
-        if (!res.ok) throw new Error('Housing data not found')
-        const raw = await res.json()
-        if (raw._meta) {
-          metaCache = raw._meta as DataMeta
-          delete raw._meta
-        }
-        return raw as RawHousingData
-      } catch {
-        console.warn('Housing data not available. Run: npm run fetch-data')
-        return {} as RawHousingData
-      }
-    })()
-  }
-  return housingDataPromise
+interface Dataset {
+  rows: HousingDataEntry[]
+  byZip: Map<string, HousingDataEntry>
 }
 
-async function loadCentroids(): Promise<ZipCentroid> {
-  if (!centroidPromise) {
-    centroidPromise = (async () => {
-      try {
-        const res = await fetch(`${import.meta.env.BASE_URL}data/zip-centroids.json`)
-        if (!res.ok) throw new Error('Centroid data not found')
-        return await res.json() as ZipCentroid
-      } catch {
-        console.warn('ZIP centroid data not available. Run: npm run fetch-data')
-        return { type: 'FeatureCollection' as const, features: [] }
-      }
-    })()
-  }
-  return centroidPromise
+const EMPTY_DATASET: Dataset = { rows: [], byZip: new Map() }
+
+let datasetPromise: Promise<Dataset> | null = null
+
+function loadDataset(): Promise<Dataset> {
+  datasetPromise ??= (async () => {
+    try {
+      const res = await fetch(dataUrl('housing-data'))
+      if (!res.ok) throw new Error('Housing data not found')
+      const { meta, records } = decodeHousingFile(await res.json())
+      metaCache = meta
+      return { rows: records, byZip: new Map(records.map((record) => [record.zip, record])) }
+    } catch {
+      console.warn('Housing data not available. Run: npm run fetch-data')
+      return EMPTY_DATASET
+    }
+  })()
+  return datasetPromise
 }
 
 function median(values: number[]): number | null {
@@ -115,41 +73,20 @@ export function buildStats(entries: HousingDataEntry[]): HousingStats {
 const STATE_NAMES = STATE_ABBREVIATIONS
 
 let entriesPromise: Promise<HousingDataEntry[]> | null = null
-let centroidMapPromise: Promise<Map<string, { lat: number; lon: number }>> | null = null
 
-function loadCentroidMap() {
-  centroidMapPromise ??= loadCentroids().then((centroids) => {
-    const map = new Map<string, { lat: number; lon: number }>()
-    for (const f of centroids.features) {
-      const [lon, lat] = f.geometry.coordinates
-      map.set(f.properties.ZCTA5CE20, { lat, lon })
-    }
-    return map
-  })
-  return centroidMapPromise
-}
-
-/** Every ZIP that has a centroid and at least one housing value. */
+/** Every ZIP with at least one housing value. */
 export function loadAllEntries(): Promise<HousingDataEntry[]> {
-  entriesPromise ??= Promise.all([loadHousingData(), loadCentroidMap()]).then(([housingData, centroids]) => {
-    const entries: HousingDataEntry[] = []
-    for (const [zip, data] of Object.entries(housingData)) {
-      const coords = centroids.get(zip)
-      if (!coords || (data.medianHomeValue === null && data.medianRent === null)) continue
-      entries.push({ zip, ...data, lat: coords.lat, lon: coords.lon })
-    }
-    return entries
-  })
+  entriesPromise ??= loadDataset().then(({ rows }) =>
+    rows.filter((row) => row.medianHomeValue !== null || row.medianRent !== null),
+  )
   return entriesPromise
 }
 
-/** Validates a work ZIP against the ZIP centroid data. */
+/** Validates a work ZIP against every ZIP that has a centroid, whether or not it has housing values. */
 export async function findWorkLocation(zip: string): Promise<WorkLocation | null> {
-  const [centroids, housingData] = await Promise.all([loadCentroidMap(), loadHousingData()])
-  const coords = centroids.get(zip)
-  if (!coords) return null
-  const record = housingData[zip]
-  return { zip, lat: coords.lat, lon: coords.lon, state: record?.state ?? null, name: record?.name }
+  const record = (await loadDataset()).byZip.get(zip)
+  if (!record) return null
+  return { zip, lat: record.lat, lon: record.lon, state: record.state ?? null, name: record.name }
 }
 
 /** Entries that have a value for the chosen tenure. */

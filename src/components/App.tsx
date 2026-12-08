@@ -10,6 +10,7 @@ import ZipInfoBox from './ZipInfoBox'
 import TableModal from './TableModal'
 import CopyLinkButton from './CopyLinkButton'
 import { applyShareState, buildShareUrl, decodeShareState, type ShareState } from '../utils/urlState'
+import { dataUrl } from '../services/dataUrl'
 import { buildStats, findWorkLocation, loadAllEntries, loadZctaBoundaries, summarizeStates } from '../services/housingData'
 import { describeCommuteLookup, lookupCommuteTimes, reachableZips } from '../services/commute'
 import { getEntryTier } from '../services/mortgage'
@@ -126,7 +127,7 @@ export default function App() {
     try {
       let geoJson = stateGeoJson
       if (!geoJson) {
-        const res = await fetch(`${import.meta.env.BASE_URL}data/us-states.json`)
+        const res = await fetch(dataUrl('us-states'))
         if (res.ok) geoJson = await res.json()
       }
       const entries = await loadAllEntries()

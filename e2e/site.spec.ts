@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures'
+import { shareParams } from './helpers'
 
 const STATIC_PAGES = ['/methodology', '/sources', '/glossary', '/about', '/privacy', '/terms']
 const DISCLAIMER = 'Estimates only, not financial, lending or legal advice.'
@@ -74,9 +75,10 @@ test.describe('Shareable URL state', () => {
     await expect(page.getByRole('status').filter({ hasText: 'Link copied' })).toBeVisible()
 
     const copied = await page.evaluate(() => navigator.clipboard.readText())
-    const url = new URL(copied)
-    expect(url.searchParams.get('inc')).toBe('83000')
+    const params = shareParams(copied)
+    expect(new URL(copied).search).toBe('')
+    expect(params.get('inc')).toBe('83000')
     expect(copied).not.toContain('83210')
-    expect(url.searchParams.get('debt')).toBe('0')
+    expect(params.get('debt')).toBe('0')
   })
 })

@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures'
 import type { Page } from 'playwright/test'
-import { INCOME_LABEL, mapOf as map, openFullTable, openTakeHomeBreakdown, setWorkZip, takeHomeMonthly, typeIncome, wakeMap } from './helpers'
+import { INCOME_LABEL, mapOf as map, shareParams, openFullTable, openTakeHomeBreakdown, setWorkZip, takeHomeMonthly, typeIncome, wakeMap } from './helpers'
 
 const COMMUTE_NOTE = "Estimated from OpenStreetMap routing without traffic. Times run longer than mapping apps' no-traffic estimates and shorter than rush hour."
 
@@ -280,7 +280,7 @@ test.describe('Work ZIP and commute filter', () => {
     await page.goto('/?inc=150000&view=state&state=CO')
     await setWorkZip(page, '80202')
     await expect(page.getByTestId('commute-count')).toBeVisible({ timeout: 20000 })
-    await expect(page.getByLabel('State of residence')).toContainText('Auto (CO)')
+    await expect(page.getByLabel('State of residence')).toContainText('Auto (CO from the state you are viewing)')
     await expect(page.getByTestId('take-home')).not.toContainText('not included')
   })
 
@@ -311,10 +311,11 @@ test.describe('Work ZIP and commute filter', () => {
     await page.getByLabel(/Estimated drive time to work/).fill('35')
     await page.getByRole('button', { name: 'Share' }).click()
     const copied = await page.evaluate(() => navigator.clipboard.readText())
-    const url = new URL(copied)
-    expect(url.searchParams.get('work')).toBe('80202')
-    expect(url.searchParams.get('mins')).toBe('35')
-    expect(url.searchParams.get('inc')).toBe('83000')
+    const params = shareParams(copied)
+    expect(new URL(copied).search).toBe('')
+    expect(params.get('work')).toBe('80202')
+    expect(params.get('mins')).toBe('35')
+    expect(params.get('inc')).toBe('83000')
     expect(copied).not.toContain('83210')
   })
 

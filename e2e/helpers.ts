@@ -3,6 +3,9 @@ import type { Page } from 'playwright/test'
 
 export const INCOME_LABEL = 'Annual income (before tax)'
 
+/** Share links keep their settings in the fragment, which never reaches a server. */
+export const shareParams = (link: string) => new URLSearchParams(new URL(link).hash.slice(1))
+
 export const mapOf = (page: Page) => page.getByTestId('map')
 
 /** The map library loads on the first sign of a visitor, so a bare page load keeps the static map; this is that sign. */

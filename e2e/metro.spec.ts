@@ -26,7 +26,7 @@ test.describe('Metro pages', () => {
 
     const cta = page.getByTestId('metro-cta')
     const href = await cta.getAttribute('href')
-    const params = new URL(href!, 'http://localhost').searchParams
+    const params = new URLSearchParams(new URL(href!, 'http://localhost').hash.slice(1))
     expect(params.get('state')).toBe('CO')
     expect(params.get('fst')).toBe('CO')
     expect(Number(params.get('inc'))).toBeGreaterThanOrEqual(50000)

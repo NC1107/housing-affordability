@@ -10,6 +10,7 @@ async function fillIncome(page: Page, amount: string) {
   const income = dialogOf(page).getByLabel('Annual income (before tax)')
   await income.fill(amount)
   await income.blur()
+  await dialogOf(page).getByLabel('State').selectOption('CO')
 }
 
 async function continueTo(page: Page, title: string) {
@@ -89,6 +90,7 @@ test.describe('Onboarding', () => {
     await page.goto('/')
     await expect(dialogOf(page).getByLabel('Annual income (before tax)')).toBeFocused()
     await page.keyboard.type('90000')
+    await dialogOf(page).getByLabel('State').selectOption('CO')
     await page.keyboard.press('Tab')
     for (let i = 0; i < 12; i++) {
       await page.keyboard.press('Tab')

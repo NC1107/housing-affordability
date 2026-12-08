@@ -66,7 +66,7 @@ test.describe('Work ZIP in a neighboring state', () => {
     await expect(page.getByTestId('commute-count')).toContainText('7 ZIPs with data within a 45 minute drive', { timeout: 20000 })
     await expect(page.getByLabel(/Work ZIP code/)).toHaveValue(DC_WORK_ZIP.zip)
     await expect(map(page)).toHaveAttribute('data-reach-count', '7')
-    await expect(page.getByLabel('State of residence')).toContainText('Auto (MD)')
+    await expect(page.getByLabel('State of residence')).toContainText('Auto (MD')
   })
 
   test('the commute zone spans DC, Maryland and Virginia', async ({ page }) => {
@@ -81,14 +81,15 @@ test.describe('Work ZIP in a neighboring state', () => {
     }
   })
 
-  test('the work ZIP never sets the state of residence', async ({ page }) => {
+  test('with State on Auto, the work ZIP supplies the state tax and says so', async ({ page }) => {
     await page.goto('/?inc=150000')
     await page.getByLabel(/Work ZIP code/).fill(DC_WORK_ZIP.zip)
     await page.getByRole('button', { name: 'Set', exact: true }).click()
     await expect(page.getByTestId('commute-count')).toBeVisible({ timeout: 20000 })
     await expect(page.getByLabel('State of residence')).toHaveValue('')
+    await expect(page.getByLabel('State of residence')).toContainText('Auto (DC from your work ZIP)')
     await openTakeHomeBreakdown(page)
-    await expect(page.getByTestId('take-home')).toContainText('not included')
+    await expect(page.getByTestId('take-home')).not.toContainText('not included')
 
     await page.getByLabel('State of residence').selectOption('MD')
     await expect(page.getByTestId('take-home')).not.toContainText('not included')

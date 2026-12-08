@@ -75,3 +75,77 @@ export function NumberField({ label, value, onCommit, min, max, step, fallback, 
     </div>
   )
 }
+
+interface MoneyFieldProps {
+  label: string
+  /** Null means nothing entered. */
+  value: number | null
+  onCommit: (value: number | null) => void
+  placeholder?: string
+  hint?: string
+  compact?: boolean
+  describedBy?: string
+}
+
+/** Whole dollars the visitor types; what is typed stays exactly as typed until they leave the field. */
+export function MoneyField({ label, value, onCommit, placeholder, hint, compact, describedBy }: MoneyFieldProps) {
+  const id = useId()
+  const { inputProps } = useCommittedInput<number | null>({
+    value,
+    parse: (text) => ({ value: parseDigits(text) }),
+    format: formatGrouped,
+    onCommit,
+    delayMs: 700,
+  })
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1 block text-xs text-gray-600">{label}</label>
+      <AffixInput prefix="$">
+        <input
+          id={id}
+          type="text"
+          inputMode="numeric"
+          placeholder={placeholder}
+          aria-describedby={describedBy}
+          {...inputProps}
+          className={`${FIELD_CLASS} pl-7 ${compact ? 'py-1.5' : ''}`}
+        />
+      </AffixInput>
+      {hint && <div className="mt-0.5 text-xs text-gray-500">{hint}</div>}
+    </div>
+  )
+}
+
+interface OptionalNumberFieldProps {
+  label: string
+  value: number | null
+  onCommit: (value: number | null) => void
+  min: number
+  max: number
+  suffix?: string
+  placeholder?: string
+  hint?: string
+}
+
+/** A decimal that may be left empty, which means "use the default". */
+export function OptionalNumberField({ label, value, onCommit, min, max, suffix, placeholder, hint }: OptionalNumberFieldProps) {
+  const id = useId()
+  const { inputProps } = useCommittedInput<number | null>({
+    value,
+    parse: (text) => {
+      const parsed = parseFloat(text)
+      return { value: Number.isFinite(parsed) ? Math.min(max, Math.max(min, parsed)) : null }
+    },
+    format: (v) => (v === null ? '' : String(v)),
+    onCommit,
+  })
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1 block text-xs text-gray-600">{label}</label>
+      <AffixInput suffix={suffix}>
+        <input id={id} type="text" inputMode="decimal" placeholder={placeholder} {...inputProps} className={`${FIELD_CLASS} py-1.5 ${suffix ? 'pr-8' : ''}`} />
+      </AffixInput>
+      {hint && <div className="mt-0.5 text-xs text-gray-500">{hint}</div>}
+    </div>
+  )
+}

@@ -2,16 +2,38 @@ import {
   acsWindow,
   APPRECIATION_YEARS,
   HPI_LEVELS,
+  MAX_MARGIN_SHARE,
+  MIN_POPULATION,
+  QUALITY,
+  TOP_CODED_HOME_VALUE,
+  TOP_CODED_HOME_VALUE_SHOWN,
+  TOP_CODED_RENT,
+  TOP_CODED_RENT_SHOWN,
   type HousingRecord,
   type HpiLevel,
+  type RentAdjustment,
 } from '../../src/shared/dataContract'
+import { rentFactorForState } from './cpi'
 import { STATE_BY_FIPS } from './stateFips'
 
 export const ACS_VARIABLES = {
   medianHomeValue: 'B25077_001E',
+  homeValueMoe: 'B25077_001M',
   medianRent: 'B25064_001E',
+  rentMoe: 'B25064_001M',
   medianHouseholdIncome: 'B19013_001E',
+  population: 'B01003_001E',
 } as const
+
+/** Plausible effective property tax rates in percent; anything outside is a data artifact of tiny samples. */
+const MIN_TAX_RATE = 0.05
+const MAX_TAX_RATE = 4
+
+/**
+ * ACS reports county tax on homes bought long ago under assessment caps. California reassesses to the
+ * purchase price (Proposition 13: 1% plus local bonds and assessments), so a new buyer pays at least this.
+ */
+const NEW_BUYER_TAX_FLOOR: Readonly<Record<string, number>> = { CA: 1.1 }
 
 export type AcsField = keyof typeof ACS_VARIABLES
 
@@ -66,44 +88,85 @@ export function normalizeStateAbbr(raw: string): string | null {
   return /^[A-Z]{2}$/.test(abbr) ? abbr : null
 }
 
+export interface AcsEstimate {
+  estimate: number | null
+  moe: number | null
+}
+
+export const GEO_PREFIX = {
+  nation: '0100000US',
+  state: '0400000US',
+  county: '0500000US',
+  zcta: '860Z200US',
+} as const
+
 /**
- * Parses an ACS table-based summary file ("GEO_ID|B25077_E001|B25077_M001")
- * and keeps the estimate column for ZCTA rows (GEO_ID ends in "US" + ZIP).
+ * Parses an ACS table-based summary file ("GEO_ID|B25077_E001|B25077_M001") and keeps the
+ * first estimate and its margin of error for rows whose GEO_ID starts with the prefix.
  */
-export function parseAcsBulkTable(text: string): Map<string, number | null> {
-  const result = new Map<string, number | null>()
+export function parseAcsBulkGeos(text: string, geoPrefix: string): Map<string, AcsEstimate> {
+  const result = new Map<string, AcsEstimate>()
   const lines = text.split(/\r?\n/)
   for (let i = 1; i < lines.length; i++) {
     const line = lines[i]
-    if (!line.startsWith('860Z200US')) continue
-    const [geoId, estimate] = line.split('|')
-    const zip = normalizeZip(geoId.slice('860Z200US'.length))
-    if (zip) result.set(zip, parseAcsNumber(estimate))
+    if (!line.startsWith(geoPrefix)) continue
+    const [geoId, estimate, moe] = line.split('|')
+    result.set(geoId.slice(geoPrefix.length), { estimate: parseAcsNumber(estimate), moe: parseAcsNumber(moe) })
   }
   return result
 }
 
-/** Parses the JSON array-of-arrays the Census Data API returns for `for=zip code tabulation area:*`. */
-export function parseAcsApiResponse(rows: unknown): Map<AcsField, Map<string, number | null>> {
-  if (!Array.isArray(rows) || rows.length < 2 || !Array.isArray(rows[0])) {
-    throw new Error('Unexpected Census API response shape')
-  }
-  const header = rows[0] as string[]
-  const zipIndex = header.indexOf('zip code tabulation area')
-  if (zipIndex < 0) throw new Error('Census API response has no ZCTA column')
+/** Estimates for ZCTA rows, keyed by five-digit ZIP. */
+export function parseAcsBulkTable(text: string): Map<string, number | null> {
+  return new Map(zctaRows(parseAcsBulkGeos(text, GEO_PREFIX.zcta)).map(([zip, { estimate }]) => [zip, estimate]))
+}
 
-  const result = new Map<AcsField, Map<string, number | null>>()
-  for (const field of Object.keys(ACS_VARIABLES) as AcsField[]) {
-    const column = header.indexOf(ACS_VARIABLES[field])
-    if (column < 0) throw new Error(`Census API response is missing ${ACS_VARIABLES[field]}`)
-    const values = new Map<string, number | null>()
-    for (const row of rows.slice(1) as Array<Array<string | number | null>>) {
-      const zip = normalizeZip(String(row[zipIndex]))
-      if (zip) values.set(zip, parseAcsNumber(row[column]))
-    }
-    result.set(field, values)
+export function zctaRows(rows: Map<string, AcsEstimate>): Array<[string, AcsEstimate]> {
+  return [...rows].flatMap(([key, value]): Array<[string, AcsEstimate]> => {
+    const zip = normalizeZip(key)
+    return zip ? [[zip, value]] : []
+  })
+}
+
+/** Effective property tax rate in percent: median real estate taxes paid over median home value. */
+export function effectiveTaxRate(taxes: number | null | undefined, value: number | null | undefined): number | null {
+  if (!taxes || !value || taxes <= 0 || value <= 0) return null
+  const rate = (taxes / value) * 100
+  return rate >= MIN_TAX_RATE && rate <= MAX_TAX_RATE ? Math.round(rate * 100) / 100 : null
+}
+
+export interface TaxRates {
+  /** County FIPS to rate. */
+  county: Map<string, number>
+  /** State abbreviation to rate. */
+  state: Map<string, number>
+  national: number
+}
+
+function ratesByKey(taxes: Map<string, AcsEstimate>, values: Map<string, AcsEstimate>): Map<string, number> {
+  const rates = new Map<string, number>()
+  for (const [key, tax] of taxes) {
+    const rate = effectiveTaxRate(tax.estimate, values.get(key)?.estimate)
+    if (rate !== null) rates.set(key, rate)
   }
-  return result
+  return rates
+}
+
+function applyNewBuyerFloor(rate: number, state: string | undefined): number {
+  const floor = state ? NEW_BUYER_TAX_FLOOR[state] : undefined
+  return floor === undefined ? rate : Math.max(rate, floor)
+}
+
+/** County and state effective rates from B25103 (taxes) and B25077 (values) summary rows. */
+export function buildTaxRates(taxes: Map<string, AcsEstimate>, values: Map<string, AcsEstimate>, stateTaxes: Map<string, AcsEstimate>, stateValues: Map<string, AcsEstimate>, national: number): TaxRates {
+  const county = new Map<string, number>()
+  for (const [fips, rate] of ratesByKey(taxes, values)) county.set(fips, applyNewBuyerFloor(rate, stateAbbrForFips(fips)))
+  const state = new Map<string, number>()
+  for (const [fips, rate] of ratesByKey(stateTaxes, stateValues)) {
+    const abbr = STATE_BY_FIPS[fips]?.abbr
+    if (abbr) state.set(abbr, applyNewBuyerFloor(rate, abbr))
+  }
+  return { county, state, national }
 }
 
 export function mergeAcsFields(
@@ -114,11 +177,9 @@ export function mergeAcsFields(
 
   const merged = new Map<string, AcsRecord>()
   for (const zip of [...zips].sort()) {
-    merged.set(zip, {
-      medianHomeValue: fields.get('medianHomeValue')?.get(zip) ?? null,
-      medianRent: fields.get('medianRent')?.get(zip) ?? null,
-      medianHouseholdIncome: fields.get('medianHouseholdIncome')?.get(zip) ?? null,
-    })
+    const record = {} as AcsRecord
+    for (const field of Object.keys(ACS_VARIABLES) as AcsField[]) record[field] = fields.get(field)?.get(zip) ?? null
+    merged.set(zip, record)
   }
   return merged
 }
@@ -302,6 +363,8 @@ export interface Centroid {
 
 export interface BuildInput {
   acs: Map<string, AcsRecord>
+  taxRates?: TaxRates
+  rentAdjustment?: RentAdjustment
   hpi: HpiIndex
   placements: Map<string, Placement>
   centroids: Map<string, Centroid>
@@ -315,7 +378,7 @@ export interface BuildInput {
  * centroid but no ACS values stay in as empty records so they remain valid work locations.
  */
 export function buildHousingRecords(input: BuildInput): HousingRecord[] {
-  const { acs, hpi, placements, centroids, cbsaByCounty, acsVintage, hpiYear } = input
+  const { acs, hpi, placements, centroids, cbsaByCounty, acsVintage, hpiYear, taxRates, rentAdjustment } = input
   const { midpoint } = acsWindow(acsVintage)
   const requiredYears = [midpoint, hpiYear - APPRECIATION_YEARS, hpiYear]
   const records: HousingRecord[] = []
@@ -349,23 +412,51 @@ export function buildHousingRecords(input: BuildInput): HousingRecord[] {
       requiredYears,
     )
 
+    const quality = qualityBits(values)
     let homeValue = values.medianHomeValue
-    if (homeValue !== null && selected) {
+    if (quality & QUALITY.VALUE_TOP_CODED) {
+      homeValue = TOP_CODED_HOME_VALUE_SHOWN
+    } else if (homeValue !== null && selected) {
       const next = adjustHomeValue(homeValue, selected.series, midpoint, hpiYear)
       if (next !== null) homeValue = roundTo(next, 100)
     }
     const appreciation = selected ? appreciation5yr(selected.series, hpiYear) : null
+    const rent = (quality & QUALITY.RENT_TOP_CODED)
+      ? TOP_CODED_RENT_SHOWN
+      : values.medianRent !== null && rentAdjustment
+        ? Math.round(values.medianRent * rentFactorForState(rentAdjustment, placement?.state))
+        : values.medianRent
+    const taxRate = placement
+      ? taxRates?.county.get(placement.countyFips) ?? taxRates?.state.get(placement.state)
+      : undefined
 
     records.push({
       ...base,
       medianHomeValue: homeValue,
-      medianRent: values.medianRent,
+      medianRent: rent,
       ...(values.medianHouseholdIncome !== null ? { medianHouseholdIncome: values.medianHouseholdIncome } : {}),
       ...(appreciation !== null ? { appreciation5yr: appreciation } : {}),
       ...(selected ? { hpiLevel: selected.level } : {}),
+      ...(taxRate !== undefined ? { propertyTaxRate: taxRate } : {}),
+      ...(quality !== 0 ? { quality } : {}),
     })
   }
   return records
+}
+
+function uncertain(estimate: number | null, moe: number | null): boolean {
+  return estimate !== null && moe !== null && estimate > 0 && moe / estimate > MAX_MARGIN_SHARE
+}
+
+/** Flags figures the survey cannot pin down: wide margins of error, tiny populations and top-coded values. */
+export function qualityBits(values: AcsRecord): number {
+  let bits = 0
+  if (uncertain(values.medianHomeValue, values.homeValueMoe)) bits |= QUALITY.LOW_VALUE_PRECISION
+  if (uncertain(values.medianRent, values.rentMoe)) bits |= QUALITY.LOW_RENT_PRECISION
+  if (values.population !== null && values.population < MIN_POPULATION) bits |= QUALITY.TINY_POPULATION
+  if (values.medianHomeValue !== null && values.medianHomeValue >= TOP_CODED_HOME_VALUE) bits |= QUALITY.VALUE_TOP_CODED
+  if (values.medianRent !== null && values.medianRent >= TOP_CODED_RENT) bits |= QUALITY.RENT_TOP_CODED
+  return bits
 }
 
 export function hasAcsValues(record: HousingRecord): boolean {

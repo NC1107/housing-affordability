@@ -89,8 +89,8 @@ describe('rent tiers', () => {
 
   it('do not depend on down payment, rate, term, tax, insurance or HOA', () => {
     const variants = [
-      { downPaymentPct: 3 },
-      { downPaymentPct: 50 },
+      { assumedDownPct: 3 },
+      { assumedDownPct: 50 },
       { interestRate: 0.1 },
       { interestRate: 20 },
       { loanTermYears: 15 as const },
@@ -115,35 +115,39 @@ describe('cash flow downgrades for rent', () => {
     expect(getRentTier(rent, { ...base, monthlySpending: spendingLeaving(takeHome * 0.3) })).toBe('affordable')
   })
 
-  it('keeps affordable at a 15% to 25% cushion', () => {
-    expect(getRentTier(rent, { ...base, monthlySpending: spendingLeaving(takeHome * 0.2) })).toBe('affordable')
-    expect(getRentTier(rent, { ...base, monthlySpending: spendingLeaving(takeHome * 0.151) })).toBe('affordable')
+  it('lowers an affordable rent to stretch at a 15% to 25% cushion', () => {
+    expect(getRentTier(rent, { ...base, monthlySpending: spendingLeaving(takeHome * 0.2) })).toBe('stretch')
+    expect(getRentTier(rent, { ...base, monthlySpending: spendingLeaving(takeHome * 0.151) })).toBe('stretch')
   })
 
-  it('drops affordable below a 15% cushion, and the cascade ends in unaffordable', () => {
+  it('drops to unaffordable below a 15% cushion', () => {
     expect(getRentTier(rent, { ...base, monthlySpending: spendingLeaving(takeHome * 0.149) })).toBe('unaffordable')
     expect(getRentTier(rent, { ...base, monthlySpending: spendingLeaving(takeHome * 0.05) })).toBe('unaffordable')
   })
 
-  it('never produces stretch from a cushion downgrade of an affordable rent', () => {
-    for (let pct = 0; pct <= 0.6; pct += 0.01) {
-      expect(getRentTier(rent, { ...base, monthlySpending: spendingLeaving(takeHome * pct) })).not.toBe('stretch')
+  it('never improves the tier as the cushion shrinks, so the stretch band keeps the smaller cushion', () => {
+    const rank = { affordable: 0, stretch: 1, unaffordable: 2, unknown: 3 } as const
+    let previous = 0
+    for (let pct = 0.6; pct >= 0; pct -= 0.01) {
+      const current = rank[getRentTier(rent, { ...base, monthlySpending: spendingLeaving(takeHome * pct) })]
+      expect(current).toBeGreaterThanOrEqual(previous)
+      previous = current
     }
   })
 
-  it('keeps a stretch rent at a 25% cushion and drops it just under', () => {
+  it('keeps a stretch rent at a 15% cushion and drops it just under', () => {
     const budget = getHousingBudget(base)!
     const stretchRent = (budget.comfortableMonthly + budget.lenderMaxMonthly) / 2
     const spending = (remaining: number) => takeHome - stretchRent - remaining
-    expect(getRentTier(stretchRent, { ...base, monthlySpending: spending(takeHome * 0.2501) })).toBe('stretch')
-    expect(getRentTier(stretchRent, { ...base, monthlySpending: spending(takeHome * 0.2499) })).toBe('unaffordable')
+    expect(getRentTier(stretchRent, { ...base, monthlySpending: spending(takeHome * 0.1501) })).toBe('stretch')
+    expect(getRentTier(stretchRent, { ...base, monthlySpending: spending(takeHome * 0.1499) })).toBe('unaffordable')
   })
 
   it('counts monthly debts against the cushion', () => {
     const debts = 400
     const withDebts = { ...base, monthlyDebts: debts }
-    expect(getRentTier(rent, { ...withDebts, monthlySpending: spendingLeaving(takeHome * 0.2, debts) })).toBe('affordable')
-    expect(getRentTier(rent, { ...withDebts, monthlySpending: spendingLeaving(takeHome * 0.2, 0) })).toBe('unaffordable')
+    expect(getRentTier(rent, { ...withDebts, monthlySpending: spendingLeaving(takeHome * 0.3, debts) })).toBe('affordable')
+    expect(getRentTier(rent, { ...withDebts, monthlySpending: spendingLeaving(takeHome * 0.3, 0) })).toBe('stretch')
   })
 
   describe('with a small take-home where the $500 floor binds', () => {

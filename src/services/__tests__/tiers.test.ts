@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { classifyEntries, createTierClassifier, groupByState, summarizeStates } from '../tiers'
+import { classifyEntries, createTierClassifier, groupByState, selectScopeCounts, summarizeStates } from '../tiers'
 import { getEntryTier } from '../mortgage'
 import { makeInputs } from './makeInputs'
 import type { AffordabilityInputs, HousingDataEntry } from '../../types'
@@ -78,13 +78,13 @@ describe('createTierClassifier matches the per-ZIP amortization', () => {
   const variants: Array<Partial<AffordabilityInputs>> = [
     {},
     { tenure: 'rent' },
-    { downPaymentPct: 5 },
-    { downPaymentPct: 50, interestRate: 0 },
+    { assumedDownPct: 5 },
+    { assumedDownPct: 50, interestRate: 0 },
     { loanTermYears: 15, hoaMonthly: 300, annualInsurance: 4000 },
     { monthlyDebts: 800, comfortPct: 40 },
     { includeSpending: true, monthlySpending: 2500 },
     { includeSpending: true, monthlySpending: 5000, tenure: 'rent' },
-    { includeSpending: true, monthlySpending: 1200, downPaymentPct: 10, monthlyDebts: 300 },
+    { includeSpending: true, monthlySpending: 1200, assumedDownPct: 10, monthlyDebts: 300 },
   ]
 
   it('agrees on a dense value sweep', () => {
@@ -104,5 +104,27 @@ describe('createTierClassifier matches the per-ZIP amortization', () => {
     expect(createTierClassifier(makeInputs())({ medianHomeValue: null, medianRent: 1000 })).toBe('unknown')
     expect(createTierClassifier(makeInputs({ tenure: 'rent' }))({ medianHomeValue: 1, medianRent: null })).toBe('unknown')
     expect(createTierClassifier(makeInputs({ annualIncome: null }))({ medianHomeValue: 1, medianRent: 1 })).toBe('unknown')
+  })
+})
+
+describe('selectScopeCounts', () => {
+  it('gives one count for the area that the drive-time label, summary and table share', () => {
+    const inputs = makeInputs({ annualIncome: 100000, tenure: 'rent' })
+    const tiers = classifyEntries(entries, inputs)
+    const counts = selectScopeCounts(entries, tiers, entries)
+    expect(counts.inArea).toBe(3)
+    expect(counts.withData).toBe(2)
+    expect(counts.inArea).toBe(tiers.counts.total)
+    expect(counts.listed).toBe(3)
+  })
+
+  it('reports fewer listed ZIPs when over-budget ZIPs are hidden, without changing the area count', () => {
+    const inputs = makeInputs({ annualIncome: 100000 })
+    const tiers = classifyEntries(entries, inputs)
+    const shown = entries.filter((e) => tiers.tierByZip.get(e.zip) !== 'unaffordable')
+    const counts = selectScopeCounts(entries, tiers, shown)
+    expect(counts.inArea).toBe(3)
+    expect(counts.listed).toBe(shown.length)
+    expect(counts.listed).toBeLessThan(counts.inArea)
   })
 })

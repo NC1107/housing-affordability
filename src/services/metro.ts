@@ -3,12 +3,14 @@ import type { StateCode } from './tax'
 import { calculateFullMonthlyPayment, getAffordabilityTier, getRentTier } from './mortgage'
 import { getHousingBudget } from './budget'
 import { DEFAULT_AFFORDABILITY } from './defaults'
+import { effectiveCosts, FALLBACK_LOCAL_COSTS, type LocalCosts } from './localCosts'
+import { isReliable } from '../shared/dataContract'
 
 export const METRO_INCOMES = [50_000, 75_000, 100_000, 150_000] as const
 
 /** The app defaults, except for a lower down payment. */
 export const METRO_DEFAULTS = {
-  downPaymentPct: 10,
+  assumedDownPct: 10,
   interestRate: DEFAULT_AFFORDABILITY.interestRate,
   comfortPct: DEFAULT_AFFORDABILITY.comfortPct,
 } as const
@@ -17,11 +19,26 @@ const MAX_SEARCH_INCOME = 2_000_000
 const MIN_SEARCH_INCOME = 10_000
 const INCOME_PRECISION = 1000
 
-export interface MetroZip {
+export interface MetroZip extends Partial<LocalCosts> {
   zip: string
   name?: string
   medianHomeValue: number | null
   medianRent: number | null
+  /** QUALITY bits; flagged ZIPs count toward totals but are never named as picks. */
+  quality?: number
+}
+
+/** The figures a metro page states and every payment on it uses. */
+export interface MetroAssumptions extends LocalCosts {
+  assumedDownPct: number
+  closingCostPct: number
+  interestRate: number
+  loanTermYears: number
+}
+
+interface Candidate extends ZipPick {
+  costs: Partial<LocalCosts>
+  reliable: boolean
 }
 
 export interface ZipPick {
@@ -77,18 +94,21 @@ export interface MetroSummary {
   incomes: IncomeSummary[]
   cheapestZips: CheapestZip[]
   finding: Finding
+  assumptions: MetroAssumptions
 }
 
 const PICKS_AFFORDABLE = 5
 const PICKS_STRETCH = 3
 const CHEAPEST_COUNT = 5
 
-export function makeMetroInputs(annualIncome: number, state: StateCode): AffordabilityInputs {
+export function makeMetroInputs(annualIncome: number, state: StateCode, costs?: Partial<LocalCosts>): AffordabilityInputs {
   return {
     ...DEFAULT_AFFORDABILITY,
     annualIncome,
     residenceState: state,
     ...METRO_DEFAULTS,
+    ...(costs?.propertyTaxRate !== undefined ? { propertyTaxRate: costs.propertyTaxRate } : {}),
+    ...(costs?.annualInsurance !== undefined ? { annualInsurance: costs.annualInsurance } : {}),
   }
 }
 
@@ -103,24 +123,27 @@ function byValueThenZip(a: ZipPick, b: ZipPick): number {
   return a.value - b.value || a.zip.localeCompare(b.zip)
 }
 
+const toPick = ({ zip, name, value }: Candidate): ZipPick => ({ zip, name, value })
+
 function summarizeSide(
-  picks: ZipPick[],
-  tierOf: (value: number) => AffordabilityTier,
+  picks: Candidate[],
+  tierOf: (pick: Candidate) => AffordabilityTier,
 ): TierSide {
   const sorted = [...picks].sort(byValueThenZip)
+  const cheapest = sorted.find((pick) => pick.reliable)
   const affordable: ZipPick[] = []
   const stretch: ZipPick[] = []
   let outOfReach = 0
   let affordableCount = 0
   let stretchCount = 0
   for (const pick of sorted) {
-    const tier = tierOf(pick.value)
+    const tier = tierOf(pick)
     if (tier === 'affordable') {
       affordableCount++
-      if (affordable.length < PICKS_AFFORDABLE) affordable.push(pick)
+      if (pick.reliable && affordable.length < PICKS_AFFORDABLE) affordable.push(toPick(pick))
     } else if (tier === 'stretch') {
       stretchCount++
-      if (stretch.length < PICKS_STRETCH) stretch.push(pick)
+      if (pick.reliable && stretch.length < PICKS_STRETCH) stretch.push(toPick(pick))
     } else {
       outOfReach++
     }
@@ -132,22 +155,31 @@ function summarizeSide(
     outOfReach,
     affordablePicks: affordable,
     stretchPicks: stretch,
-    cheapest: sorted[0] ?? null,
+    cheapest: cheapest ? toPick(cheapest) : null,
   }
 }
 
-function toPicks(zips: MetroZip[], field: 'medianHomeValue' | 'medianRent'): ZipPick[] {
-  const picks: ZipPick[] = []
+function toPicks(zips: MetroZip[], field: 'medianHomeValue' | 'medianRent'): Candidate[] {
+  const picks: Candidate[] = []
+  const kind = field === 'medianHomeValue' ? 'value' : 'rent'
   for (const zip of zips) {
     const value = zip[field]
-    if (value !== null) picks.push({ zip: zip.zip, name: zip.name ?? null, value })
+    if (value !== null) {
+      picks.push({
+        zip: zip.zip,
+        name: zip.name ?? null,
+        value,
+        costs: { propertyTaxRate: zip.propertyTaxRate, annualInsurance: zip.annualInsurance },
+        reliable: isReliable(zip.quality, kind),
+      })
+    }
   }
   return picks
 }
 
 /** Smallest income, to the nearest thousand, at which the cost lands in the comfortable tier. */
-export function incomeNeeded(state: StateCode, isAffordable: (inputs: AffordabilityInputs) => boolean): number | null {
-  const test = (income: number) => isAffordable(makeMetroInputs(income, state))
+export function incomeNeeded(state: StateCode, isAffordable: (inputs: AffordabilityInputs) => boolean, costs?: Partial<LocalCosts>): number | null {
+  const test = (income: number) => isAffordable(makeMetroInputs(income, state, costs))
   if (!test(MAX_SEARCH_INCOME)) return null
   if (test(MIN_SEARCH_INCOME)) return MIN_SEARCH_INCOME
   let low = MIN_SEARCH_INCOME
@@ -161,8 +193,8 @@ export function incomeNeeded(state: StateCode, isAffordable: (inputs: Affordabil
   return high
 }
 
-function incomeToBuy(price: number, state: StateCode): number | null {
-  return incomeNeeded(state, (inputs) => getAffordabilityTier(price, inputs) === 'affordable')
+function incomeToBuy(price: number, state: StateCode, costs: Partial<LocalCosts>): number | null {
+  return incomeNeeded(state, (inputs) => getAffordabilityTier(price, inputs, costs) === 'affordable', costs)
 }
 
 function incomeToRent(rent: number, state: StateCode): number | null {
@@ -182,34 +214,46 @@ function chooseFindingKind(finding: Omit<Finding, 'kind'>, medianHomeValue: numb
   return 'income-to-buy'
 }
 
+/** One typical tax rate and premium for the metro, used for figures about the median home rather than a single ZIP. */
+function metroCosts(zips: MetroZip[]): LocalCosts {
+  const rate = median(zips.flatMap((zip) => (zip.propertyTaxRate === undefined ? [] : [zip.propertyTaxRate])))
+  const insurance = median(zips.flatMap((zip) => (zip.annualInsurance === undefined ? [] : [zip.annualInsurance])))
+  return {
+    propertyTaxRate: rate ?? FALLBACK_LOCAL_COSTS.propertyTaxRate,
+    annualInsurance: insurance ?? FALLBACK_LOCAL_COSTS.annualInsurance,
+  }
+}
+
 export function summarizeMetro(zips: MetroZip[], state: StateCode): MetroSummary {
   const buyPicks = toPicks(zips, 'medianHomeValue')
   const rentPicks = toPicks(zips, 'medianRent')
   const rentByZip = new Map(zips.map((zip) => [zip.zip, zip.medianRent]))
+  const costs = metroCosts(zips)
 
   const incomes = METRO_INCOMES.map((income): IncomeSummary => {
     const inputs = makeMetroInputs(income, state)
     return {
       income,
       comfortableMonthly: getHousingBudget(inputs)?.comfortableMonthly ?? 0,
-      buy: summarizeSide(buyPicks, (price) => getAffordabilityTier(price, inputs)),
-      rent: summarizeSide(rentPicks, (rent) => getRentTier(rent, inputs)),
+      buy: summarizeSide(buyPicks, (pick) => getAffordabilityTier(pick.value, inputs, pick.costs)),
+      rent: summarizeSide(rentPicks, (pick) => getRentTier(pick.value, inputs)),
     }
   })
 
-  const cheapestZips = [...buyPicks]
+  const cheapestZips = buyPicks
+    .filter((pick) => pick.reliable)
     .sort(byValueThenZip)
     .slice(0, CHEAPEST_COUNT)
-    .map((pick) => ({ ...pick, medianRent: rentByZip.get(pick.zip) ?? null, incomeToBuy: incomeToBuy(pick.value, state) }))
+    .map((pick) => ({ ...toPick(pick), medianRent: rentByZip.get(pick.zip) ?? null, incomeToBuy: incomeToBuy(pick.value, state, pick.costs) }))
 
   const medianHomeValue = median(buyPicks.map((p) => p.value))
   const medianRent = median(rentPicks.map((p) => p.value))
-  const reference = makeMetroInputs(METRO_INCOMES[0], state)
+  const reference = makeMetroInputs(METRO_INCOMES[0], state, costs)
   const monthlyCostOfMedianHome = medianHomeValue === null ? null : calculateFullMonthlyPayment(medianHomeValue, reference).total
 
   const finding = {
     medianHomeValue,
-    incomeToBuyMedian: medianHomeValue === null ? null : incomeToBuy(medianHomeValue, state),
+    incomeToBuyMedian: medianHomeValue === null ? null : incomeToBuy(medianHomeValue, state, costs),
     incomeToRentMedian: medianRent === null ? null : incomeToRent(medianRent, state),
     monthlyCostOfMedianHome,
     medianRent,
@@ -225,6 +269,13 @@ export function summarizeMetro(zips: MetroZip[], state: StateCode): MetroSummary
     incomes,
     cheapestZips,
     finding: { kind: chooseFindingKind(finding, medianHomeValue), ...finding },
+    assumptions: {
+      ...effectiveCosts(reference, costs),
+      assumedDownPct: METRO_DEFAULTS.assumedDownPct,
+      closingCostPct: reference.closingCostPct,
+      interestRate: reference.interestRate,
+      loanTermYears: reference.loanTermYears,
+    },
   }
 }
 

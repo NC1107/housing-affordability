@@ -36,7 +36,7 @@ const structuredData = [
     Each guide checks every ZIP code in one of the {pages.length} largest US metros against a comfortable housing budget at $50k, $75k, $100k and $150k, for buying and for renting.
   </p>
   <p class="text-sm text-gray-500">
-    Defaults: single filer, {METRO_DEFAULTS.downPaymentPct}% down, {METRO_DEFAULTS.interestRate}% rate, no other debts, {METRO_DEFAULTS.comfortPct}% of take-home pay.
+    Defaults: single filer, {METRO_DEFAULTS.assumedDownPct}% down, {METRO_DEFAULTS.interestRate}% rate, no other debts, {METRO_DEFAULTS.comfortPct}% of take-home pay.
     {vintages ? `Data: ${vintages}.` : ''}
     Metros are ranked by population in the <a href={METRO_POPULATION_SOURCE.url}>{METRO_POPULATION_SOURCE.name}</a>.
   </p>

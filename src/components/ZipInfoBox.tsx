@@ -2,7 +2,9 @@ import { useEffect, useRef } from 'react'
 import type { HousingDataEntry, AffordabilityInputs, AffordabilityTier } from '../types'
 import { getAffordabilityTier, getRentTier } from '../services/mortgage'
 import { appreciationLabel, hpiNote, showsAppreciation } from '../utils/hpiNote'
-import { formatCurrency } from '../utils/format'
+import { compareRentVsBuy, type RentComparison } from '../services/rentVsBuy'
+import { isReliable, isTopCoded } from '../shared/dataContract'
+import { formatBounded, formatCurrency } from '../utils/format'
 
 interface ZipInfoBoxProps {
   entry: HousingDataEntry | null
@@ -47,7 +49,7 @@ export default function ZipInfoBox({ entry, affordability, onClose, onSetWorkZip
 
   if (!entry) return null
 
-  const buyTier = affordability ? getAffordabilityTier(entry.medianHomeValue, affordability) : 'unknown'
+  const buyTier = affordability ? getAffordabilityTier(entry.medianHomeValue, affordability, entry) : 'unknown'
   const rentTier = affordability ? getRentTier(entry.medianRent, affordability) : 'unknown'
   const tier = affordability?.tenure === 'rent' ? rentTier : buyTier
   const config = tierConfig[tier]
@@ -104,8 +106,8 @@ export default function ZipInfoBox({ entry, affordability, onClose, onSetWorkZip
       </div>
 
       <div className="space-y-2">
-        <DataRow label="Median Home Value" value={formatCurrency(entry.medianHomeValue)} />
-        <DataRow label="Median Rent" value={formatCurrency(entry.medianRent)} suffix="/mo" />
+        <DataRow label="Median Home Value" value={formatBounded(entry.medianHomeValue, isTopCoded(entry.quality, 'value'))} />
+        <DataRow label="Median Rent" value={formatBounded(entry.medianRent, isTopCoded(entry.quality, 'rent'))} suffix="/mo" />
         {showsAppreciation(entry.hpiLevel) && entry.appreciation5yr != null && (
           <DataRow
             label={appreciationLabel(entry.hpiLevel)}
@@ -113,12 +115,20 @@ export default function ZipInfoBox({ entry, affordability, onClose, onSetWorkZip
           />
         )}
         {driveMinutes != null && (
-          <DataRow label="Drive to work" value={driveMinutes === 0 ? 'Work ZIP' : `${driveMinutes} min`} tooltip="Typical off-peak drive time from OpenStreetMap routing" />
+          <DataRow label="Drive to work" value={driveMinutes === 0 ? 'Work ZIP' : `${driveMinutes} min`} tooltip="Estimated drive time from OpenStreetMap routing, without traffic" />
         )}
         {entry.medianHouseholdIncome != null && (
           <DataRow label="Median Household Income" value={formatCurrency(entry.medianHouseholdIncome)} />
         )}
       </div>
+
+      {affordability && entry.medianHomeValue !== null && <RentVsBuyBlock entry={entry} inputs={affordability} />}
+
+      {(!isReliable(entry.quality, 'value') || !isReliable(entry.quality, 'rent')) && (
+        <p data-testid="low-confidence-note" className="mt-3 text-xs text-gray-600">
+          Low confidence: the survey margin of error or population is too small to pin these figures down.
+        </p>
+      )}
 
       {note && <p data-testid="hpi-note" className="mt-3 text-xs text-gray-600">{note}</p>}
 
@@ -138,6 +148,46 @@ export default function ZipInfoBox({ entry, affordability, onClose, onSetWorkZip
         >
           Use as my work location
         </button>
+      )}
+    </div>
+  )
+}
+
+function comparisonText(label: string, comparison: RentComparison): string {
+  const gap = Math.round(Math.abs(comparison.difference))
+  if (gap === 0) return `About the same as ${label} (${formatCurrency(comparison.rent)})`
+  return `${formatCurrency(gap)} ${comparison.difference > 0 ? 'more' : 'less'} a month than ${label} (${formatCurrency(comparison.rent)})`
+}
+
+function RentVsBuyBlock({ entry, inputs }: { entry: HousingDataEntry; inputs: AffordabilityInputs }) {
+  const result = compareRentVsBuy(entry.medianHomeValue ?? 0, inputs, entry, entry.medianRent)
+  const { buy } = result
+  const rows: Array<[string, number]> = [
+    ['Principal and interest', buy.principal],
+    ['Property tax', buy.tax],
+    ['Insurance', buy.insurance],
+    ['Mortgage insurance', buy.pmi],
+    ['HOA', buy.hoa],
+  ]
+  return (
+    <div data-testid="rent-vs-buy" className="mt-3 space-y-1 border-t border-gray-200 pt-3 text-xs text-gray-700">
+      <div className="flex justify-between text-sm">
+        <span className="text-gray-600">Monthly cost to buy</span>
+        <span className="font-semibold text-gray-900">{formatCurrency(buy.total)}/mo</span>
+      </div>
+      {rows.filter(([, amount]) => amount > 0).map(([label, amount]) => (
+        <div key={label} className="flex justify-between text-gray-500"><span>{label}</span><span>{formatCurrency(amount)}</span></div>
+      ))}
+      {result.vsCurrentRent && <div data-testid="vs-current-rent">{comparisonText('your current rent', result.vsCurrentRent)}</div>}
+      {result.vsZipRent && <div data-testid="vs-zip-rent">{comparisonText('the ZIP median rent', result.vsZipRent)}</div>}
+      <div className="text-gray-500">
+        {buy.downPct.toFixed(1)}% down ({formatCurrency(buy.downPayment)}) and {formatCurrency(buy.closingCosts)} closing costs.
+        Property tax {(inputs.propertyTaxRate ?? entry.propertyTaxRate ?? 0).toFixed(2)}% and insurance {formatCurrency(inputs.annualInsurance ?? entry.annualInsurance ?? 0)} a year.
+      </div>
+      {!result.withinCash && (
+        <div data-testid="cash-short" className="text-amber-800">
+          Short on cash: you need {formatCurrency(buy.shortfall)} more for closing costs and a 3% down payment.
+        </div>
       )}
     </div>
   )

@@ -1,9 +1,10 @@
 ---
 import PageLayout from '../layouts/PageLayout.astro'
-import { describeVintages, formatMetaDate, readDataMeta } from '../data/dataMeta'
+import LocalDate from '../components/LocalDate'
+import { describeVintages, readDataMeta } from '../data/dataMeta'
 
 const meta = readDataMeta()
-const lastUpdated = formatMetaDate(meta.fetchedAt)
+const insurance = meta.localCosts?.insuranceSource
 const vintages = describeVintages(meta)
 ---
 
@@ -16,7 +17,7 @@ const vintages = describeVintages(meta)
   <p class="lede">AffordZip is built from public data and open map data.</p>
   <p>
     Housing data last updated:
-    <strong data-testid="data-last-updated">{lastUpdated ?? 'not available in this build'}</strong>.
+    <strong><LocalDate client:load iso={meta.fetchedAt} testId="data-last-updated" fallback="not available in this build" /></strong>.
   </p>
   {vintages && <p data-testid="data-vintages">Vintages in use: {vintages}.</p>}
 
@@ -33,6 +34,21 @@ const vintages = describeVintages(meta)
       The annual ZIP5 index brings survey home values forward from the middle of the ACS window to the latest index year.
       Where a ZIP has no index, the three-digit ZIP, county, metro area (CBSA) and state indexes are used in that order.
       <a href="https://www.fhfa.gov/data/hpi">fhfa.gov/data/hpi</a>
+    </li>
+    <li>
+      <strong>Census ACS tables B25103 and B25077, counties and states.</strong>
+      Median real estate taxes paid divided by median home value gives each county's effective property tax rate, with the state's rate as the fallback.
+      Table B25064 margins of error and table B01003 population flag ZIPs whose figures are too uncertain to recommend.
+    </li>
+    <li>
+      <strong>U.S. Bureau of Labor Statistics, Consumer Price Index.</strong>
+      Rent of primary residence and all-items indexes for the four Census regions bring survey rents forward. Public domain.
+      <a href="https://www.bls.gov/cpi/data.htm">bls.gov/cpi</a>
+    </li>
+    <li>
+      <strong>National Association of Insurance Commissioners (NAIC).</strong>
+      {insurance ? <>Average annual homeowners (HO-3) premium by state from <a href={insurance.url}>{insurance.name}</a>.</> : 'Average annual homeowners (HO-3) premium by state.'}
+      These are state averages that exclude flood, so Florida, Louisiana, Texas and California homes can differ widely.
     </li>
     <li>
       <strong>U.S. Census Bureau Gazetteer files.</strong>
@@ -69,8 +85,9 @@ const vintages = describeVintages(meta)
     </li>
     <li>
       <strong>Drive times.</strong>
-      Typical off-peak driving times between ZIP centers, routed ahead of time with Valhalla on OpenStreetMap data from the Geofabrik U.S. extract.
-      They do not model rush-hour traffic.
+      Estimated driving times between ZIP centers, routed ahead of time with Valhalla on OpenStreetMap data from the Geofabrik U.S. extract.
+      They do not model traffic: they run longer than mapping apps' no-traffic estimates and shorter than rush hour.
+      The commute files are a derived database of OpenStreetMap data, made available under the <a href="https://opendatacommons.org/licenses/odbl/1-0/">Open Database License (ODbL)</a>.
     </li>
   </ul>
 

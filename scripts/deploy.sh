@@ -23,3 +23,7 @@ cp -r dist "$staging/dist"
 
 cd "$staging"
 npx -y wrangler@4 pages deploy dist --project-name affordzip --branch main --commit-dirty=true
+
+# A missing commute file does not fail the build, so check the live site for it.
+cd - >/dev/null
+npm run smoke -- "${SMOKE_URL:-https://affordzip.com}"

@@ -21,6 +21,26 @@ describe('housing file', () => {
     expect('medianHouseholdIncome' in decoded[2]).toBe(false)
   })
 
+  it('round-trips the local property tax rate and quality bits', () => {
+    const withExtras: HousingRecord[] = [
+      { zip: '77002', lat: 29.75, lon: -95.36, state: 'TX', medianHomeValue: 300000, medianRent: 1500, propertyTaxRate: 1.62, quality: 5 },
+      { zip: '77003', lat: 29.74, lon: -95.34, state: 'TX', medianHomeValue: 200000, medianRent: null },
+    ]
+    const { records: decoded } = decodeHousingFile(JSON.parse(JSON.stringify(encodeHousingFile(meta, withExtras))))
+    expect(decoded).toEqual(withExtras)
+    expect('propertyTaxRate' in decoded[1]).toBe(false)
+    expect('quality' in decoded[1]).toBe(false)
+  })
+
+  it('carries the local cost tables and rent adjustment in the meta', () => {
+    const rich: DataMeta = {
+      ...meta,
+      localCosts: { stateInsurance: { TX: 2864 }, stateTaxRate: { TX: 1.49 }, nationalInsurance: 1737, nationalTaxRate: 0.94, insuranceSource: { name: 'NAIC', url: 'https://example.test', license: 'x', year: 2023 } },
+      rentAdjustment: { fromYear: 2022, toYear: 2026, nationalFactor: 1.1, factorByRegion: { Northeast: 1.1, Midwest: 1.1, South: 1.1, West: 1.1 } },
+    }
+    expect(decodeHousingFile(JSON.parse(JSON.stringify(encodeHousingFile(rich, records)))).meta).toEqual(rich)
+  })
+
   it('stores each name once and repeats only an index delta', () => {
     const file = encodeHousingFile(meta, records)
     expect(file.names).toEqual(['Holtsville, NY', 'New York, NY'])

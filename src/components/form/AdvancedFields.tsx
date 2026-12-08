@@ -1,31 +1,44 @@
 import type { AffordabilityInputs } from '../../types'
-import { NumberField } from './fields'
+import { DTI_PRESETS, dtiPresetOf } from '../../services/defaults'
+import type { LocalCosts } from '../../services/localCosts'
+import { formatCurrency } from '../../utils/format'
+import { MoneyField, NumberField, OptionalNumberField } from './fields'
 
 interface AdvancedFieldsProps {
   inputs: AffordabilityInputs
+  /** Tax and insurance for the area in view, shown as what is used while the fields are empty. */
+  local: LocalCosts
   onChange: (patch: Partial<AffordabilityInputs>) => void
 }
 
-export default function AdvancedFields({ inputs, onChange }: AdvancedFieldsProps) {
+export default function AdvancedFields({ inputs, local, onChange }: AdvancedFieldsProps) {
   const isRent = inputs.tenure === 'rent'
 
   return (
     <div id="advanced-settings" className="space-y-3 rounded-lg border border-gray-200 bg-gray-50/50 p-3">
       {!isRent && (
         <>
-          <NumberField
+          <OptionalNumberField
             label="Property tax rate"
             value={inputs.propertyTaxRate}
             onCommit={(propertyTaxRate) => onChange({ propertyTaxRate })}
-            min={0} max={5} step={0.1} fallback={0} suffix="%" compact
-            hint="National average is about 1.1%. NJ is about 2.5%, HI about 0.3%."
+            min={0} max={5} suffix="%" placeholder={`Local: ${local.propertyTaxRate.toFixed(2)}`}
+            hint="Leave empty to use each ZIP's county effective rate."
           />
-          <NumberField
+          <MoneyField
             label="Annual home insurance"
             value={inputs.annualInsurance}
             onCommit={(annualInsurance) => onChange({ annualInsurance })}
-            min={0} max={10000} step={100} fallback={0} prefix="$" compact
-            hint="National average is about $1,500 a year."
+            placeholder={`State average: ${formatCurrency(local.annualInsurance)}`}
+            hint="Leave empty to use the state average premium."
+            compact
+          />
+          <NumberField
+            label="Closing costs"
+            value={inputs.closingCostPct}
+            onCommit={(closingCostPct) => onChange({ closingCostPct })}
+            min={0} max={10} step={0.5} fallback={3} suffix="%" compact
+            hint="Share of the price paid at closing, on top of the down payment. Default 3%."
           />
           <NumberField
             label="Monthly HOA dues"
@@ -79,22 +92,40 @@ export default function AdvancedFields({ inputs, onChange }: AdvancedFieldsProps
         hint="Share of take-home pay for total housing cost. Default 30%."
       />
 
+      <div>
+        <span className="mb-1 block text-xs text-gray-600" id="dti-preset-label">Lender limit</span>
+        <div className="flex overflow-hidden rounded-lg border border-gray-300" role="group" aria-labelledby="dti-preset-label">
+          {DTI_PRESETS.map((preset, i) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => onChange({ frontDtiPct: preset.frontDtiPct, backDtiPct: preset.backDtiPct })}
+              aria-pressed={dtiPresetOf(inputs)?.id === preset.id}
+              className={`flex-1 px-2 py-1.5 text-xs font-medium transition-colors ${i > 0 ? 'border-l border-gray-300' : ''}
+                ${dtiPresetOf(inputs)?.id === preset.id ? 'bg-blue-600 text-on-accent' : 'bg-white text-gray-700 hover:bg-gray-50'}`}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="grid grid-cols-2 gap-2">
-        <NumberField
+        <OptionalNumberField
           label="Housing-only limit (front-end)"
           value={inputs.frontDtiPct}
           onCommit={(frontDtiPct) => onChange({ frontDtiPct })}
-          min={10} max={50} step={1} integer fallback={28} suffix="%" compact
+          min={10} max={50} suffix="%" placeholder="Off"
         />
         <NumberField
           label="Housing plus debts limit (back-end)"
           value={inputs.backDtiPct}
           onCommit={(backDtiPct) => onChange({ backDtiPct })}
-          min={10} max={60} step={1} integer fallback={36} suffix="%" compact
+          min={10} max={60} step={1} integer fallback={43} suffix="%" compact
         />
       </div>
       <div className="text-xs text-gray-500">
-        Lenders cap these shares of gross income (debt-to-income, DTI). The usual limits are 28 and 36.
+        Lenders cap the share of gross income that goes to housing plus debts (debt-to-income, DTI). Standard is 43%; the housing-only limit is off.
+        The conservative preset uses the older 28/36 rule.
       </div>
     </div>
   )

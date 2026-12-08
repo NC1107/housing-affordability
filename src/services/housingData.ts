@@ -1,6 +1,8 @@
 import type { HousingDataEntry, HousingStats, DataMeta, WorkLocation } from '../types'
+import type { LocalCostTables } from '../shared/dataContract'
 import { decodeHousingFile } from '../shared/housingFile'
 import { dataUrl } from './dataUrl'
+import { withLocalCosts } from './localCosts'
 
 const zctaCache = new Map<string, GeoJSON.FeatureCollection>()
 
@@ -18,6 +20,11 @@ export async function loadZctaBoundaries(stateCode: string): Promise<GeoJSON.Fea
 }
 
 let metaCache: DataMeta | null = null
+
+/** The local tax and insurance tables, once the housing data has loaded. */
+export function getLocalCostTables(): LocalCostTables | undefined {
+  return metaCache?.localCosts
+}
 
 interface Dataset {
   rows: HousingDataEntry[]
@@ -73,7 +80,7 @@ let entriesPromise: Promise<HousingDataEntry[]> | null = null
 /** Every ZIP with at least one housing value. */
 export function loadAllEntries(): Promise<HousingDataEntry[]> {
   entriesPromise ??= loadDataset().then(({ rows }) =>
-    rows.filter((row) => row.medianHomeValue !== null || row.medianRent !== null),
+    withLocalCosts(rows.filter((row) => row.medianHomeValue !== null || row.medianRent !== null), metaCache?.localCosts),
   )
   return entriesPromise
 }

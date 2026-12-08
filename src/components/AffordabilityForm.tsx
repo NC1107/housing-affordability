@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import type { AffordabilityInputs } from '../types'
-import { calculateComfortablePrice, calculateFullMonthlyPayment, calculateMaxHomePrice } from '../services/mortgage'
-import { getHousingBudget, type HousingBudget } from '../services/budget'
+import { calculateComfortablePrice, calculateFullMonthlyPayment, calculateMaxHomePrice, getPriceLimits } from '../services/mortgage'
+import { describeDebtImpact, getHousingBudget, type HousingBudget } from '../services/budget'
+import { describeDti } from '../services/defaults'
+import type { LocalCosts } from '../services/localCosts'
 import { STATE_CODES, type FilingStatus, type StateCode } from '../services/tax'
 import { stateName } from '../utils/stateNames'
 import { formatCurrency } from '../utils/format'
@@ -9,6 +11,7 @@ import { FIELD_CLASS } from './form/fields'
 import LoanFields from './form/LoanFields'
 import AdvancedFields from './form/AdvancedFields'
 import ManualPriceField from './form/ManualPriceField'
+import { MoneyField } from './form/fields'
 
 interface AffordabilityFormProps {
   inputs: AffordabilityInputs
@@ -18,6 +21,8 @@ interface AffordabilityFormProps {
   autoStateSource: string | null
   /** Price used for the down payment amount and the cost breakdown. */
   maxPrice: number | null
+  /** Property tax and insurance for the area in view, from the county or state data. */
+  local: LocalCosts
   onChange: (patch: Partial<AffordabilityInputs>) => void
 }
 
@@ -91,7 +96,7 @@ function RentResults({ inputs, budget }: { inputs: AffordabilityInputs; budget: 
       </div>
       <CashFlow inputs={inputs} budget={budget} />
       <div className="text-xs text-gray-500">
-        Comfortable is {inputs.comfortPct}% of take-home pay. Max rent follows the {inputs.frontDtiPct}/{inputs.backDtiPct} debt-to-income limits on gross income.
+        Comfortable is {inputs.comfortPct}% of take-home pay. Max rent follows the {describeDti(inputs)} debt-to-income limit on gross income.
       </div>
     </div>
   )
@@ -102,11 +107,14 @@ interface BuyResultsProps {
   effectiveInputs: AffordabilityInputs
   budget: HousingBudget
   maxPrice: number
+  local: LocalCosts
   onChange: AffordabilityFormProps['onChange']
 }
 
-function BuyResults({ inputs, effectiveInputs, budget, maxPrice, onChange }: BuyResultsProps) {
-  const breakdown = calculateFullMonthlyPayment(maxPrice, effectiveInputs)
+function BuyResults({ inputs, effectiveInputs, budget, maxPrice, local, onChange }: BuyResultsProps) {
+  const breakdown = calculateFullMonthlyPayment(maxPrice, effectiveInputs, local)
+  const limits = getPriceLimits(effectiveInputs, local)
+  const debtImpact = describeDebtImpact(effectiveInputs)
   const rows: Array<[string, number]> = [
     ['Principal & interest', breakdown.principal],
     ['Property tax', breakdown.tax],
@@ -120,7 +128,7 @@ function BuyResults({ inputs, effectiveInputs, budget, maxPrice, onChange }: Buy
     <div className="space-y-2 rounded-lg border border-blue-200 bg-blue-50 p-3" data-testid="buy-results">
       <div className="flex justify-between text-sm">
         <span className="text-gray-600">Comfortable price</span>
-        <span className="font-semibold text-gray-900">{formatCurrency(calculateComfortablePrice(effectiveInputs))}</span>
+        <span className="font-semibold text-gray-900">{formatCurrency(calculateComfortablePrice(effectiveInputs, local))}</span>
       </div>
       <div className="-mt-1 text-xs text-gray-500">
         {inputs.comfortPct}% of take-home: {formatCurrency(budget.comfortableMonthly)}/mo
@@ -128,13 +136,21 @@ function BuyResults({ inputs, effectiveInputs, budget, maxPrice, onChange }: Buy
 
       <ManualPriceField
         manualMaxPrice={inputs.manualMaxPrice}
-        calculatedMaxPrice={calculateMaxHomePrice(effectiveInputs)}
+        calculatedMaxPrice={calculateMaxHomePrice(effectiveInputs, local)}
         onChange={(manualMaxPrice) => onChange({ manualMaxPrice })}
       />
 
+      {limits?.cashLimited && (
+        <div data-testid="cash-limited" className="text-xs text-amber-800">
+          Your cash limits the maximum: closing costs and a 3% down payment must fit in {formatCurrency(inputs.cashForDownPayment ?? 0)}.
+        </div>
+      )}
       <div className="flex justify-between text-sm">
         <span className="text-gray-600">Monthly at max</span>
         <span className="font-semibold text-gray-900">{formatCurrency(breakdown.total)}/mo</span>
+      </div>
+      <div className="-mt-1 text-xs text-gray-500">
+        {breakdown.downPct.toFixed(1)}% down ({formatCurrency(breakdown.downPayment)}) plus {formatCurrency(breakdown.closingCosts)} closing costs
       </div>
       <div className="space-y-0.5 border-t border-blue-200 pt-1.5">
         {rows.filter(([, amount]) => amount > 0).map(([label, amount]) => (
@@ -147,7 +163,8 @@ function BuyResults({ inputs, effectiveInputs, budget, maxPrice, onChange }: Buy
       <CashFlow inputs={inputs} budget={budget} />
 
       <div className="text-xs text-gray-500">
-        The lender max uses {inputs.frontDtiPct}% (housing) and {inputs.backDtiPct}% (housing plus debts) of gross income.
+        Lender max ({describeDti(inputs)}): {debtImpact?.reason}
+        {' '}Property tax {local.propertyTaxRate.toFixed(2)}% and insurance {formatCurrency(local.annualInsurance)} a year for this area{inputs.propertyTaxRate !== null || inputs.annualInsurance !== null ? ' unless you set your own' : ''}.
         Affordable means within {inputs.comfortPct}% of take-home pay.
         {inputs.includeSpending && inputs.monthlySpending > 0 && ' Tiers are lowered when cash flow after living expenses is thin.'}
       </div>
@@ -155,7 +172,7 @@ function BuyResults({ inputs, effectiveInputs, budget, maxPrice, onChange }: Buy
   )
 }
 
-export default function AffordabilityForm({ inputs, effectiveInputs, autoStateSource, maxPrice, onChange }: AffordabilityFormProps) {
+export default function AffordabilityForm({ inputs, effectiveInputs, autoStateSource, maxPrice, local, onChange }: AffordabilityFormProps) {
   const [showAdvanced, setShowAdvanced] = useState(false)
   const budget = getHousingBudget(effectiveInputs)
   const isRent = inputs.tenure === 'rent'
@@ -210,6 +227,14 @@ export default function AffordabilityForm({ inputs, effectiveInputs, autoStateSo
 
       {!isRent && <LoanFields inputs={inputs} referencePrice={maxPrice} onChange={onChange} />}
 
+      <MoneyField
+        label="Current rent (optional)"
+        value={inputs.currentRent}
+        onCommit={(currentRent) => onChange({ currentRent })}
+        placeholder="e.g. 1,800"
+        hint={isRent ? undefined : 'Compares what you pay now with the monthly cost to buy in a ZIP.'}
+      />
+
       <button
         type="button"
         onClick={() => setShowAdvanced(!showAdvanced)}
@@ -220,11 +245,11 @@ export default function AffordabilityForm({ inputs, effectiveInputs, autoStateSo
         {showAdvanced ? 'Hide' : 'Show'} Advanced Settings
         <span className="ml-1" aria-hidden="true">{showAdvanced ? '▲' : '▼'}</span>
       </button>
-      {showAdvanced && <AdvancedFields inputs={inputs} onChange={onChange} />}
+      {showAdvanced && <AdvancedFields inputs={inputs} local={local} onChange={onChange} />}
 
       {budget && isRent && <RentResults inputs={effectiveInputs} budget={budget} />}
       {budget && !isRent && maxPrice !== null && (
-        <BuyResults inputs={inputs} effectiveInputs={effectiveInputs} budget={budget} maxPrice={maxPrice} onChange={onChange} />
+        <BuyResults inputs={inputs} effectiveInputs={effectiveInputs} budget={budget} maxPrice={maxPrice} local={local} onChange={onChange} />
       )}
     </div>
   )

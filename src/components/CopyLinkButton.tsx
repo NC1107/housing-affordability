@@ -1,20 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
 
 interface CopyLinkButtonProps {
-  getUrl: () => string
+  getShare: () => { url: string; summary: string }
 }
 
 type CopyStatus = 'idle' | 'copied' | 'failed'
 
-export default function CopyLinkButton({ getUrl }: CopyLinkButtonProps) {
+export default function CopyLinkButton({ getShare }: CopyLinkButtonProps) {
   const [status, setStatus] = useState<CopyStatus>('idle')
+  const [summary, setSummary] = useState('')
   const resetTimer = useRef<ReturnType<typeof setTimeout>>()
 
   useEffect(() => () => clearTimeout(resetTimer.current), [])
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(getUrl())
+      const share = getShare()
+      await navigator.clipboard.writeText(share.url)
+      setSummary(share.summary)
       setStatus('copied')
     } catch {
       setStatus('failed')
@@ -36,7 +39,7 @@ export default function CopyLinkButton({ getUrl }: CopyLinkButtonProps) {
         Copy link
       </button>
       <p role="status" aria-live="polite" className="mt-1 text-xs text-gray-500 min-h-4">
-        {status === 'copied' && 'Link copied. It holds your rounded income and debts, loan and filing settings, work ZIP and map view, never an address.'}
+        {status === 'copied' && summary}
         {status === 'failed' && 'Could not copy the link. Your browser blocked clipboard access.'}
       </p>
     </div>

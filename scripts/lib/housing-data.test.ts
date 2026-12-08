@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { acsWindow } from '../../src/shared/dataContract'
+import { acsWindow, QUALITY } from '../../src/shared/dataContract'
+import { buildRentAdjustment } from './cpi'
 import {
   adjustHomeValue,
   appreciation5yr,
@@ -8,8 +9,12 @@ import {
   buildPlacements,
   selectHpi,
   cleanPlaceName,
-  mergeAcsFields,
-  parseAcsApiResponse,
+  buildTaxRates,
+  effectiveTaxRate,
+  parseAcsBulkGeos,
+  qualityBits,
+  zctaRows,
+  type AcsRecord,
   parseAcsBulkTable,
   parseAcsNumber,
   normalizeZip,
@@ -51,24 +56,6 @@ describe('parseAcsBulkTable', () => {
     expect([...parsed.keys()]).toEqual(['00601', '10001', '07830'])
     expect(parsed.get('00601')).toBeNull()
     expect(parsed.get('10001')).toBe(561100)
-  })
-})
-
-describe('parseAcsApiResponse', () => {
-  it('maps variables to fields and handles sentinels', () => {
-    const rows = [
-      ['B25077_001E', 'B25064_001E', 'B19013_001E', 'zip code tabulation area'],
-      ['561100', '3361', '129852', '10001'],
-      ['-666666666', null, '-666666666', '00601'],
-    ]
-    const merged = mergeAcsFields(parseAcsApiResponse(rows))
-    expect(merged.get('10001')).toEqual({ medianHomeValue: 561100, medianRent: 3361, medianHouseholdIncome: 129852 })
-    expect(merged.get('00601')).toEqual({ medianHomeValue: null, medianRent: null, medianHouseholdIncome: null })
-  })
-
-  it('rejects malformed responses', () => {
-    expect(() => parseAcsApiResponse({ error: 'x' })).toThrow()
-    expect(() => parseAcsApiResponse([['B25077_001E'], ['1']])).toThrow()
   })
 })
 
@@ -151,11 +138,14 @@ describe('selectHpi', () => {
 })
 
 describe('buildHousingRecords', () => {
+  const acsRow = (values: Partial<AcsRecord>): AcsRecord => ({
+    medianHomeValue: null, homeValueMoe: null, medianRent: null, rentMoe: null, medianHouseholdIncome: null, population: null, ...values,
+  })
   const acs = new Map([
-    ['10001', { medianHomeValue: 500000, medianRent: 3000, medianHouseholdIncome: 100000 }],
-    ['10002', { medianHomeValue: 400000, medianRent: null, medianHouseholdIncome: null }],
-    ['20002', { medianHomeValue: 300000, medianRent: null, medianHouseholdIncome: null }],
-    ['30003', { medianHomeValue: null, medianRent: null, medianHouseholdIncome: null }],
+    ['10001', acsRow({ medianHomeValue: 500000, medianRent: 3000, medianHouseholdIncome: 100000 })],
+    ['10002', acsRow({ medianHomeValue: 400000 })],
+    ['20002', acsRow({ medianHomeValue: 300000 })],
+    ['30003', acsRow({})],
   ])
   const hpi = {
     zip5: new Map([['10001', { 2020: 100, 2022: 125, 2025: 150 }]]),
@@ -292,15 +282,6 @@ describe('ACS parsing edge cases', () => {
     expect(parsed.get('12348')).toBe(99000)
     expect(parsed.size).toBe(4)
   })
-
-  it('normalizes API ZCTA codes and skips non-ZIP rows', () => {
-    const rows = [
-      ['B25077_001E', 'B25064_001E', 'B19013_001E', 'zip code tabulation area'],
-      ['100', '900', '50000', '501'],
-      ['100', '900', '50000', 'XXXXX'],
-    ]
-    expect([...parseAcsApiResponse(rows).get('medianHomeValue')!.keys()]).toEqual(['00501'])
-  })
 })
 
 describe('parseCbsaCrosswalk', () => {
@@ -323,5 +304,138 @@ describe('parseCbsaCrosswalk', () => {
 
   it('rejects a file without the delineation header', () => {
     expect(() => parseCbsaCrosswalk([['nothing here']])).toThrow(/header/)
+  })
+})
+
+describe('county and state property tax rates', () => {
+  const rows = (entries: Record<string, number>) => new Map(Object.entries(entries).map(([key, estimate]) => [key, { estimate, moe: 1 }]))
+
+  it('divides median taxes paid by median value as a percent', () => {
+    expect(effectiveTaxRate(4489, 276600)).toBe(1.62)
+    expect(effectiveTaxRate(null, 276600)).toBeNull()
+    expect(effectiveTaxRate(0, 276600)).toBeNull()
+  })
+
+  it('drops implausible rates from tiny samples', () => {
+    expect(effectiveTaxRate(10, 300000)).toBeNull()
+    expect(effectiveTaxRate(30000, 300000)).toBeNull()
+  })
+
+  it('builds county and state tables and floors California at what a new buyer pays', () => {
+    const rates = buildTaxRates(
+      rows({ '48201': 4489, '06037': 2400 }),
+      rows({ '48201': 276600, '06037': 800000 }),
+      rows({ '48': 4232, '06': 3000 }),
+      rows({ '48': 283800, '06': 700000 }),
+      0.94,
+    )
+    expect(rates.county.get('48201')).toBe(1.62)
+    expect(rates.county.get('06037')).toBe(1.1)
+    expect(rates.state.get('TX')).toBe(1.49)
+    expect(rates.state.get('CA')).toBe(1.1)
+    expect(rates.national).toBe(0.94)
+  })
+
+  it('reads county rows by their GEO_ID prefix', () => {
+    const text = ['GEO_ID|B25103_E001|B25103_M001', '0400000US48|4232|19', '0500000US48201|4489|46', '860Z200US77002|5000|10'].join('\n')
+    expect([...parseAcsBulkGeos(text, '0500000US').keys()]).toEqual(['48201'])
+    expect(parseAcsBulkGeos(text, '0500000US').get('48201')).toEqual({ estimate: 4489, moe: 46 })
+    expect(zctaRows(parseAcsBulkGeos(text, '860Z200US')).map(([zip]) => zip)).toEqual(['77002'])
+  })
+
+  it('ships the county rate, falling back to the state rate', () => {
+    const records = buildHousingRecords({
+      acs: new Map([
+        ['77002', { medianHomeValue: 300000, homeValueMoe: 1000, medianRent: 1500, rentMoe: 50, medianHouseholdIncome: 60000, population: 5000 }],
+        ['77003', { medianHomeValue: 300000, homeValueMoe: 1000, medianRent: 1500, rentMoe: 50, medianHouseholdIncome: 60000, population: 5000 }],
+      ]),
+      hpi: { zip5: new Map(), zip3: new Map(), county: new Map(), cbsa: new Map(), state: new Map() },
+      placements: new Map([
+        ['77002', { state: 'TX', countyFips: '48201' }],
+        ['77003', { state: 'TX', countyFips: '48999' }],
+      ]),
+      centroids: new Map([['77002', { lat: 29, lon: -95 }], ['77003', { lat: 29, lon: -95 }]]),
+      cbsaByCounty: new Map(),
+      acsVintage: 2024,
+      hpiYear: 2025,
+      taxRates: { county: new Map([['48201', 1.62]]), state: new Map([['TX', 1.49]]), national: 0.94 },
+    })
+    expect(records.map((r) => r.propertyTaxRate)).toEqual([1.62, 1.49])
+  })
+})
+
+describe('ACS quality flags', () => {
+  const row = (values: Partial<AcsRecord>): AcsRecord => ({
+    medianHomeValue: 300000, homeValueMoe: 10000, medianRent: 1500, rentMoe: 100, medianHouseholdIncome: 60000, population: 5000, ...values,
+  })
+
+  it('flags nothing for a precise, populated ZIP', () => {
+    expect(qualityBits(row({}))).toBe(0)
+  })
+
+  it('flags margins of error over 30 percent of the estimate, separately for value and rent', () => {
+    expect(qualityBits(row({ homeValueMoe: 90001 }))).toBe(QUALITY.LOW_VALUE_PRECISION)
+    expect(qualityBits(row({ homeValueMoe: 90000 }))).toBe(0)
+    expect(qualityBits(row({ rentMoe: 451 }))).toBe(QUALITY.LOW_RENT_PRECISION)
+  })
+
+  it('flags tiny populations', () => {
+    expect(qualityBits(row({ population: 499 }))).toBe(QUALITY.TINY_POPULATION)
+    expect(qualityBits(row({ population: 500 }))).toBe(0)
+  })
+
+  it('flags top-coded values and stores them as the stated lower bound', () => {
+    expect(qualityBits(row({ medianHomeValue: 2000001, homeValueMoe: null, medianRent: 3501, rentMoe: null }))).toBe(QUALITY.VALUE_TOP_CODED | QUALITY.RENT_TOP_CODED)
+    const [record] = buildHousingRecords({
+      acs: new Map([['90210', row({ medianHomeValue: 2000001, homeValueMoe: null, medianRent: 3501, rentMoe: null })]]),
+      hpi: { zip5: new Map([['90210', { 2020: 100, 2022: 100, 2025: 150 }]]), zip3: new Map(), county: new Map(), cbsa: new Map(), state: new Map() },
+      placements: new Map([['90210', { state: 'CA', countyFips: '06037' }]]),
+      centroids: new Map([['90210', { lat: 34, lon: -118 }]]),
+      cbsaByCounty: new Map(),
+      acsVintage: 2024,
+      hpiYear: 2025,
+      rentAdjustment: { fromYear: 2022, toYear: 2026, nationalFactor: 1.2, factorByRegion: { Northeast: 1.2, Midwest: 1.2, South: 1.2, West: 1.2 } },
+    })
+    expect(record.medianHomeValue).toBe(2_000_000)
+    expect(record.medianRent).toBe(3500)
+    expect(record.quality).toBe(QUALITY.VALUE_TOP_CODED | QUALITY.RENT_TOP_CODED)
+  })
+
+  it('brings rents forward by the state region factor', () => {
+    const [record] = buildHousingRecords({
+      acs: new Map([['43207', row({ medianRent: 1000, rentMoe: 10 })]]),
+      hpi: { zip5: new Map(), zip3: new Map(), county: new Map(), cbsa: new Map(), state: new Map() },
+      placements: new Map([['43207', { state: 'OH', countyFips: '39049' }]]),
+      centroids: new Map([['43207', { lat: 39, lon: -82 }]]),
+      cbsaByCounty: new Map(),
+      acsVintage: 2024,
+      hpiYear: 2025,
+      rentAdjustment: { fromYear: 2022, toYear: 2026, nationalFactor: 1.1, factorByRegion: { Northeast: 1.2, Midwest: 1.16, South: 1.12, West: 1.1 } },
+    })
+    expect(record.medianRent).toBe(1160)
+  })
+})
+
+describe('rent adjustment from BLS series', () => {
+  const months = (year: number, value: number) => Array.from({ length: 12 }, (_, i) => ({ year, period: `M${String(i + 1).padStart(2, '0')}`, value: String(value) }))
+  const series = () => {
+    const result: Record<string, ReturnType<typeof months>> = {}
+    for (const area of ['0000', '0100', '0200', '0300', '0400']) {
+      result[`CUUR${area}SEHA`] = [...months(2022, 100), ...months(2024, 110), ...months(2026, 121)]
+      result[`CUUR${area}SA0`] = [...months(2022, 100), ...months(2024, 105), ...months(2026, 110)]
+    }
+    return result
+  }
+
+  it('divides the rent index change by the all-items change survey dollars already contain', () => {
+    const adjustment = buildRentAdjustment(series(), 2024, 2022)
+    expect(adjustment.toYear).toBe(2026)
+    expect(adjustment.nationalFactor).toBe(Number(((121 / 100) / (105 / 100)).toFixed(4)))
+  })
+
+  it('averages the months it has when the annual average is not published, and needs at least ten', () => {
+    const data = series()
+    data['CUUR0000SEHA'] = [...months(2022, 100), ...months(2024, 110), ...months(2026, 121).slice(0, 9)]
+    expect(buildRentAdjustment(data, 2024, 2022).toYear).toBe(2024)
   })
 })

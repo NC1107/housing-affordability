@@ -1,7 +1,8 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { AffordabilityTier, HousingDataEntry } from '../types'
 import { hpiNote } from '../utils/hpiNote'
-import { formatCurrency } from '../utils/format'
+import { isReliable, isTopCoded } from '../shared/dataContract'
+import { formatBounded, formatCurrency } from '../utils/format'
 
 interface HousingTableProps {
   entries: HousingDataEntry[]
@@ -9,6 +10,7 @@ interface HousingTableProps {
   onZipClick?: (lat: number, lon: number, zip: string) => void
   highlightedZip?: string | null
   commuteTimes?: Record<string, number> | null
+  pinnedZip?: string | null
   heightClass?: string
 }
 
@@ -37,13 +39,14 @@ interface RowProps {
   entry: HousingDataEntry
   tier: AffordabilityTier
   isHighlighted: boolean
+  isPinned: boolean
   driveMinutes: number | undefined
   showDrive: boolean
   showIncome: boolean
   onZipClick?: (lat: number, lon: number, zip: string) => void
 }
 
-const Row = memo(function Row({ entry, tier, isHighlighted, driveMinutes, showDrive, showIncome, onZipClick }: RowProps) {
+const Row = memo(function Row({ entry, tier, isHighlighted, isPinned, driveMinutes, showDrive, showIncome, onZipClick }: RowProps) {
   const rowRef = useRef<HTMLTableRowElement>(null)
 
   useEffect(() => {
@@ -68,12 +71,14 @@ const Row = memo(function Row({ entry, tier, isHighlighted, driveMinutes, showDr
     >
       <td className="px-2 py-1.5 align-top">
         <span className="font-mono text-gray-800">{entry.zip}</span>
+        {isPinned && <span className="ml-2 rounded bg-blue-100 px-1.5 py-0.5 text-xs text-blue-800">Your ZIP</span>}
+        {(!isReliable(entry.quality, 'value') || !isReliable(entry.quality, 'rent')) && <span className="ml-2 text-xs text-gray-500" title="The survey margin of error is large for this ZIP">low confidence</span>}
         {entry.name && <span className="block max-w-[9.5rem] truncate text-xs text-gray-500">{entry.name}</span>}
       </td>
       <td className="px-2 py-1.5 text-right align-top text-gray-700" title={hpiNote(entry.hpiLevel) ?? undefined}>
-        {dash(entry.medianHomeValue)}
+        {formatBounded(entry.medianHomeValue, isTopCoded(entry.quality, 'value'), '-')}
       </td>
-      <td className="px-2 py-1.5 text-right align-top text-gray-700">{dash(entry.medianRent)}</td>
+      <td className="px-2 py-1.5 text-right align-top text-gray-700">{formatBounded(entry.medianRent, isTopCoded(entry.quality, 'rent'), '-')}</td>
       {showDrive && (
         <td className="whitespace-nowrap px-2 py-1.5 text-right align-top text-gray-700">
           {driveMinutes === undefined ? '-' : driveMinutes === 0 ? 'Work' : `${driveMinutes} min`}
@@ -84,7 +89,7 @@ const Row = memo(function Row({ entry, tier, isHighlighted, driveMinutes, showDr
   )
 })
 
-export default function HousingTable({ entries, tierByZip, onZipClick, highlightedZip, commuteTimes, heightClass = 'max-h-72' }: HousingTableProps) {
+export default function HousingTable({ entries, tierByZip, onZipClick, highlightedZip, commuteTimes, pinnedZip = null, heightClass = 'max-h-72' }: HousingTableProps) {
   const [sortKey, setSortKey] = useState<SortKey>('medianHomeValue')
   const [sortDir, setSortDir] = useState<SortDir>('asc')
   const [limit, setLimit] = useState(PAGE_SIZE)
@@ -95,6 +100,7 @@ export default function HousingTable({ entries, tierByZip, onZipClick, highlight
     const valueOf = (e: HousingDataEntry) =>
       sortKey === 'driveMinutes' ? commuteTimes?.[e.zip] ?? null : e[sortKey] ?? null
     return [...entries].sort((a, b) => {
+      if ((a.zip === pinnedZip) !== (b.zip === pinnedZip)) return a.zip === pinnedZip ? -1 : 1
       const aVal = valueOf(a)
       const bVal = valueOf(b)
       if (aVal === null && bVal === null) return 0
@@ -103,7 +109,7 @@ export default function HousingTable({ entries, tierByZip, onZipClick, highlight
       const cmp = aVal < bVal ? -1 : aVal > bVal ? 1 : 0
       return sortDir === 'asc' ? cmp : -cmp
     })
-  }, [entries, sortKey, sortDir, commuteTimes])
+  }, [entries, sortKey, sortDir, commuteTimes, pinnedZip])
 
   useEffect(() => setLimit(PAGE_SIZE), [entries, sortKey, sortDir])
 
@@ -148,7 +154,7 @@ export default function HousingTable({ entries, tierByZip, onZipClick, highlight
               {header('zip', 'ZIP', 'text-left')}
               {header('medianHomeValue', 'Value', 'text-right', 'Median home value')}
               {header('medianRent', 'Rent', 'text-right', 'Median monthly rent')}
-              {commuteTimes && header('driveMinutes', 'Drive', 'text-right', 'Typical off-peak drive time from OpenStreetMap routing')}
+              {commuteTimes && header('driveMinutes', 'Drive', 'text-right', 'Estimated drive time from OpenStreetMap routing, without traffic')}
               {hasIncomeData && header('medianHouseholdIncome', 'Income', 'hidden text-right md:table-cell', 'Median household income')}
             </tr>
           </thead>
@@ -159,6 +165,7 @@ export default function HousingTable({ entries, tierByZip, onZipClick, highlight
                 entry={entry}
                 tier={tierByZip.get(entry.zip) ?? 'unknown'}
                 isHighlighted={entry.zip === highlightedZip}
+                isPinned={entry.zip === pinnedZip}
                 driveMinutes={commuteTimes?.[entry.zip]}
                 showDrive={!!commuteTimes}
                 showIncome={hasIncomeData}

@@ -68,27 +68,27 @@ describe('calculateFullMonthlyPayment', () => {
   })
 
   it('no PMI when down payment >= 20%', () => {
-    const result = calculateFullMonthlyPayment(300000, makeInputs({ downPaymentPct: 20 }))
+    const result = calculateFullMonthlyPayment(300000, makeInputs({ assumedDownPct: 20 }))
     expect(result.pmi).toBe(0)
   })
 
   it('includes PMI when down payment < 20%', () => {
-    const result = calculateFullMonthlyPayment(300000, makeInputs({ downPaymentPct: 10 }))
+    const result = calculateFullMonthlyPayment(300000, makeInputs({ assumedDownPct: 10 }))
     expect(result.pmi).toBeGreaterThan(0)
     // PMI = loanAmount * 0.007 / 12 = 270000 * 0.007 / 12 ≈ $157.50
     expect(result.pmi).toBeCloseTo(157.5, 0)
   })
 
   it('PMI drops exactly at 20% boundary', () => {
-    const at19 = calculateFullMonthlyPayment(300000, makeInputs({ downPaymentPct: 19 }))
-    const at20 = calculateFullMonthlyPayment(300000, makeInputs({ downPaymentPct: 20 }))
+    const at19 = calculateFullMonthlyPayment(300000, makeInputs({ assumedDownPct: 19 }))
+    const at20 = calculateFullMonthlyPayment(300000, makeInputs({ assumedDownPct: 20 }))
     expect(at19.pmi).toBeGreaterThan(0)
     expect(at20.pmi).toBe(0)
   })
 
   it('higher down payment means lower principal payment', () => {
-    const low = calculateFullMonthlyPayment(300000, makeInputs({ downPaymentPct: 5 }))
-    const high = calculateFullMonthlyPayment(300000, makeInputs({ downPaymentPct: 40 }))
+    const low = calculateFullMonthlyPayment(300000, makeInputs({ assumedDownPct: 5 }))
+    const high = calculateFullMonthlyPayment(300000, makeInputs({ assumedDownPct: 40 }))
     expect(high.principal).toBeLessThan(low.principal)
   })
 

@@ -1,6 +1,6 @@
 import { HPI_LEVELS, type DataMeta, type HousingRecord, type HpiLevel } from './dataContract'
 
-export const HOUSING_FILE_VERSION = 2
+export const HOUSING_FILE_VERSION = 3
 
 const NONE = -1
 const COORDINATE_SCALE = 10_000
@@ -28,11 +28,14 @@ export interface HousingFile {
   medianHouseholdIncome: Array<number | null>
   appreciation5yr: Array<number | null>
   hpiLevel: number[]
+  /** Property tax rate in hundredths of a percent. */
+  propertyTaxBps: Array<number | null>
+  quality: number[]
 }
 
 const ROW_COLUMNS = [
   'zipDeltas', 'state', 'nameDeltas', 'latDeltas', 'lonDeltas', 'medianHomeValue', 'medianRent',
-  'medianHouseholdIncome', 'appreciation5yr', 'hpiLevel',
+  'medianHouseholdIncome', 'appreciation5yr', 'hpiLevel', 'propertyTaxBps', 'quality',
 ] as const
 
 class Dictionary {
@@ -76,6 +79,8 @@ export function encodeHousingFile(meta: DataMeta, records: readonly HousingRecor
     medianHouseholdIncome: [],
     appreciation5yr: [],
     hpiLevel: [],
+    propertyTaxBps: [],
+    quality: [],
   }
 
   let previous = -1
@@ -104,6 +109,8 @@ export function encodeHousingFile(meta: DataMeta, records: readonly HousingRecor
     file.medianHouseholdIncome.push(record.medianHouseholdIncome ?? null)
     file.appreciation5yr.push(record.appreciation5yr ?? null)
     file.hpiLevel.push(levels.indexOf(record.hpiLevel))
+    file.propertyTaxBps.push(record.propertyTaxRate === undefined ? null : Math.round(record.propertyTaxRate * 100))
+    file.quality.push(record.quality ?? 0)
   }
   return file
 }
@@ -159,6 +166,9 @@ export function decodeHousingFile(raw: unknown): { meta: DataMeta; records: Hous
     if (appreciation !== null) record.appreciation5yr = appreciation
     const level = lookup(hpiLevels, columns.hpiLevel[i], 'hpiLevel')
     if (level !== undefined) record.hpiLevel = level as HpiLevel
+    const taxBps = columns.propertyTaxBps[i]
+    if (taxBps !== null) record.propertyTaxRate = taxBps / 100
+    if (columns.quality[i] !== 0) record.quality = columns.quality[i]
     records[i] = record
   }
   return { meta: columns.meta, records }

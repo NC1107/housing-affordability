@@ -93,7 +93,7 @@ test.describe('Full table view', () => {
   test('opens the clicked ZIP on the map and closes', async ({ page }) => {
     const { rows } = await openFullView(page, '/?inc=150000&view=state&state=CO')
     const dialog = page.locator('[aria-modal=true]')
-    const zip = (await rows.first().locator('td').first().innerText()).trim()
+    const zip = (await rows.first().locator('td').first().innerText()).trim().slice(0, 5)
     await rows.first().click()
     await expect(dialog).toHaveCount(0)
     await expect(page.getByRole('dialog', { name: zip })).toBeVisible()

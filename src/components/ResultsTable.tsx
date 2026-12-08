@@ -8,14 +8,18 @@ export type ResultsListing =
   | {
       kind: 'zips'
       entries: HousingDataEntry[]
+      /** Rows counted in labels: the entries without a pinned ZIP that is outside the area in view. */
+      count: number
       tierByZip: ReadonlyMap<string, AffordabilityTier>
       highlightedZip: string | null
       commuteTimes: Record<string, number> | null
       onZipClick: (lat: number, lon: number, zip: string) => void
+      /** The visitor's current ZIP, shown first in the list and table when it is in the data. */
+      pinnedZip: string | null
     }
 
 export function listingCount(listing: ResultsListing): number {
-  return listing.kind === 'states' ? listing.states.length : listing.entries.length
+  return listing.kind === 'states' ? listing.states.length : listing.count
 }
 
 export function listingNoun(listing: ResultsListing): string {
@@ -41,6 +45,7 @@ export default function ResultsTable({ listing, heightClass, full }: { listing: 
         commuteTimes={listing.commuteTimes}
         onZipClick={listing.onZipClick}
         onPick={full.onPick}
+        pinnedZip={listing.pinnedZip}
       />
     )
   }
@@ -54,6 +59,7 @@ export default function ResultsTable({ listing, heightClass, full }: { listing: 
       onZipClick={listing.onZipClick}
       highlightedZip={listing.highlightedZip}
       commuteTimes={listing.commuteTimes}
+      pinnedZip={listing.pinnedZip}
       heightClass={heightClass}
     />
   )

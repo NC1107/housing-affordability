@@ -1,6 +1,7 @@
 import type { AffordabilityInputs, AffordabilityTier, HousingDataEntry, StateAffordability } from '../types'
-import { getCostBands, tierForCost, type CostBands } from './costBands'
-import { calculateFullMonthlyPayment } from './mortgage'
+import { getCostBands, tierForCost } from './costBands'
+import type { LocalCosts } from './localCosts'
+import { getAffordabilityTier } from './mortgage'
 import { stateName } from '../utils/stateNames'
 
 export interface TierCounts {
@@ -18,29 +19,16 @@ export interface TierResult {
   counts: TierCounts
 }
 
-type EntryValues = Pick<HousingDataEntry, 'medianHomeValue' | 'medianRent'>
+type EntryValues = Pick<HousingDataEntry, 'medianHomeValue' | 'medianRent'> & Partial<LocalCosts>
 
-/** Monthly cost of a purchase is linear in price, so cost limits invert to price limits exactly. */
-function priceBands(bands: CostBands, inputs: AffordabilityInputs): CostBands {
-  const fixed = calculateFullMonthlyPayment(0, inputs).total
-  const perDollar = calculateFullMonthlyPayment(1, inputs).total - fixed
-  const toPrice = (monthly: number) => (monthly - fixed) / perDollar
-  return {
-    affordableMax: toPrice(bands.affordableMax),
-    stretchMin: toPrice(bands.stretchMin),
-    stretchMax: toPrice(bands.stretchMax),
-  }
-}
-
-/** Scores a ZIP by comparing its value with precomputed limits, with no per-ZIP amortization. */
+/** Scores a ZIP by comparing its value with limits solved once per distinct tax and insurance pair. */
 export function createTierClassifier(inputs: AffordabilityInputs): (entry: EntryValues) => AffordabilityTier {
   const costBands = getCostBands(inputs)
   if (!costBands) return () => 'unknown'
   if (inputs.tenure === 'rent') {
     return (entry) => (entry.medianRent === null ? 'unknown' : tierForCost(entry.medianRent, costBands))
   }
-  const bands = priceBands(costBands, inputs)
-  return (entry) => (entry.medianHomeValue === null ? 'unknown' : tierForCost(entry.medianHomeValue, bands))
+  return (entry) => getAffordabilityTier(entry.medianHomeValue, inputs, entry)
 }
 
 export function classifyEntries(entries: readonly HousingDataEntry[], inputs: AffordabilityInputs): TierResult {
@@ -55,6 +43,20 @@ export function classifyEntries(entries: readonly HousingDataEntry[], inputs: Af
     counts[tier]++
   }
   return { tierByZip, counts }
+}
+
+export interface ScopeCounts {
+  /** ZIPs with housing data inside the area in view: the count every label and table uses. */
+  inArea: number
+  /** Of those, ZIPs with a value for the chosen tenure. */
+  withData: number
+  /** ZIPs the list and table show after the over-budget toggle. */
+  listed: number
+}
+
+/** The one source for "how many ZIPs" so the drive-time, summary and table counts cannot disagree. */
+export function selectScopeCounts(entries: readonly HousingDataEntry[], tiers: TierResult, listed: readonly HousingDataEntry[]): ScopeCounts {
+  return { inArea: entries.length, withData: tiers.counts.withData, listed: listed.length }
 }
 
 export function groupByState(entries: readonly HousingDataEntry[]): Map<string, HousingDataEntry[]> {

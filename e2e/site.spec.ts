@@ -26,7 +26,7 @@ test.describe('Static pages and head', () => {
   test('sources page shows a last updated value from the data meta', async ({ page }) => {
     await page.goto('/sources')
     await expect(page.getByTestId('data-last-updated')).not.toHaveText('not available in this build')
-    await expect(page.getByRole('link', { name: /Open Database License/ })).toBeVisible()
+    await expect(page.getByRole('link', { name: /Open Database License/ }).first()).toBeVisible()
   })
 
   test('analytics script is absent when not configured', async ({ page }) => {
@@ -67,7 +67,7 @@ test.describe('Shareable URL state', () => {
 
     const copied = await page.evaluate(() => navigator.clipboard.readText())
     const url = new URL(copied)
-    expect(url.searchParams.get('inc')).toBe('85000')
+    expect(url.searchParams.get('inc')).toBe('83000')
     expect(copied).not.toContain('83210')
     expect(url.searchParams.get('debt')).toBe('0')
   })

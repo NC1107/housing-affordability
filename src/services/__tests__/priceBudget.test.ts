@@ -15,7 +15,7 @@ describe('full monthly payment fixture', () => {
   })
 
   it('matches a hand-computed $300,000 purchase with 10% down and PMI', () => {
-    const result = calculateFullMonthlyPayment(300_000, makeInputs({ downPaymentPct: 10 }))
+    const result = calculateFullMonthlyPayment(300_000, makeInputs({ assumedDownPct: 10 }))
     expect(result.principal).toBeCloseTo(1706.58, 2)
     expect(result.pmi).toBeCloseTo(157.5, 8)
     expect(result.total).toBeCloseTo(1706.58 + 275 + 125 + 157.5, 2)
@@ -26,14 +26,14 @@ describe('PMI at the 20% boundary', () => {
   const price = 400_000
 
   it('charges PMI at 19.99% and none at 20%', () => {
-    expect(calculateFullMonthlyPayment(price, makeInputs({ downPaymentPct: 19.99 })).pmi).toBeGreaterThan(0)
-    expect(calculateFullMonthlyPayment(price, makeInputs({ downPaymentPct: 20 })).pmi).toBe(0)
+    expect(calculateFullMonthlyPayment(price, makeInputs({ assumedDownPct: 19.99 })).pmi).toBeGreaterThan(0)
+    expect(calculateFullMonthlyPayment(price, makeInputs({ assumedDownPct: 20 })).pmi).toBe(0)
   })
 
   it('never raises the monthly cost as the down payment grows', () => {
     let previous = Infinity
     for (let down = 3; down <= 50; down += 0.25) {
-      const total = calculateFullMonthlyPayment(price, makeInputs({ downPaymentPct: down })).total
+      const total = calculateFullMonthlyPayment(price, makeInputs({ assumedDownPct: down })).total
       expect(total).toBeLessThanOrEqual(previous)
       previous = total
     }
@@ -42,7 +42,7 @@ describe('PMI at the 20% boundary', () => {
   it('never lowers the maximum price as the down payment grows', () => {
     let previous = 0
     for (let down = 3; down <= 50; down += 1) {
-      const max = calculateMaxHomePrice(makeInputs({ annualIncome: 120_000, downPaymentPct: down }))
+      const max = calculateMaxHomePrice(makeInputs({ annualIncome: 120_000, assumedDownPct: down }))
       expect(max).toBeGreaterThanOrEqual(previous)
       previous = max
     }
@@ -59,14 +59,14 @@ describe('price for a monthly budget round trip', () => {
     { label: 'high insurance', hoaMonthly: 0, annualInsurance: 12_000 },
   ]
 
-  for (const downPaymentPct of downs) {
+  for (const assumedDownPct of downs) {
     for (const interestRate of rates) {
       for (const loanTermYears of terms) {
         for (const extra of extras) {
-          it(`lands on the budget at ${downPaymentPct}% down, ${interestRate}% for ${loanTermYears}y, ${extra.label}`, () => {
+          it(`lands on the budget at ${assumedDownPct}% down, ${interestRate}% for ${loanTermYears}y, ${extra.label}`, () => {
             const inputs = makeInputs({
               annualIncome: 150_000,
-              downPaymentPct,
+              assumedDownPct,
               interestRate,
               loanTermYears,
               hoaMonthly: extra.hoaMonthly,
@@ -96,7 +96,7 @@ describe('price for a monthly budget round trip', () => {
   it('caps the price at ten times income', () => {
     const inputs = makeInputs({
       annualIncome: 50_000,
-      downPaymentPct: 50,
+      assumedDownPct: 50,
       interestRate: 0.1,
       propertyTaxRate: 0,
       annualInsurance: 0,

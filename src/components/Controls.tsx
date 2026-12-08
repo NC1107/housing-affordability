@@ -1,5 +1,6 @@
 import {
   COMMUTE_DISCLAIMER,
+  COMMUTE_LABEL,
   COMMUTE_STEP,
   MAX_COMMUTE_MINUTES,
   MIN_COMMUTE_MINUTES,
@@ -23,7 +24,7 @@ export default function Controls({ minutes, onMinutesChange, loading, message, r
     <div className="space-y-3">
       <div>
         <label htmlFor="commute-minutes" className="mb-1 block text-sm font-medium text-gray-700">
-          Drive time to work: <span className="font-semibold text-blue-700">{minutes} min</span>
+          {COMMUTE_LABEL} to work: <span className="font-semibold text-blue-700">{minutes} min</span>
         </label>
         <input
           id="commute-minutes"
@@ -56,7 +57,7 @@ export default function Controls({ minutes, onMinutesChange, loading, message, r
       )}
       {reachableCount !== null && !loading && (
         <p data-testid="commute-count" className="text-xs font-medium text-gray-700">
-          {formatNumber(reachableCount)} ZIP{reachableCount === 1 ? '' : 's'} within a {minutes} minute drive
+          {formatNumber(reachableCount)} ZIP{reachableCount === 1 ? '' : 's'} with data within a {minutes} minute drive
         </p>
       )}
     </div>

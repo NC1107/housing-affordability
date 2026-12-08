@@ -65,7 +65,8 @@ export function describeTierSide(side: TierSide, income: number, tenure: Tenure,
   }
   if (affordable === 0) {
     const first = side.stretchPicks[0]
-    return `At ${incomeLabel}, no ZIP is comfortably affordable to ${verb}, but ${stretch} of ${total} (${formatShare(stretch, total)}) ${be(stretch)} a stretch, starting at ${placeLabel(first)} at ${valueLabel(first, tenure)}.`
+    const starting = first ? `, starting at ${placeLabel(first)} at ${valueLabel(first, tenure)}` : ''
+    return `At ${incomeLabel}, no ZIP is comfortably affordable to ${verb}, but ${stretch} of ${total} (${formatShare(stretch, total)}) ${be(stretch)} a stretch${starting}.`
   }
   if (affordable === total) {
     return `At ${incomeLabel}, all ${total} ZIPs are comfortably affordable to ${verb}.${change}`

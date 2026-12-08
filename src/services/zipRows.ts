@@ -1,4 +1,5 @@
 import type { AffordabilityInputs, AffordabilityTier, HousingDataEntry } from '../types'
+import { isReliable, isTopCoded } from '../shared/dataContract'
 import { showsAppreciation } from '../utils/hpiNote'
 import { getHousingBudget } from './budget'
 import { calculateFullMonthlyPayment } from './mortgage'
@@ -11,6 +12,14 @@ export interface ZipRow {
   lon: number
   tier: AffordabilityTier
   medianHomeValue: number | null
+  /** The survey only says the value is at least this much. */
+  homeValueTopCoded: boolean
+  /** The survey only says the rent is at least this much. */
+  rentTopCoded: boolean
+  /** Margin of error or population makes the ZIP's figures too uncertain to recommend. */
+  lowConfidence: boolean
+  /** The visitor's current ZIP, kept at the top for comparison. */
+  pinned: boolean
   /** Principal, interest, tax, insurance, PMI and HOA at the median home value and the visitor's loan settings. */
   monthlyPayment: number | null
   /** Median home value divided by the visitor's gross annual income. */
@@ -34,6 +43,7 @@ export function buildZipRows(
   tierByZip: ReadonlyMap<string, AffordabilityTier>,
   inputs: AffordabilityInputs,
   commuteTimes: Readonly<Record<string, number>> | null,
+  pinnedZip: string | null = null,
 ): ZipRow[] {
   const income = inputs.annualIncome !== null && inputs.annualIncome > 0 ? inputs.annualIncome : null
   const takeHome = getHousingBudget(inputs)?.takeHome.takeHomeMonthly ?? null
@@ -48,7 +58,11 @@ export function buildZipRows(
       lon: entry.lon,
       tier: tierByZip.get(entry.zip) ?? 'unknown',
       medianHomeValue: value,
-      monthlyPayment: value === null ? null : calculateFullMonthlyPayment(value, inputs).total,
+      homeValueTopCoded: isTopCoded(entry.quality, 'value'),
+      rentTopCoded: isTopCoded(entry.quality, 'rent'),
+      lowConfidence: !isReliable(entry.quality, 'value') || !isReliable(entry.quality, 'rent'),
+      pinned: entry.zip === pinnedZip,
+      monthlyPayment: value === null ? null : calculateFullMonthlyPayment(value, inputs, entry).total,
       priceToIncome: value !== null && income ? value / income : null,
       medianRent: rent,
       rentPctTakeHome: rent !== null && takeHome ? (rent / takeHome) * 100 : null,

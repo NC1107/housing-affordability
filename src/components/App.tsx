@@ -8,18 +8,20 @@ import StateCard from './StateCard'
 import TableModal from './TableModal'
 import ThemeToggle from './ThemeToggle'
 import ZipInfoBox from './ZipInfoBox'
-import { applyShareState, buildShareUrl, decodeShareState } from '../utils/urlState'
+import { applyShareState, buildShareUrl, decodeShareState, describeShareContents, type ShareState } from '../utils/urlState'
 import { readCapturedSearch } from '../utils/capturedSearch'
 import { formatCurrency, formatNumber } from '../utils/format'
 import { stateName } from '../utils/stateNames'
 import { boundsOfPositions, type LngLatBounds } from '../utils/geometry'
-import { buildStats, findWorkLocation, loadAllEntries } from '../services/housingData'
-import { describeCommuteLookup, lookupCommuteTimes, reachableZips } from '../services/commute'
-import { DEFAULT_AFFORDABILITY } from '../services/defaults'
+import { buildStats, findWorkLocation, getLocalCostTables, loadAllEntries } from '../services/housingData'
+import { resolveLocalCosts } from '../services/localCosts'
+import ErrorBoundary from './ErrorBoundary'
+import { describeCommuteLookup, loadCommuteMeta, lookupCommuteTimes, reachableZips } from '../services/commute'
+import { DEFAULT_AFFORDABILITY, describeDti } from '../services/defaults'
 import { getHousingBudget } from '../services/budget'
 import { getEffectiveMaxPrice } from '../services/mortgage'
 import { loadStateOutlines } from '../services/stateOutlines'
-import { classifyEntries, groupByState, summarizeStates, type TierResult } from '../services/tiers'
+import { classifyEntries, createTierClassifier, groupByState, selectScopeCounts, summarizeStates, type TierResult } from '../services/tiers'
 import { STATE_CODES, type StateCode } from '../services/tax'
 import { appReducer, initialAppState } from '../state/appReducer'
 import { useShareRestore } from '../hooks/useShareRestore'
@@ -42,6 +44,14 @@ function asStateCode(code: string | null | undefined): StateCode | null {
 }
 
 export default function App() {
+  return (
+    <ErrorBoundary>
+      <AppContent />
+    </ErrorBoundary>
+  )
+}
+
+function AppContent() {
   const [state, dispatch] = useReducer(appReducer, initialAppState)
   const { allEntries, stateGeoJson, zcta, selection, work, showUnaffordable } = state
   const { state: selectedState, zip: selectedZip, highlightedZip, focusZip } = selection
@@ -51,6 +61,8 @@ export default function App() {
   const nonce = useRef(0)
   const [initialShare] = useState(() => decodeShareState(readCapturedSearch(), DEFAULT_AFFORDABILITY))
   const [userInputs, setUserInputs] = useState<AffordabilityInputs>(() => applyShareState(DEFAULT_AFFORDABILITY, initialShare))
+  const [currentZip, setCurrentZip] = useState<string | null>(initialShare.currentZip)
+  const [commuteAvailable, setCommuteAvailable] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [tableOpen, setTableOpen] = useState(false)
 
@@ -133,12 +145,38 @@ export default function App() {
     })
   }, [scopeEntries, scopeTiers, showUnaffordable, settledHasIncome])
 
-  const maxPrice = useMemo(() => (hasIncome ? getEffectiveMaxPrice(formInputs) : null), [hasIncome, formInputs])
+  useEffect(() => {
+    let cancelled = false
+    void loadCommuteMeta().then((meta) => {
+      if (!cancelled) setCommuteAvailable(meta !== null)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const costTables = useMemo(() => (searched ? getLocalCostTables() : undefined), [searched])
+  const localView = useMemo(
+    () => resolveLocalCosts({ state: formInputs.residenceState ?? selectedState ?? workLocation?.state ?? undefined }, costTables),
+    [formInputs.residenceState, selectedState, workLocation, costTables],
+  )
+  const pinnedEntry = currentZip ? entryByZip.get(currentZip) ?? null : null
+  const listedEntries = useMemo(
+    () => (pinnedEntry && !visibleEntries.includes(pinnedEntry) ? [pinnedEntry, ...visibleEntries] : visibleEntries),
+    [pinnedEntry, visibleEntries],
+  )
+  const listedTiers = useMemo(() => {
+    if (!pinnedEntry || scopeTiers.tierByZip.has(pinnedEntry.zip) || !settledHasIncome) return scopeTiers.tierByZip
+    return new Map(scopeTiers.tierByZip).set(pinnedEntry.zip, createTierClassifier(affordability)(pinnedEntry))
+  }, [pinnedEntry, scopeTiers, settledHasIncome, affordability])
+  const scopeCounts = useMemo(() => selectScopeCounts(scopeEntries, scopeTiers, visibleEntries), [scopeEntries, scopeTiers, visibleEntries])
+
+  const maxPrice = useMemo(() => (hasIncome ? getEffectiveMaxPrice(formInputs, localView) : null), [hasIncome, formInputs, localView])
   const budgetSummary = useMemo(() => {
     const budget = hasIncome ? getHousingBudget(formInputs) : null
     if (!budget) return null
     if (userInputs.tenure === 'rent') return `Max rent: ${formatCurrency(budget.lenderMaxMonthly)}/mo`
-    return maxPrice ? `Lender max: ${formatCurrency(maxPrice)}` : null
+    return maxPrice ? `Lender max (${describeDti(userInputs)}): ${formatCurrency(maxPrice)}` : null
   }, [hasIncome, formInputs, userInputs.tenure, maxPrice])
 
   const nextNonce = useCallback(() => ++nonce.current, [])
@@ -237,25 +275,35 @@ export default function App() {
 
   useZctaBoundaries(neededStatesKey, dispatch)
 
-  const getShareUrl = useCallback(() => {
+  const getShare = useCallback(() => {
     const view = !searched ? null : selectedZip ? 'zip' : selectedState ? 'state' : 'nationwide'
-    return buildShareUrl(window.location.origin, window.location.pathname, {
+    const shareState: ShareState = {
       income: userInputs.annualIncome,
       filingState: userInputs.residenceState,
       filingStatus: userInputs.filingStatus,
       tenure: userInputs.tenure,
       comfortPct: userInputs.comfortPct,
-      downPaymentPct: userInputs.downPaymentPct,
+      cash: userInputs.cashForDownPayment,
+      assumedDownPct: userInputs.assumedDownPct,
+      closingCostPct: userInputs.closingCostPct,
       interestRate: userInputs.interestRate,
       loanTermYears: userInputs.loanTermYears,
       monthlyDebts: userInputs.monthlyDebts,
+      currentRent: userInputs.currentRent,
+      frontDtiPct: userInputs.frontDtiPct,
+      backDtiPct: userInputs.backDtiPct,
+      currentZip,
       workZip: workLocation?.zip ?? null,
       commuteMinutes: work.minutes,
       view,
       state: view ? selectedState : null,
       zip: view === 'zip' ? selectedZip : null,
-    })
-  }, [userInputs, searched, selectedState, selectedZip, workLocation, work.minutes])
+    }
+    return {
+      url: buildShareUrl(window.location.origin, window.location.pathname, shareState),
+      summary: describeShareContents(shareState),
+    }
+  }, [userInputs, searched, selectedState, selectedZip, workLocation, work.minutes, currentZip])
 
   const selectedStateName = selectedState ? stateName(selectedState) : null
   const selectedZipInfo = selectedZip ? entryByZip.get(selectedZip) ?? null : null
@@ -321,13 +369,15 @@ export default function App() {
         ? { kind: 'states', states: stateData, tenure: settledInputs.tenure, onStateClick: handleStateClick }
         : {
             kind: 'zips',
-            entries: visibleEntries,
-            tierByZip: scopeTiers.tierByZip,
+            entries: listedEntries,
+            count: scopeCounts.listed,
+            tierByZip: listedTiers,
             highlightedZip,
             commuteTimes: commuteActive ? commuteTimes : null,
             onZipClick: handleZipSelect,
+            pinnedZip: pinnedEntry?.zip ?? null,
           },
-    [showStateRanking, stateData, settledInputs.tenure, handleStateClick, visibleEntries, scopeTiers, highlightedZip, commuteActive, commuteTimes, handleZipSelect],
+    [showStateRanking, stateData, settledInputs.tenure, handleStateClick, listedEntries, listedTiers, highlightedZip, commuteActive, commuteTimes, handleZipSelect, pinnedEntry, scopeCounts],
   )
 
   const mapMessage = useMemo(() => {
@@ -420,8 +470,12 @@ export default function App() {
             onCommuteMinutes={handleCommuteMinutes}
             commuteLoading={work.commute.status === 'loading'}
             commuteMessage={commuteMessage}
-            reachableCount={reachable ? reachable.size : null}
-            getShareUrl={getShareUrl}
+            reachableCount={reachable ? scopeCounts.inArea : null}
+            getShare={getShare}
+            local={localView}
+            commuteAvailable={commuteAvailable}
+            currentZip={currentZip}
+            onCurrentZip={setCurrentZip}
           />
 
           {state.search.error && (
@@ -445,6 +499,7 @@ export default function App() {
                 affordability={affordability}
                 context={context}
                 stateName={selectedStateName ?? undefined}
+                local={localView}
                 listing={listing}
                 showUnaffordableToggle={!!selectedState || commuteActive}
                 showUnaffordable={showUnaffordable}

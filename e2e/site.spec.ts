@@ -29,6 +29,13 @@ test.describe('Static pages and head', () => {
     await expect(page.getByRole('link', { name: /Open Database License/ }).first()).toBeVisible()
   })
 
+  test('the home page server-renders the guide below the tool', async ({ page }) => {
+    await page.goto('/')
+    const guide = page.getByTestId('home-guide')
+    await expect(guide).toContainText('How the budget is set')
+    await expect(guide).toContainText('lender maximum')
+  })
+
   test('analytics script is absent when not configured', async ({ page }) => {
     await page.goto('/')
     await expect(page.locator('script[data-domain]')).toHaveCount(0)

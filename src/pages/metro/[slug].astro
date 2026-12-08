@@ -203,7 +203,7 @@ const stats = [
     ]
     return (
       <section aria-labelledby={`income-${row.income}`} class="mt-6 rounded-lg border border-gray-200 p-4">
-        <h3 id={`income-${row.income}`} class="text-lg font-bold text-gray-900">
+        <h3 id={`income-${row.income}`} class="!mt-0 text-lg font-bold text-gray-900">
           At {formatCurrency(row.income)} a year
           <span class="ml-2 text-sm font-normal text-gray-500">comfortable budget about {formatCurrency(Math.round(row.comfortableMonthly))} a month</span>
         </h3>
@@ -212,7 +212,7 @@ const stats = [
         <div class="mt-3 grid gap-4 md:grid-cols-2">
           {lists.map((list) => (
             <div>
-              <h4 class="text-sm font-semibold text-gray-900">{list.heading}</h4>
+              <h4 class="!mt-0 text-sm font-semibold text-gray-900">{list.heading}</h4>
               {list.picks.length === 0 ? (
                 <p class="!mt-1 text-sm text-gray-500">None at this income.</p>
               ) : (

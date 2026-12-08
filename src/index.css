@@ -97,6 +97,14 @@ body.tool-page {
   margin-bottom: 0.5rem;
 }
 
+:where(.page-prose) h3 {
+  font-size: 1.0625rem;
+  font-weight: 700;
+  color: var(--color-gray-900);
+  margin-top: 1.75rem;
+  margin-bottom: 0.25rem;
+}
+
 .page-prose p,
 .page-prose ul,
 .page-prose ol {

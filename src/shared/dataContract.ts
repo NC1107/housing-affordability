@@ -53,6 +53,9 @@ export const MIN_PLAUSIBLE_RENT = 300
 export const MIN_SHARE_OF_COUNTY_VALUE = 0.2
 export const MIN_SHARE_OF_COUNTY_RENT = 0.3
 
+/** A top-coded value this many times the ZIP's median household income is a sample artifact, not a market (Doral 33122: 20x). */
+export const MAX_TOP_CODED_VALUE_TO_INCOME = 15
+
 export type QualityKind = 'value' | 'rent'
 
 /** False for ZIPs whose figure of the given kind is too uncertain to name as a cheapest or best pick. */

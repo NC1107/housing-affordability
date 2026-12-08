@@ -19,7 +19,7 @@ export interface TierResult {
   counts: TierCounts
 }
 
-type EntryValues = Pick<HousingDataEntry, 'medianHomeValue' | 'medianRent'> & Partial<LocalCosts>
+type EntryValues = Pick<HousingDataEntry, 'medianHomeValue' | 'medianRent' | 'quality'> & Partial<LocalCosts>
 
 /** Scores a ZIP by comparing its value with limits solved once per distinct tax and insurance pair. */
 export function createTierClassifier(inputs: AffordabilityInputs): (entry: EntryValues) => AffordabilityTier {

@@ -10,6 +10,7 @@ import {
   TOP_CODED_RENT,
   TOP_CODED_RENT_SHOWN,
   TOP_CODED_TAX,
+  MAX_TOP_CODED_VALUE_TO_INCOME,
   MIN_PLAUSIBLE_HOME_VALUE,
   MIN_PLAUSIBLE_RENT,
   MIN_SHARE_OF_COUNTY_RENT,
@@ -476,12 +477,18 @@ export interface CountyBenchmark {
 /** Flags figures the survey cannot pin down: wide margins of error, tiny populations, top-coded values, and values far below the county. */
 export function qualityBits(values: AcsRecord, county?: CountyBenchmark): number {
   let bits = 0
-  if (uncertain(values.medianHomeValue, values.homeValueMoe) || implausiblyLow(values.medianHomeValue, MIN_PLAUSIBLE_HOME_VALUE, MIN_SHARE_OF_COUNTY_VALUE, county?.value)) bits |= QUALITY.LOW_VALUE_PRECISION
+  if (uncertain(values.medianHomeValue, values.homeValueMoe) || topCodedAgainstIncome(values) || implausiblyLow(values.medianHomeValue, MIN_PLAUSIBLE_HOME_VALUE, MIN_SHARE_OF_COUNTY_VALUE, county?.value)) bits |= QUALITY.LOW_VALUE_PRECISION
   if (uncertain(values.medianRent, values.rentMoe) || implausiblyLow(values.medianRent, MIN_PLAUSIBLE_RENT, MIN_SHARE_OF_COUNTY_RENT, county?.rent)) bits |= QUALITY.LOW_RENT_PRECISION
   if (values.population !== null && values.population < MIN_POPULATION) bits |= QUALITY.TINY_POPULATION
   if (values.medianHomeValue !== null && values.medianHomeValue >= TOP_CODED_HOME_VALUE) bits |= QUALITY.VALUE_TOP_CODED
   if (values.medianRent !== null && values.medianRent >= TOP_CODED_RENT) bits |= QUALITY.RENT_TOP_CODED
   return bits
+}
+
+function topCodedAgainstIncome(values: AcsRecord): boolean {
+  const { medianHomeValue, medianHouseholdIncome } = values
+  if (medianHomeValue === null || medianHomeValue < TOP_CODED_HOME_VALUE || !medianHouseholdIncome) return false
+  return TOP_CODED_HOME_VALUE_SHOWN / medianHouseholdIncome > MAX_TOP_CODED_VALUE_TO_INCOME
 }
 
 function implausiblyLow(estimate: number | null, floor: number, countyShare: number, countyMedian: number | undefined): boolean {

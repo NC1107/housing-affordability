@@ -444,6 +444,12 @@ describe('ACS quality flags', () => {
     expect(qualityBits(row({ medianHomeValue: 200000, homeValueMoe: 100 }), county)).toBe(0)
   })
 
+  it('flags a top-coded value far out of line with the ZIP income as low confidence', () => {
+    const topped = { medianHomeValue: 2000001, homeValueMoe: null }
+    expect(qualityBits(row({ ...topped, medianHouseholdIncome: 99583 })) & QUALITY.LOW_VALUE_PRECISION).toBe(QUALITY.LOW_VALUE_PRECISION)
+    expect(qualityBits(row({ ...topped, medianHouseholdIncome: 242006 })) & QUALITY.LOW_VALUE_PRECISION).toBe(0)
+  })
+
   it('carries the tax lower-bound flag onto ZIPs in a top-coded county', () => {
     const [record] = buildHousingRecords({
       acs: new Map([['10583', row({})]]),

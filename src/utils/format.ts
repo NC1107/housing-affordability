@@ -20,3 +20,8 @@ export function formatBounded(value: number | null, topCoded: boolean, nullDispl
   const text = formatCurrency(value, nullDisplay)
   return value !== null && topCoded ? `${text}+` : text
 }
+
+/** A property tax rate in percent; a top-coded county's rate is only a floor, so it reads "at least". */
+export function formatTaxRate(rate: number, lowerBound: boolean): string {
+  return `${lowerBound ? 'at least ' : ''}${rate.toFixed(2)}%`
+}

@@ -1,5 +1,6 @@
 import type { AffordabilityInputs } from '../types'
 import type { LocalCosts } from './localCosts'
+import { isTopCoded } from '../shared/dataContract'
 import { calculateFullMonthlyPayment, type PaymentBreakdown } from './mortgage'
 
 export interface RentComparison {
@@ -12,6 +13,8 @@ export interface RentComparison {
 
 export interface RentVsBuy {
   price: number
+  /** True when the price is a top-coded floor, so the monthly cost is a minimum. */
+  priceIsLowerBound: boolean
   buy: PaymentBreakdown
   /** False when the cash entered cannot cover closing costs and the smallest down payment. */
   withinCash: boolean
@@ -31,12 +34,13 @@ function compare(monthlyToBuy: number, rent: number | null | undefined): RentCom
 export function compareRentVsBuy(
   price: number,
   inputs: AffordabilityInputs,
-  local: Partial<LocalCosts> | undefined,
+  local: (Partial<LocalCosts> & { quality?: number }) | undefined,
   zipRent: number | null,
 ): RentVsBuy {
   const buy = calculateFullMonthlyPayment(price, inputs, local)
   return {
     price,
+    priceIsLowerBound: isTopCoded(local?.quality, 'value'),
     buy,
     withinCash: buy.shortfall === 0,
     vsCurrentRent: compare(buy.total, inputs.currentRent),

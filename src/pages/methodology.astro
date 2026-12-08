@@ -4,6 +4,8 @@ import { readDataMeta } from '../data/dataMeta'
 import { NEW_BUYER_COUNTY_RULES, NEW_BUYER_NO_ADJUSTMENT, NEW_BUYER_PLACE_RULES, NEW_BUYER_STATE_RULES, TOP_CODED_TAX_ESTIMATES } from '../../scripts/lib/newBuyerTax'
 import { STATE_NAMES } from '../utils/stateNames'
 import { LOCAL_INCOME_TAX_RULES } from '../services/tax/localTax'
+import { AGE_RESTRICTED_ZIPS } from '../shared/ageRestricted'
+import { OLDER_POPULATION_MEDIAN_AGE } from '../shared/dataContract'
 import { STATE_TAX_RULES } from '../services/tax/stateData'
 
 const meta = readDataMeta()
@@ -19,6 +21,7 @@ const miamiCity = NEW_BUYER_PLACE_RULES['1245000']
 const topCodedSources = [...new Set(Object.values(TOP_CODED_TAX_ESTIMATES).map((estimate) => estimate.source))]
 const localRule = (id: string) => LOCAL_INCOME_TAX_RULES[id]
 const michiganFlaggedCities = Object.values(LOCAL_INCOME_TAX_RULES).filter((rule) => rule.state === 'MI' && !rule.modeled).map((rule) => rule.name)
+const ageRestrictedZips = Object.entries(AGE_RESTRICTED_ZIPS)
 const percent = (factor: number) => `${((factor - 1) * 100).toFixed(1)} percent`
 ---
 
@@ -309,6 +312,19 @@ const percent = (factor: number) => `${((factor - 1) * 100).toFixed(1)} percent`
     <li>ZIP codes mix very different homes, and some have too few sales or households to report a value.</li>
     <li>A ZIP whose survey margin of error is more than 30 percent of its estimate, whose population is under 500, whose value is under $30,000 or a fifth of its county's median, or whose rent is under $300 or 30 percent of its county's median, is marked low confidence and is never named as a cheapest pick.</li>
     <li>A top-coded value that is more than 15 times the ZIP's household income is treated the same way, because the survey sample there is not a real market.</li>
+    <li>
+      <strong>Older population</strong> marks a ZIP whose median age is {OLDER_POPULATION_MEDIAN_AGE} or more, from the Census Bureau's American Community Survey table B01002.
+      It describes who lives there, not who may buy: many such ZIPs are ordinary rural or small-town markets, so the mark only informs and never removes a ZIP from a cheapest pick.
+    </li>
+    <li>
+      <strong>Age-restricted (55+) community</strong> is shown only for ZIPs on a short list kept by hand, because no public dataset says which housing is limited to residents aged 55 and older.
+      Those ZIPs are never named a cheapest or best pick, because their prices do not describe homes a typical buyer can purchase.
+      The list holds ZIPs dominated by one such community, each with a source that states its age rule:
+      <ul>
+        {ageRestrictedZips.map(([zip, info]) => <li>{zip}, {info.community}: <a href={info.source}>source</a></li>)}
+      </ul>
+      A ZIP that mixes a 55+ community with ordinary neighborhoods is left off, so a community can be missing here; the older-population mark is the only hint in that case.
+    </li>
     <li>The survey stops at $2,000,000 for home values and $3,500 for rents, so those ZIPs show "$2,000,000+" or "$3,500+" and the real figure is higher. A ZIP priced only as "or more" is never rated affordable or a stretch, because its real price may be above the budget, and its monthly cost to buy reads "at least".</li>
     <li>Home values are not adjusted for consumer prices beyond the FHFA house price index, because the Census Bureau's inflation adjustment applies to rent and owner costs and not to home value.</li>
     <li>Credit score, loan program, points, reserves after closing and other loan details are not modeled. Closing costs are a flat share of the price.</li>

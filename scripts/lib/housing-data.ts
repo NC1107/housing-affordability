@@ -5,7 +5,7 @@ import {
   MAX_MARGIN_SHARE,
   MIN_OWNER_OCCUPIED_HOMES,
   MIN_POPULATION,
-  RETIREMENT_MEDIAN_AGE,
+  OLDER_POPULATION_MEDIAN_AGE,
   QUALITY,
   TOP_CODED_HOME_VALUE,
   TOP_CODED_HOME_VALUE_SHOWN,
@@ -21,6 +21,7 @@ import {
   type HpiLevel,
   type RentAdjustment,
 } from '../../src/shared/dataContract'
+import { isCuratedAgeRestrictedZip } from '../../src/shared/ageRestricted'
 import { resolveLocalTaxId } from '../../src/services/tax/localTax'
 import { rentFactorForState } from './cpi'
 import { NEW_BUYER_COUNTY_RULES, NEW_BUYER_PLACE_RULES, NEW_BUYER_STATE_RULES, newBuyerRate, topCodedEstimate, type RateTrend } from './newBuyerTax'
@@ -479,7 +480,7 @@ export function buildHousingRecords(input: BuildInput): HousingRecord[] {
     const quality = qualityBits(values, placement ? {
       value: countyMedians?.value.get(placement.countyFips),
       rent: countyMedians?.rent.get(placement.countyFips),
-    } : undefined) | taxRateBits(taxRates, placement)
+    } : undefined) | taxRateBits(taxRates, placement) | (isCuratedAgeRestrictedZip(zip) ? QUALITY.AGE_RESTRICTED : 0)
     let homeValue = values.medianHomeValue
     if (quality & QUALITY.VALUE_TOP_CODED) {
       homeValue = TOP_CODED_HOME_VALUE_SHOWN
@@ -540,7 +541,7 @@ export function qualityBits(values: AcsRecord, county?: CountyBenchmark): number
   if (uncertain(values.medianHomeValue, values.homeValueMoe) || thinOwnerBase(values) || topCodedAgainstIncome(values) || implausiblyLow(values.medianHomeValue, MIN_PLAUSIBLE_HOME_VALUE, MIN_SHARE_OF_COUNTY_VALUE, county?.value)) bits |= QUALITY.LOW_VALUE_PRECISION
   if (uncertain(values.medianRent, values.rentMoe) || implausiblyLow(values.medianRent, MIN_PLAUSIBLE_RENT, MIN_SHARE_OF_COUNTY_RENT, county?.rent)) bits |= QUALITY.LOW_RENT_PRECISION
   if (values.population !== null && values.population < MIN_POPULATION) bits |= QUALITY.TINY_POPULATION
-  if (values.medianAge != null && values.medianAge >= RETIREMENT_MEDIAN_AGE) bits |= QUALITY.RETIREMENT_AGE
+  if (values.medianAge != null && values.medianAge >= OLDER_POPULATION_MEDIAN_AGE) bits |= QUALITY.OLDER_POPULATION
   if (values.medianHomeValue !== null && values.medianHomeValue >= TOP_CODED_HOME_VALUE) bits |= QUALITY.VALUE_TOP_CODED
   if (values.medianRent !== null && values.medianRent >= TOP_CODED_RENT) bits |= QUALITY.RENT_TOP_CODED
   return bits

@@ -24,9 +24,11 @@ export interface DataSource {
  * the top-coded bits mean the survey only reports "or more". TAX_RATE_LOWER_BOUND means the
  * county's median real estate tax is top-coded at TOP_CODED_TAX, so the rate shown is a floor.
  * TAX_RATE_ESTIMATED means that floor was replaced by an estimate from published county rates.
- * RETIREMENT_AGE means the ZIP's median age is high enough that it is a retirement or 55+ community,
- * whose prices say little about the housing a typical buyer would find there.
- * LOCAL_INCOME_TAX means the ZIP's county levies an income tax of its own that the take-home figure leaves out.
+ * OLDER_POPULATION means the ZIP's median age is OLDER_POPULATION_MEDIAN_AGE or more. It describes who lives
+ * there, not who may buy, and many such ZIPs are ordinary rural or small-town markets, so it only informs.
+ * AGE_RESTRICTED means the ZIP is on the curated list of communities limited to residents aged 55 and older
+ * (AGE_RESTRICTED_ZIPS), whose prices a typical buyer cannot use; those ZIPs are never named a cheapest pick.
+ * LOCAL_INCOME_TAX means the ZIP's county or city levies an income tax of its own, modeled or not (see HousingRecord.localTax).
  */
 export const QUALITY = {
   LOW_VALUE_PRECISION: 1,
@@ -36,8 +38,9 @@ export const QUALITY = {
   RENT_TOP_CODED: 16,
   TAX_RATE_LOWER_BOUND: 32,
   TAX_RATE_ESTIMATED: 64,
-  RETIREMENT_AGE: 128,
+  OLDER_POPULATION: 128,
   LOCAL_INCOME_TAX: 256,
+  AGE_RESTRICTED: 512,
 } as const
 
 export const MAX_MARGIN_SHARE = 0.3
@@ -49,8 +52,8 @@ export const MIN_POPULATION = 500
  */
 export const MIN_OWNER_OCCUPIED_HOMES = 100
 
-/** Median age at which a ZIP is a retirement or 55+ community; Sun City AZ is 72, The Villages FL 75, Crestwood NJ 68. */
-export const RETIREMENT_MEDIAN_AGE = 65
+/** Median age at which a ZIP counts as an older population: Sun City AZ is 72, The Villages FL 75, and rural Letcher County KY 65. */
+export const OLDER_POPULATION_MEDIAN_AGE = 65
 
 /** ACS reports home values at or above this as "$2,000,000+" and rents at or above this as "$3,500+". */
 export const TOP_CODED_HOME_VALUE = 2_000_001
@@ -92,10 +95,18 @@ export function isLocalIncomeTaxZip(quality: number | undefined): boolean {
   return ((quality ?? 0) & QUALITY.LOCAL_INCOME_TAX) !== 0
 }
 
-/** True for ZIPs that must not be named as the cheapest or best pick because their housing is mostly age-restricted. */
-export function isRetirementCommunity(quality: number | undefined): boolean {
-  return ((quality ?? 0) & QUALITY.RETIREMENT_AGE) !== 0
+/** True for ZIPs whose median age is 65 or more. Informational: it does not say that housing is age-restricted. */
+export function isOlderPopulationZip(quality: number | undefined): boolean {
+  return ((quality ?? 0) & QUALITY.OLDER_POPULATION) !== 0
 }
+
+/** True for ZIPs on the curated list of 55-and-older communities, which must not be named as the cheapest or best pick. */
+export function isAgeRestrictedZip(quality: number | undefined): boolean {
+  return ((quality ?? 0) & QUALITY.AGE_RESTRICTED) !== 0
+}
+
+/** Old name of isAgeRestrictedZip, kept so the ZIP card compiles and stays truthful until it calls the new name. */
+export const isRetirementCommunity = isAgeRestrictedZip
 
 export function isTopCoded(quality: number | undefined, kind: QualityKind): boolean {
   return ((quality ?? 0) & (kind === 'value' ? QUALITY.VALUE_TOP_CODED : QUALITY.RENT_TOP_CODED)) !== 0

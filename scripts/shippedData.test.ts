@@ -150,8 +150,16 @@ describe('local costs and quality flags in the shipped data', () => {
   it('flags thin business-district ZIPs and retirement communities', () => {
     const quality = (zip: string) => records.find((r) => r.zip === zip)!.quality ?? 0
     expect(quality('20006') & QUALITY.LOW_VALUE_PRECISION).toBeTruthy()
-    for (const zip of ['08759', '85351', '32162', '92637']) expect(quality(zip) & QUALITY.RETIREMENT_AGE, zip).toBeTruthy()
-    expect(quality('10001') & QUALITY.RETIREMENT_AGE).toBe(0)
+    for (const zip of ['08759', '85351', '85373', '85375', '32162', '92637', '08757']) expect(quality(zip) & QUALITY.AGE_RESTRICTED, zip).toBeTruthy()
+    expect(quality('10001') & QUALITY.AGE_RESTRICTED).toBe(0)
+  })
+
+  it('marks an older population by median age without calling it age-restricted', () => {
+    const quality = (zip: string) => records.find((r) => r.zip === zip)!.quality ?? 0
+    for (const zip of ['41845', '49961', '13333', '85118']) {
+      expect(quality(zip) & QUALITY.OLDER_POPULATION, zip).toBeTruthy()
+      expect(quality(zip) & QUALITY.AGE_RESTRICTED, zip).toBe(0)
+    }
   })
 
   it('flags ZIPs in counties with a top-coded median tax as a lower bound', () => {

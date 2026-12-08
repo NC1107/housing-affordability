@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { QUALITY } from '../../shared/dataContract'
 import { getHousingBudget } from '../budget'
 import { calculateFullMonthlyPayment, getAffordabilityTier } from '../mortgage'
 import { incomeNeeded, makeMetroInputs, median, nearestMetros, summarizeMetro, type MetroZip, type TierSide } from '../metro'
@@ -250,9 +251,17 @@ describe('metro data quality and local costs', () => {
     }
   })
 
-  it('never names a 55+ community as the cheapest ZIP, as with Crestwood Village in the New York metro', () => {
+  it('still names an ordinary ZIP with an older population as the cheapest', () => {
+    const olderTown: MetroZip[] = [
+      { zip: '9', name: 'Quiet Town, TX', medianHomeValue: 90_000, medianRent: 900, quality: QUALITY.OLDER_POPULATION, propertyTaxRate: 1.5, annualInsurance: 2864 },
+      ...mixed,
+    ]
+    expect(summarizeMetro(olderTown, 'TX').finding.cheapest?.zip).toBe('9')
+  })
+
+  it('never names an age-restricted community as the cheapest ZIP, as with Crestwood Village in the New York metro', () => {
     const withRetirement: MetroZip[] = [
-      { zip: '8', name: 'Crestwood Village, NJ', medianHomeValue: 90_000, medianRent: 900, quality: 128, propertyTaxRate: 1.5, annualInsurance: 2864 },
+      { zip: '8', name: 'Crestwood Village, NJ', medianHomeValue: 90_000, medianRent: 900, quality: QUALITY.AGE_RESTRICTED, propertyTaxRate: 1.5, annualInsurance: 2864 },
       ...mixed,
     ]
     const result = summarizeMetro(withRetirement, 'TX')

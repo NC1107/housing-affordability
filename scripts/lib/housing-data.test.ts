@@ -529,9 +529,27 @@ describe('ACS quality flags', () => {
     expect(qualityBits(row({ medianHomeValue: null, homeValueMoe: null, ownerOccupiedHomes: 0 }))).toBe(0)
   })
 
-  it('flags retirement communities by median age so they never lead a cheapest list', () => {
-    expect(qualityBits(row({ medianAge: 68.3 }))).toBe(QUALITY.RETIREMENT_AGE)
+  it('flags an older population by median age without calling it age-restricted', () => {
+    expect(qualityBits(row({ medianAge: 68.3 }))).toBe(QUALITY.OLDER_POPULATION)
     expect(qualityBits(row({ medianAge: 64.9 }))).toBe(0)
+    expect(qualityBits(row({ medianAge: 80 })) & QUALITY.AGE_RESTRICTED).toBe(0)
+  })
+
+  it('flags only the curated ZIPs as age-restricted, whatever their median age', () => {
+    const records = buildHousingRecords({
+      acs: new Map(['85373', '41845'].map((zip) => [zip, row({ medianAge: zip === '41845' ? 70 : 40 })])),
+      hpi: { zip5: new Map(), zip3: new Map(), county: new Map(), cbsa: new Map(), state: new Map() },
+      placements: new Map([['85373', { state: 'AZ', countyFips: '04013' }], ['41845', { state: 'KY', countyFips: '21133' }]]),
+      centroids: new Map(['85373', '41845'].map((zip) => [zip, { lat: 35, lon: -100 }])),
+      cbsaByCounty: new Map(),
+      acsVintage: 2024,
+      hpiYear: 2025,
+    })
+    const quality = Object.fromEntries(records.map((r) => [r.zip, r.quality ?? 0]))
+    expect(quality['85373'] & QUALITY.AGE_RESTRICTED).toBeTruthy()
+    expect(quality['85373'] & QUALITY.OLDER_POPULATION).toBe(0)
+    expect(quality['41845'] & QUALITY.AGE_RESTRICTED).toBe(0)
+    expect(quality['41845'] & QUALITY.OLDER_POPULATION).toBeTruthy()
   })
 
   it('flags tiny populations', () => {

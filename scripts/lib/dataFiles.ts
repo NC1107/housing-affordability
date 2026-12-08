@@ -41,9 +41,10 @@ export function readManifest(): DataManifest {
   return existsSync(MANIFEST_PATH) ? (JSON.parse(readFileSync(MANIFEST_PATH, 'utf8')) as DataManifest) : { files: {} }
 }
 
-export function updateManifest(files: Record<string, string>, removeKeyPrefix?: string): void {
+/** Merges the given keys into the manifest, first dropping keys under removeKeyPrefix and any key listed in removeKeys. */
+export function updateManifest(files: Record<string, string>, removeKeyPrefix?: string, removeKeys: readonly string[] = []): void {
   const current = readManifest().files
-  const kept = Object.entries(current).filter(([key]) => !(removeKeyPrefix && key.startsWith(removeKeyPrefix)))
+  const kept = Object.entries(current).filter(([key]) => !(removeKeyPrefix && key.startsWith(removeKeyPrefix)) && !removeKeys.includes(key))
   const merged = Object.fromEntries([...kept, ...Object.entries(files)].sort(([a], [b]) => a.localeCompare(b)))
   mkdirSync(dirname(MANIFEST_PATH), { recursive: true })
   writeFileSync(MANIFEST_PATH, `${JSON.stringify({ files: merged }, null, 2)}\n`)

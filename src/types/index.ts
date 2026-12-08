@@ -1,5 +1,6 @@
 import type { FilingStatus, StateCode } from './tax'
 import type { CommuteMeta, CommuteShard, DataMeta, DataSource, HpiLevel } from '../shared/dataContract'
+import type { AreaStats } from '../shared/housingStats'
 
 export type { CommuteMeta, CommuteShard, DataMeta, DataSource, HpiLevel }
 
@@ -30,17 +31,18 @@ export interface HousingDataEntry {
   quality?: number
 }
 
-export interface HousingStats {
-  zipCount: number
-  medianHomeValue: number | null
-  medianRent: number | null
-  minHomeValue: number | null
-  maxHomeValue: number | null
-  minRent: number | null
-  maxRent: number | null
-  entries: HousingDataEntry[]
+export interface HousingStats extends AreaStats {
   meta?: DataMeta
 }
+
+/** The fields tier counts and the state ranking read, so they work on ZIPs from the national tier file as well as full entries. */
+export type TierEntry = Pick<
+  HousingDataEntry,
+  'zip' | 'name' | 'state' | 'medianHomeValue' | 'medianRent' | 'propertyTaxRate' | 'annualInsurance' | 'quality'
+>
+
+/** A ZIP in the search index: enough to list it and to find which state file holds the rest. */
+export type SearchEntry = Pick<HousingDataEntry, 'zip' | 'name' | 'state'>
 
 export type Tenure = 'buy' | 'rent'
 

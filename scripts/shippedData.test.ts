@@ -3,7 +3,17 @@ import { join } from 'path'
 import { describe, expect, it } from 'vitest'
 import manifest from '../src/data/dataManifest.json'
 import { readHousingData } from '../src/data/housingFile'
-import { HPI_LEVELS, QUALITY, resolveDataFile } from '../src/shared/dataContract'
+import {
+  HOUSING_NATIONAL_KEY,
+  HOUSING_SEARCH_KEY,
+  HOUSING_TIERS_KEY,
+  HPI_LEVELS,
+  QUALITY,
+  housingShardKey,
+  resolveDataFile,
+} from '../src/shared/dataContract'
+import { decodeNationalFile, decodeSearchFile, decodeStateFile, decodeTierFile, shardCodes } from '../src/shared/housingFile'
+import { computeAreaStats } from '../src/shared/housingStats'
 import { PUBLIC_DATA_DIR } from './lib/dataFiles'
 
 const { meta, records } = readHousingData()
@@ -127,12 +137,12 @@ describe('data manifest', () => {
   const files = Object.entries(manifest.files)
 
   it('names fingerprinted files that exist and nothing else lingers', () => {
-    expect(files.length).toBeGreaterThan(50)
+    expect(files.length).toBeGreaterThan(100)
     for (const [key, name] of files) {
       expect(name, key).toMatch(new RegExp(`^${key}\\.[0-9a-f]{10}\\.json$`))
       expect(existsSync(join(PUBLIC_DATA_DIR, name)), name).toBe(true)
     }
-    const shipped = [PUBLIC_DATA_DIR, join(PUBLIC_DATA_DIR, 'zcta')]
+    const shipped = [PUBLIC_DATA_DIR, join(PUBLIC_DATA_DIR, 'zcta'), join(PUBLIC_DATA_DIR, 'housing')]
       .flatMap((dir) => readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(dir, e.name)))
       .filter((path) => path.endsWith('.json'))
     expect(shipped.length).toBe(files.length)
@@ -166,5 +176,47 @@ describe('commute data when present', () => {
         expect(Object.values(times).every((m) => Number.isInteger(m) && m >= 0 && m <= 60)).toBe(true)
       }
     }
+  })
+})
+
+describe('split housing files', () => {
+  const readJson = (key: string) => JSON.parse(readFileSync(join(PUBLIC_DATA_DIR, resolveDataFile(manifest, key)), 'utf8')) as unknown
+  const { file: national, router } = decodeNationalFile(readJson(HOUSING_NATIONAL_KEY))
+  const withValue = records.filter((r) => r.medianHomeValue !== null || r.medianRent !== null)
+
+  it('has a state file for every state in the national file, each holding exactly its ZIPs', () => {
+    for (const code of shardCodes(national)) {
+      const shard = decodeStateFile(readJson(housingShardKey(code)))
+      const expected = records.filter((r) => (r.state ?? 'other') === code)
+      expect(shard, code).toEqual(expected)
+    }
+    expect(national.states.reduce((sum, state) => sum + state.zipCount, 0) + records.filter((r) => !r.state).length).toBe(records.length)
+  })
+
+  it('routes every ZIP to the state file that holds it', () => {
+    for (const record of records) expect(router.stateOf(record.zip), record.zip).toBe(record.state ?? 'other')
+  })
+
+  it('ships national figures equal to those computed from every ZIP, so the national view needs no tier file without income', () => {
+    expect(national.stats).toEqual(computeAreaStats(withValue))
+  })
+
+  it('ships tier inputs equal to the full records for every ZIP with a value', () => {
+    const tiers = decodeTierFile(readJson(HOUSING_TIERS_KEY))
+    expect(tiers).toHaveLength(withValue.length)
+    tiers.forEach((tier, i) => {
+      const record = withValue[i]
+      expect(tier.zip).toBe(record.zip)
+      expect(tier.state).toBe(record.state)
+      expect(tier.medianHomeValue).toBe(record.medianHomeValue)
+      expect(tier.medianRent).toBe(record.medianRent)
+      expect(tier.propertyTaxRate).toBe(record.propertyTaxRate)
+      expect(tier.quality).toBe(record.quality)
+    })
+  })
+
+  it('ships a search index with the same ZIPs, names and states', () => {
+    const search = decodeSearchFile(readJson(HOUSING_SEARCH_KEY))
+    expect(search).toEqual(withValue.map((r) => ({ zip: r.zip, ...(r.state ? { state: r.state } : {}), ...(r.name ? { name: r.name } : {}) })))
   })
 })

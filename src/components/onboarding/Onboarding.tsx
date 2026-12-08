@@ -4,7 +4,7 @@ import { describeCommuteLookup, lookupCommuteTimes, type CommuteLookup } from '.
 import { getLocalCostTables } from '../../services/housingData'
 import { resolveLocalCosts } from '../../services/localCosts'
 import { computeStanding, markOnboardingDone } from '../../services/onboarding'
-import type { AffordabilityInputs, HousingDataEntry } from '../../types'
+import type { AffordabilityInputs, TierEntry } from '../../types'
 import { HousingStep, IncomeStep, StandingStep, WorkStep } from './steps'
 import { useModalDialog } from './useModalDialog'
 
@@ -22,8 +22,12 @@ export interface OnboardingResult {
 export interface OnboardingProps {
   /** Starting values. The dialog keeps its own copy and reports every committed change through onApply. */
   inputs: AffordabilityInputs
-  /** Every ZIP with housing data; scores the "where you stand" step. May be empty while data loads. */
-  entries: readonly HousingDataEntry[]
+  /** Every ZIP with housing data, named; scores the "where you stand" step. Empty while entriesLoading. */
+  entries: readonly TierEntry[]
+  /** True until the national figures the last step needs have loaded; that step shows a loading state meanwhile. */
+  entriesLoading?: boolean
+  /** Called once the visitor is past the income step, so the national data can load while they answer the rest. */
+  onNeedEntries?: () => void
   /** Starting work ZIP, or null. */
   workZip: string | null
   /** Starting longest drive, in minutes. */
@@ -64,6 +68,8 @@ function defaultStorage(): Pick<Storage, 'setItem'> | null {
 export default function Onboarding({
   inputs: initialInputs,
   entries,
+  entriesLoading = false,
+  onNeedEntries,
   workZip: initialWorkZip,
   commuteMinutes: initialMinutes,
   onApply,
@@ -121,13 +127,17 @@ export default function Onboarding({
   const commute = workZip && lookup?.zip === workZip ? lookup.result : null
   const loadingCommute = workZip !== null && commute === null
   const commuteTimes = commute?.status === 'ready' ? commute.times : null
+  useEffect(() => {
+    if (step >= 1) onNeedEntries?.()
+  }, [step, onNeedEntries])
+
   const standing = useMemo(
     () => {
-      if (step !== STEPS.length - 1) return null
+      if (step !== STEPS.length - 1 || entriesLoading) return null
       const local = resolveLocalCosts({ state: inputs.residenceState ?? undefined }, getLocalCostTables())
       return computeStanding(inputs, entries, { commuteTimes, maxMinutes: minutes, local })
     },
-    [step, inputs, entries, commuteTimes, minutes],
+    [step, inputs, entries, entriesLoading, commuteTimes, minutes],
   )
 
   function changeWork(zip: string | null, nextMinutes = minutes) {
@@ -196,7 +206,7 @@ export default function Onboarding({
               status={commuteNote ? <p role="status" className="text-xs text-gray-700">{commuteNote}</p> : null}
             />
           )}
-          {lastStep && <StandingStep standing={standing} inputs={inputs} workZip={workZip} minutes={minutes} loading={loadingCommute} note={commuteNote} />}
+          {lastStep && <StandingStep standing={standing} inputs={inputs} workZip={workZip} minutes={minutes} loading={loadingCommute} dataLoading={entriesLoading} note={commuteNote} />}
         </div>
 
         <footer className="grid grid-cols-2 gap-2 border-t border-gray-200 px-4 py-3 sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:px-6">

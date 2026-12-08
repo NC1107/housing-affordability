@@ -132,7 +132,35 @@ export interface CommuteMeta {
   generatedAt: string
 }
 
-/** Maps data file keys ("housing-data", "us-states", "zcta/CA") to fingerprinted file names under data/. */
+/** What the national tier counts and state ranking need from one ZIP, so they can be computed without loading every state's file. */
+export interface TierRecord {
+  zip: string
+  state?: string
+  medianHomeValue: number | null
+  medianRent: number | null
+  propertyTaxRate?: number
+  quality?: number
+}
+
+/** One ZIP in the place-name index behind the search box. */
+export interface SearchRecord {
+  zip: string
+  state?: string
+  name?: string
+}
+
+/** The shard that holds ZIPs with no state. */
+export const OTHER_SHARD = 'other'
+
+export const HOUSING_NATIONAL_KEY = 'housing/national'
+export const HOUSING_TIERS_KEY = 'housing/tiers'
+export const HOUSING_SEARCH_KEY = 'housing/search'
+
+export function housingShardKey(code: string): string {
+  return `housing/${code}`
+}
+
+/** Maps data file keys ("housing/national", "us-states", "zcta/CA") to fingerprinted file names under data/. */
 export interface DataManifest {
   files: Record<string, string>
 }

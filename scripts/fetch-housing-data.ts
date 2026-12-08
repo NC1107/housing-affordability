@@ -1,6 +1,6 @@
 /**
  * Builds the public-domain housing dataset and static map layers:
- *   public/data/housing-data.<hash>.json (columnar: Census ACS 5-year + FHFA HPI + Gazetteer centroids)
+ *   public/data/housing/<national|tiers|search|ST>.<hash>.json (columnar, split by what each view loads: Census ACS 5-year + FHFA HPI + Gazetteer centroids)
  *   public/data/us-states.<hash>.json
  *   src/data/dataManifest.json            (fingerprinted file names the app loads)
  *   build-data/metros.json                (CBSA -> ZIPs, read at build time only)
@@ -16,7 +16,6 @@ import { feature } from 'topojson-client'
 import type { GeometryCollection, Topology } from 'topojson-specification'
 import * as XLSX from 'xlsx'
 import { acsWindow, HPI_LEVELS, type DataMeta, type HpiLevel } from '../src/shared/dataContract'
-import { encodeHousingFile } from '../src/shared/housingFile'
 import { readHousingData } from '../src/data/housingFile'
 import {
   buildHousingRecords,
@@ -42,6 +41,7 @@ import {
 } from './lib/housing-data'
 import { buildMetros, parseCbsaTitles } from './lib/metros'
 import { BUILD_DATA_DIR, PUBLIC_DATA_DIR, updateManifest, writeFingerprinted } from './lib/dataFiles'
+import { writeHousingFiles } from './lib/housingFiles'
 import { downloadBuffer, downloadJson, downloadText, MB, type DownloadOptions } from './lib/download'
 import { readZipText } from './lib/safeZip'
 import { STATE_BY_FIPS } from './lib/stateFips'
@@ -367,9 +367,8 @@ async function main() {
     rentAdjustment,
   }
 
-  const housingJson = JSON.stringify(encodeHousingFile(meta, records))
-  const housingName = writeFingerprinted('housing-data', housingJson)
-  console.log(`\nWrote ${records.length} ZIP codes to ${housingName} (~${(Buffer.byteLength(housingJson) / 1024 / 1024).toFixed(2)} MB)`)
+  const sizes = writeHousingFiles(meta, records)
+  console.log(`\nWrote ${records.length} ZIP codes in ${Object.keys(sizes).length} files (~${(Object.values(sizes).reduce((a, b) => a + b, 0) / 1024 / 1024).toFixed(2)} MB)`)
 
   writeMetros(buildMetros({
     titles: parseCbsaTitles(delineation),
@@ -388,7 +387,7 @@ async function main() {
   const statesName = writeFingerprinted('us-states', JSON.stringify(geoJson))
   console.log(`Wrote ${geoJson.features.length} state boundaries to ${statesName}`)
 
-  updateManifest({ 'housing-data': housingName, 'us-states': statesName })
+  updateManifest({ 'us-states': statesName })
   removeLegacyFiles()
   console.log('\nDone! Housing data is ready in public/data/')
 }

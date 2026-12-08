@@ -1,12 +1,12 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import type { HousingDataEntry } from '../../types'
+import type { SearchEntry } from '../../types'
 
 const MAX_RESULTS = 8
 
-export function searchZips(entries: readonly HousingDataEntry[], query: string): HousingDataEntry[] {
+export function searchZips(entries: readonly SearchEntry[], query: string): SearchEntry[] {
   const text = query.trim().toLowerCase()
   if (!text) return []
-  const results: HousingDataEntry[] = []
+  const results: SearchEntry[] = []
   const digits = /^\d+$/.test(text)
   for (const entry of entries) {
     const hit = digits ? entry.zip.startsWith(text) : (entry.name ?? '').toLowerCase().includes(text)
@@ -17,24 +17,30 @@ export function searchZips(entries: readonly HousingDataEntry[], query: string):
 }
 
 interface ZipSearchProps {
-  entries: readonly HousingDataEntry[]
-  onPick: (entry: HousingDataEntry) => void
+  /** Null while the place index is still loading. */
+  entries: readonly SearchEntry[] | null
+  /** Called when the box is first used, so the index downloads only for visitors who search. */
+  onActivate: () => void
+  onPick: (entry: SearchEntry) => void
   className?: string
 }
 
+const NO_ENTRIES: readonly SearchEntry[] = []
+
 /** A combobox that jumps to any ZIP by code or place name. */
-export default function ZipSearch({ entries, onPick, className = '' }: ZipSearchProps) {
+export default function ZipSearch({ entries, onActivate, onPick, className = '' }: ZipSearchProps) {
   const id = useId()
   const listId = `${id}-list`
   const inputRef = useRef<HTMLInputElement>(null)
   const [text, setText] = useState('')
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
-  const results = useMemo(() => searchZips(entries, text), [entries, text])
+  const results = useMemo(() => searchZips(entries ?? NO_ENTRIES, text), [entries, text])
   const showList = open && results.length > 0
-  const noMatch = open && text.trim().length >= 3 && entries.length > 0 && results.length === 0
+  const loading = open && entries === null && text.trim().length > 0
+  const noMatch = open && text.trim().length >= 3 && entries !== null && entries.length > 0 && results.length === 0
 
-  function pick(entry: HousingDataEntry) {
+  function pick(entry: SearchEntry) {
     onPick(entry)
     setText('')
     setOpen(false)
@@ -85,13 +91,17 @@ export default function ZipSearch({ entries, onPick, className = '' }: ZipSearch
         placeholder="Jump to a ZIP or place"
         value={text}
         onChange={(e) => {
+          onActivate()
           setText(e.target.value)
           setOpen(true)
           setActive(0)
         }}
         onKeyDown={onKeyDown}
         onBlur={() => setOpen(false)}
-        onFocus={() => setOpen(true)}
+        onFocus={() => {
+          onActivate()
+          setOpen(true)
+        }}
         className="ctl w-full min-w-0 rounded-lg border border-gray-300 bg-white pl-8 pr-2 text-sm text-gray-900 placeholder:text-gray-500"
       />
       <ul
@@ -118,8 +128,8 @@ export default function ZipSearch({ entries, onPick, className = '' }: ZipSearch
           </li>
         ))}
       </ul>
-      <p role="status" className={noMatch ? 'absolute left-0 top-full z-50 mt-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 shadow-lg' : 'sr-only'}>
-        {noMatch ? `No ZIP matches "${text.trim()}".` : ''}
+      <p role="status" className={noMatch || loading ? 'absolute left-0 top-full z-50 mt-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 shadow-lg' : 'sr-only'}>
+        {loading ? 'Loading places...' : noMatch ? `No ZIP matches "${text.trim()}".` : ''}
       </p>
     </div>
   )

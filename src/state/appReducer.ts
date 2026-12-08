@@ -1,5 +1,5 @@
 import { DEFAULT_COMMUTE_MINUTES, type CommuteLookup } from '../services/commute'
-import type { FocusZip, HousingDataEntry, WorkLocation } from '../types'
+import type { FocusZip, WorkLocation } from '../types'
 
 export type CommuteState =
   | { status: 'idle' }
@@ -7,8 +7,6 @@ export type CommuteState =
   | { status: 'loaded'; lookup: CommuteLookup }
 
 export interface AppState {
-  search: { status: 'idle' | 'loading' | 'ready' | 'failed'; error: string | null }
-  allEntries: HousingDataEntry[]
   stateGeoJson: GeoJSON.FeatureCollection | null
   zcta: { loading: boolean; geoJson: GeoJSON.FeatureCollection | null; error: string | null }
   selection: {
@@ -24,9 +22,7 @@ export interface AppState {
 }
 
 export type AppAction =
-  | { type: 'SEARCH_STARTED' }
-  | { type: 'SEARCH_SUCCEEDED'; allEntries: HousingDataEntry[]; stateGeoJson: GeoJSON.FeatureCollection | null }
-  | { type: 'SEARCH_FAILED'; message: string }
+  | { type: 'OUTLINES_LOADED'; stateGeoJson: GeoJSON.FeatureCollection | null }
   | { type: 'ZCTA_LOADING' }
   | { type: 'ZCTA_LOADED'; geoJson: GeoJSON.FeatureCollection | null; error: string | null }
   | { type: 'ZCTA_CLEARED' }
@@ -42,8 +38,6 @@ export type AppAction =
   | { type: 'SET_SHOW_UNAFFORDABLE'; value: boolean }
 
 export const initialAppState: AppState = {
-  search: { status: 'idle', error: null },
-  allEntries: [],
   stateGeoJson: null,
   zcta: { loading: false, geoJson: null, error: null },
   selection: { state: null, zip: null, highlightedZip: null, focusZip: null, stateIsWorkFallback: false },
@@ -59,19 +53,8 @@ function clearSelection(selection: AppState['selection']): AppState['selection']
 
 export function appReducer(state: AppState, action: AppAction): AppState {
   switch (action.type) {
-    case 'SEARCH_STARTED':
-      return { ...state, search: { status: 'loading', error: null } }
-
-    case 'SEARCH_SUCCEEDED':
-      return {
-        ...state,
-        search: { status: 'ready', error: null },
-        allEntries: action.allEntries,
-        stateGeoJson: action.stateGeoJson ?? state.stateGeoJson,
-      }
-
-    case 'SEARCH_FAILED':
-      return { ...state, search: { status: 'failed', error: action.message } }
+    case 'OUTLINES_LOADED':
+      return { ...state, stateGeoJson: action.stateGeoJson ?? state.stateGeoJson }
 
     case 'ZCTA_LOADING':
       return { ...state, zcta: { ...state.zcta, loading: true, error: null } }

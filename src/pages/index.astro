@@ -2,6 +2,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro'
 import SiteFooter from '../components/SiteFooter.astro'
 import App from '../components/App'
+import HomeSkeleton from '../components/HomeSkeleton'
 import HomeGuide from '../components/HomeGuide.astro'
 import { SITE } from '../data/site'
 import { describeVintages, readDataMeta } from '../data/dataMeta'
@@ -13,10 +14,11 @@ import { describeVintages, readDataMeta } from '../data/dataMeta'
   path="/"
   toolPage
 >
-  <link slot="head" rel="preconnect" href="https://tiles.openfreemap.org" crossorigin />
   <div class="flex h-dvh flex-col">
     <div class="min-h-0 flex-1">
-      <App client:only="react" />
+      <App client:only="react">
+        <HomeSkeleton slot="fallback" />
+      </App>
     </div>
     <SiteFooter compact dataNote={describeVintages(readDataMeta())} />
   </div>

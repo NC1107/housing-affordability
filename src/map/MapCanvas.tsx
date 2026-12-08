@@ -1,6 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { AttributionControl, Map as MapLibreMap, Marker, NavigationControl, setWorkerUrl } from 'maplibre-gl'
-import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { tierByZip as buildTierByZip } from '../utils/mapExpressions'
 import { basemapStyleUrl, CONTIGUOUS_US, FIELD_LAYER, SOURCE, STATE_LAYERS, ZIP_LAYERS } from './constants'
@@ -22,8 +21,10 @@ function MapCanvas(props: MapViewProps) {
     stateGeoJson, stateData, showChoropleth, selectedState,
     zctaGeoJson, zipMarkers, reachable, highlightedZip,
     workLocation, focusZip, fitTarget, suppressPopup, inset,
-    fieldEntries, fieldTiers, fieldActive, fieldScope,
+    fieldEntries, fieldTiers, fieldActive, fieldScope, onSettled,
   } = props
+  const onSettledRef = useRef(onSettled)
+  onSettledRef.current = onSettled
 
   const containerRef = useRef<HTMLDivElement>(null)
   const interactionsRef = useRef<Interactions | null>(null)
@@ -114,6 +115,7 @@ function MapCanvas(props: MapViewProps) {
       })
     } catch {
       setMapError('The map could not start. It needs a browser with WebGL enabled.')
+      onSettledRef.current?.()
       return undefined
     }
     instance.touchZoomRotate.disableRotation()
@@ -131,6 +133,7 @@ function MapCanvas(props: MapViewProps) {
       interactionsRef.current = bindInteractions(instance, context)
       setMap(instance)
     })
+    instance.once('idle', () => onSettledRef.current?.())
     instance.on('moveend', () => setCamera({ zoom: instance.getZoom(), center: instance.getCenter().toArray().join(',') }))
 
     return () => {

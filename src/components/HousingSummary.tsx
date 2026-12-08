@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { HousingStats, Tenure } from '../types'
 import type { TierCounts } from '../services/tiers'
-import { appreciationLabel, showsAppreciation } from '../utils/hpiNote'
+import { appreciationLabel } from '../utils/hpiNote'
 import { formatCurrency, formatNumber } from '../utils/format'
 import { formatAttribution } from '../data/attribution'
 import InfoTip from './InfoTip'
@@ -51,19 +51,12 @@ export default function HousingSummary({ stats, loading, counts, tenure, context
     },
   ]
 
-  const appreciationValues = stats.entries
-    .filter((e) => showsAppreciation(e.hpiLevel))
-    .map((e) => e.appreciation5yr)
-    .filter((v): v is number => v != null)
-  if (appreciationValues.length > 0) {
-    const sorted = [...appreciationValues].sort((a, b) => a - b)
-    const mid = Math.floor(sorted.length / 2)
-    const median = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
-    const levels = new Set(stats.entries.filter((e) => showsAppreciation(e.hpiLevel)).map((e) => e.hpiLevel))
+  if (stats.appreciation) {
+    const { median, countyOnly } = stats.appreciation
     cards.push({
       label: '5-Year Appreciation',
       value: `${median >= 0 ? '+' : ''}${median.toFixed(1)}%`,
-      sub: levels.size === 1 && levels.has('county') ? appreciationLabel('county') : 'median across ZIPs',
+      sub: countyOnly ? appreciationLabel('county') : 'median across ZIPs',
       info: <InfoTip term="appreciation" />,
     })
   }

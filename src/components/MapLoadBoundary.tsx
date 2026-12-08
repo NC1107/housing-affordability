@@ -23,7 +23,7 @@ function MapLoadNotice({ onRetry }: { onRetry: () => void }) {
         data-testid="map-load-error"
         className="pointer-events-auto flex max-w-xs flex-col items-center gap-3 rounded-lg border border-edge bg-white p-4 text-center shadow-md"
       >
-        <p className="text-sm text-gray-800">The map could not load. Check your connection.</p>
+        <p className="text-sm text-balance text-gray-800">The map could not load. Check your connection.</p>
         <button
           type="button"
           onClick={onRetry}

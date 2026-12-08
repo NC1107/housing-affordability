@@ -56,6 +56,8 @@ const ACS_TABLES = {
   income: 'b19013',
   population: 'b01003',
   taxes: 'b25103',
+  tenure: 'b25003',
+  age: 'b01002',
 } as const
 
 // Census 2020 ZCTA relationship files supply each ZIP's state and place name
@@ -115,9 +117,9 @@ async function findLatestAcsVintage(): Promise<number> {
 
 type AcsRows = Map<string, AcsEstimate>
 
-async function fetchAcsTable(vintage: number, table: string, prefixes: readonly string[]): Promise<AcsRows[]> {
+async function fetchAcsTable(vintage: number, table: string, prefixes: readonly string[], variable = 0): Promise<AcsRows[]> {
   const text = await fetchText(ACS_BULK_URL(vintage, table), `ACS ${vintage} 5-year table ${table.toUpperCase()}`)
-  return prefixes.map((prefix) => parseAcsBulkGeos(text, prefix))
+  return prefixes.map((prefix) => parseAcsBulkGeos(text, prefix, variable))
 }
 
 function zipEstimates(rows: AcsRows, label: string, field: 'estimate' | 'moe'): Map<string, number | null> {
@@ -133,6 +135,8 @@ async function fetchAcs(vintage: number) {
   const [incomeZips] = await fetchAcsTable(vintage, ACS_TABLES.income, [zcta])
   const [populationZips] = await fetchAcsTable(vintage, ACS_TABLES.population, [zcta])
   const [taxCounties, taxStates, taxNation] = await fetchAcsTable(vintage, ACS_TABLES.taxes, [county, state, nation])
+  const [ownerZips] = await fetchAcsTable(vintage, ACS_TABLES.tenure, [zcta], 1)
+  const [ageZips] = await fetchAcsTable(vintage, ACS_TABLES.age, [zcta])
 
   const fields = new Map<AcsField, Map<string, number | null>>([
     ['medianHomeValue', zipEstimates(valueZips, 'B25077', 'estimate')],
@@ -141,12 +145,13 @@ async function fetchAcs(vintage: number) {
     ['rentMoe', zipEstimates(rentZips, 'B25064', 'moe')],
     ['medianHouseholdIncome', zipEstimates(incomeZips, 'B19013', 'estimate')],
     ['population', zipEstimates(populationZips, 'B01003', 'estimate')],
+    ['ownerOccupiedHomes', zipEstimates(ownerZips, 'B25003', 'estimate')],
+    ['medianAge', zipEstimates(ageZips, 'B01002', 'estimate')],
   ])
   const nationalRate = (taxNation.get('')?.estimate ?? 0) / (valueNation.get('')?.estimate ?? 1) * 100
-  const taxRates = buildTaxRates(taxCounties, valueCounties, taxStates, valueStates, Math.round(nationalRate * 100) / 100)
   const medianOf = (rows: AcsRows) => new Map([...rows].flatMap(([key, { estimate }]): Array<[string, number]> => (estimate ? [[key, estimate]] : [])))
   const countyMedians = { value: medianOf(valueCounties), rent: medianOf(rentCounties) }
-  return { acs: mergeAcsFields(fields), taxRates, countyMedians }
+  return { acs: mergeAcsFields(fields), tax: { taxCounties, valueCounties, taxStates, valueStates, nationalRate: Math.round(nationalRate * 100) / 100 }, countyMedians }
 }
 
 async function fetchRentAdjustment(vintage: number, midpointYear: number) {
@@ -271,14 +276,17 @@ async function main() {
   const acsVintage = await findLatestAcsVintage()
   const window = acsWindow(acsVintage)
   console.log(`Latest ACS 5-year vintage: ${acsVintage} (${window.start}-${window.end})`)
-  const { acs, taxRates, countyMedians } = await fetchAcs(acsVintage)
+  const { acs, tax, countyMedians } = await fetchAcs(acsVintage)
   const rentAdjustment = await fetchRentAdjustment(acsVintage, window.midpoint)
   console.log(`  Rent factors to ${rentAdjustment.toYear}: national ${rentAdjustment.nationalFactor}, ${JSON.stringify(rentAdjustment.factorByRegion)}`)
-  console.log(`  Property tax rates: ${taxRates.county.size} counties, ${taxRates.state.size} states, national ${taxRates.national}%`)
   console.log(`  Parsed ${acs.size} ZCTAs`)
 
   // --- 2. FHFA ZIP5 house price index ---
   const { index: hpi, latestYear: hpiYear } = await fetchHpi()
+
+  // The county price index brings published tax rates from their own year up to the present
+  const taxRates = buildTaxRates(tax.taxCounties, tax.valueCounties, tax.taxStates, tax.valueStates, tax.nationalRate, { latestYear: hpiYear, countyHpi: hpi.county })
+  console.log(`  Property tax rates: ${taxRates.county.size} counties, ${taxRates.state.size} states, ${taxRates.place.size} cities, national ${taxRates.national}%`)
 
   // --- 3. State and place per ZIP ---
   const placements = buildPlacements(
@@ -310,6 +318,8 @@ async function main() {
   logCoverage('home value unadjusted', withValue.filter((r) => r.hpiLevel === undefined).length, withValue.length)
   logCoverage('with 5-year appreciation', records.filter((r) => r.appreciation5yr !== undefined).length, records.length)
   logCoverage('with a lower-bound property tax rate (top-coded county)', records.filter((r) => ((r.quality ?? 0) & 32) !== 0).length, records.length)
+  logCoverage('with an estimated property tax rate (top-coded county)', records.filter((r) => ((r.quality ?? 0) & 64) !== 0).length, records.length)
+  logCoverage('flagged as retirement communities', records.filter((r) => ((r.quality ?? 0) & 128) !== 0).length, records.length)
   logCoverage('with local property tax rate', records.filter((r) => r.propertyTaxRate !== undefined).length, records.length)
   logCoverage('flagged by margin of error or population', records.filter((r) => ((r.quality ?? 0) & 7) !== 0).length, records.length)
   logCoverage('with state', records.filter((r) => r.state).length, records.length)
@@ -347,7 +357,7 @@ async function main() {
         license: 'Public domain (U.S. Government work)',
       },
       {
-        name: 'Property tax new-buyer and top-coded county estimates: Florida Department of Revenue 2024 Statewide Property Tax Overview, Miami-Dade Property Appraiser 2024 millage chart, Michigan Treasury, New Jersey Division of Taxation 2024 MOD IV average residential tax, New York Department of Taxation and Finance full-value tax rates',
+        name: 'Property tax new-buyer and top-coded county estimates: Florida Department of Revenue 2024 Statewide Property Tax Overview, Miami-Dade Property Appraiser 2024 millage chart, Michigan Treasury 2024 levy and total rate reports, Maryland Department of Legislative Services county rates and Board of Public Works State rate, New Jersey Division of Taxation 2024 MOD IV average residential tax, New York Department of Taxation and Finance full-value tax rates',
         url: 'https://floridarevenue.com/property/Documents/2024_County_Profiles.pdf',
         license: 'Public government publications; figures cited as facts',
       },

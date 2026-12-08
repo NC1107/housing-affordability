@@ -139,12 +139,15 @@ export function describeLocalCosts(
 ): string {
   const { tax, insurance, ownership } = insights
   const year = context.insuranceYear ? ` (the ${context.insuranceYear} NAIC state average)` : ''
-  const rate = (value: number) => formatTaxRate(value, tax.medianIsLowerBound)
+  const rate = (value: number) => formatTaxRate(value, tax.medianIsLowerBound, tax.medianIsEstimated)
   const parts = [
     `ZIPs in the ${label} use a county effective property tax rate of ${rate(tax.rateMedian)} at the median, ranging from ${tax.rateP10.toFixed(2)}% at the 10th percentile to ${tax.rateP90.toFixed(2)}% at the 90th.`,
   ]
   if (tax.lowerBoundZips > 0) {
-    parts.push(`${tax.lowerBoundZips} ${tax.lowerBoundZips === 1 ? 'ZIP is' : 'ZIPs are'} in counties where the survey reports median property tax only as $10,000 or more, so their rates are floors set from published county tax data and real bills are likely higher.`)
+    parts.push(`${tax.lowerBoundZips} ${tax.lowerBoundZips === 1 ? 'ZIP is' : 'ZIPs are'} in counties where the survey reports median property tax only as $10,000 or more, so their rates are floors and real bills are likely higher.`)
+  }
+  if (tax.estimatedZips > 0) {
+    parts.push(`${tax.estimatedZips} ${tax.estimatedZips === 1 ? 'ZIP is' : 'ZIPs are'} in counties where the survey reports median property tax only as $10,000 or more, so their rates are estimated from published county tax data.`)
   }
   const reassessing = context.states.filter((code) => NEW_BUYER_STATES.includes(code))
   if (reassessing.length > 0) {
@@ -172,4 +175,9 @@ export function describeLocalCosts(
     parts.push(`Together tax and insurance are ${Math.round(ownership.taxAndInsuranceShare * 100)}% of the monthly payment on the median home.`)
   }
   return parts.join(' ')
+}
+
+/** The ownership table row for property tax; a bounded rate carries its own wording, so it must not follow "at". */
+export function propertyTaxLabel(rate: number, lowerBound: boolean, estimated = false): string {
+  return lowerBound ? `Property tax, ${formatTaxRate(rate, true)}` : `Property tax at ${formatTaxRate(rate, false, estimated)}`
 }

@@ -4,9 +4,9 @@ import { SITE } from '../../data/site'
 import { describeVintages, formatMetaDate, readDataMeta } from '../../data/dataMeta'
 import { loadMetroPages, suggestedIncome, toolHref, type MetroPage } from '../../data/metros'
 import { METRO_DEFAULTS, type TierSide, type ZipPick } from '../../services/metro'
-import { describeIncome, describeLocalCosts, describeLowest, describeOwnership, describeSpread, formatShare, placeLabel } from '../../services/metroCopy'
+import { describeIncome, describeLocalCosts, describeLowest, describeOwnership, describeSpread, formatShare, placeLabel, propertyTaxLabel } from '../../services/metroCopy'
 import { breadcrumbSchema, jsonLdScript, metroDatasetSchema } from '../../services/metroSchema'
-import { formatBounded, formatCurrency, formatTaxRate } from '../../utils/format'
+import { formatBounded, formatCurrency } from '../../utils/format'
 import SearchHomes from '../../components/SearchHomes'
 import SponsorCard from '../../components/SponsorCard'
 import { STATE_NAMES } from '../../utils/stateNames'
@@ -30,7 +30,7 @@ const ctaIncome = suggestedIncome(page)
 const highlightedZip = (summary.incomes.find((row) => row.income === ctaIncome)?.buy.affordablePicks[0] ?? summary.cheapestZips[0] ?? null)
 const downPct = METRO_DEFAULTS.assumedDownPct
 const { assumptions } = summary
-const taxRatePct = formatTaxRate(insights.tax.rateMedian, insights.tax.medianIsLowerBound)
+const taxRowLabel = propertyTaxLabel(insights.tax.rateMedian, insights.tax.medianIsLowerBound, insights.tax.medianIsEstimated)
 const costTables = meta.localCosts
 const national = costTables ? { taxRate: costTables.nationalTaxRate, insurance: costTables.nationalInsurance } : null
 const stateInsurance = costTables
@@ -277,7 +277,7 @@ const stats = [
           <tbody class="tabular-nums">
             {[
               ['Principal and interest', payment.principal],
-              [`Property tax at ${taxRatePct}`, payment.tax],
+              [taxRowLabel, payment.tax],
               ['Homeowners insurance', payment.insurance],
               ...(payment.pmi > 0 ? [['Mortgage insurance', payment.pmi]] : []),
             ].map(([name, amount]) => (

@@ -4,7 +4,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { tierByZip as buildTierByZip } from '../utils/mapExpressions'
 import { basemapStyleUrl, CONTIGUOUS_US, FIELD_LAYER, SOURCE, STATE_LAYERS, ZIP_LAYERS } from './constants'
 import { bindInteractions, type InteractionContext, type Interactions } from './interactions'
-import { addBasemap, addOverlay, plainStyle, setCommuteStyling, setVisible, swapBasemap } from './layers'
+import { addBasemap, addOverlay, plainStyle, recolorPlainStyle, setCommuteStyling, setVisible, swapBasemap } from './layers'
 import { fetchBasemapStyle } from './basemap'
 import { useResolvedTheme } from '../theme/useTheme'
 import type { ZipTier } from '../types'
@@ -16,6 +16,7 @@ import { useMapLayerData } from './useMapLayerData'
 
 const COMPACT_ATTRIBUTION_MAX_WIDTH = 640
 const BASEMAP_DEFER_CAP_MS = 2500
+const BASEMAP_RETRY_DELAYS_MS = [20_000, 60_000, 180_000]
 const NO_REACH = new Map<string, boolean>()
 
 function MapCanvas(props: MapViewProps) {
@@ -150,22 +151,41 @@ function MapCanvas(props: MapViewProps) {
     instance.addControl(new NavigationControl({ showCompass: false }), 'top-right')
 
     let disposed = false
-    startBasemapRef.current = () => {
-      if (basemapRef.current !== 'pending' || disposed) return
+    let loading = false
+    let retries = 0
+    let retryTimer: ReturnType<typeof setTimeout> | undefined
+    const loadBasemap = () => {
+      if (loading || disposed) return
+      loading = true
+      clearTimeout(retryTimer)
       const theme = themeRef.current
       fetchBasemapStyle(basemapStyleUrl(theme)).then(
         (style) => {
+          loading = false
           if (disposed) return
           if (themeRef.current !== theme) {
-            startBasemapRef.current()
+            loadBasemap()
             return
           }
           addBasemap(instance, style, theme, narrowRef.current)
           setBasemap('on')
         },
-        () => !disposed && setBasemap('failed'),
+        () => {
+          loading = false
+          if (disposed) return
+          setBasemap('failed')
+          // A style that was only slow or briefly unreachable should still arrive later in a long session.
+          if (retries < BASEMAP_RETRY_DELAYS_MS.length) retryTimer = setTimeout(loadBasemap, BASEMAP_RETRY_DELAYS_MS[retries++])
+        },
       )
     }
+    startBasemapRef.current = () => {
+      if (basemapRef.current === 'pending') loadBasemap()
+    }
+    const onOnline = () => {
+      if (basemapRef.current === 'failed') loadBasemap()
+    }
+    window.addEventListener('online', onOnline)
 
     instance.on('load', () => {
       addOverlay(instance, themeRef.current)
@@ -179,6 +199,8 @@ function MapCanvas(props: MapViewProps) {
 
     return () => {
       disposed = true
+      clearTimeout(retryTimer)
+      window.removeEventListener('online', onOnline)
       interactionsRef.current?.popup.remove()
       interactionsRef.current = null
       instance.remove()
@@ -222,11 +244,16 @@ function MapCanvas(props: MapViewProps) {
   useEffect(() => {
     if (!map || appliedTheme.current === theme) return
     appliedTheme.current = theme
-    swapBasemap(map, basemap === 'on' ? basemapStyleUrl(theme) : plainStyle(theme), theme, narrowRef.current)
+    if (basemap !== 'on') {
+      recolorPlainStyle(map, theme)
+      setCommuteStyling(map, commute, theme)
+      return
+    }
+    swapBasemap(map, basemapStyleUrl(theme), theme, narrowRef.current)
     // A new style drops feature state and visibility, so the effects keyed on `map` run again once it has loaded.
     setMap(null)
     map.once('style.load', () => setMap(map))
-  }, [map, theme, basemap])
+  }, [map, theme, basemap, commute])
 
   const settle = useCallback(() => {
     if (settledRef.current) return

@@ -226,6 +226,17 @@ export function swapBasemap(map: MapLibreMap, style: string | StyleSpecification
   })
 }
 
+/**
+ * Re-colours a style that has no basemap, in place. Replacing the style would drop the feature state and the
+ * data of every overlay source, and with no basemap nothing else needs swapping.
+ */
+export function recolorPlainStyle(map: MapLibreMap, theme: MapTheme): void {
+  map.setPaintProperty(PLAIN_BACKGROUND_LAYER, 'background-color', PLAIN_BACKGROUND[theme])
+  for (const layer of overlayLayers(theme)) {
+    for (const [property, value] of Object.entries(layer.paint ?? {})) map.setPaintProperty(layer.id, property, value)
+  }
+}
+
 export function setVisible(map: MapLibreMap, layerIds: readonly string[], visible: boolean): void {
   for (const id of layerIds) map.setLayoutProperty(id, 'visibility', visible ? 'visible' : 'none')
 }

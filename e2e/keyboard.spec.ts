@@ -136,6 +136,8 @@ test.describe('Drawer', () => {
   test.use({ viewport: { width: 1024, height: 800 } })
 
   test('Escape closes it from anywhere, but a tip keeps its own Escape', async ({ page }) => {
+    // While the drawer is still sliding in, the tip moves out from under the pointer and closes itself.
+    await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto('/?inc=150000&view=state&state=CO')
     const drawer = page.locator('#area-drawer')
     await expect(map(page)).toHaveAttribute('data-map-ready', 'true', { timeout: 20000 })

@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useEffect } from 'react'
+import { lazy, memo, Suspense, useCallback, useEffect, useState } from 'react'
 import type { FitTarget, MapViewProps } from '../map/types'
 import StaticUsMap from './StaticUsMap'
 
@@ -24,18 +24,25 @@ interface MapViewComponentProps extends MapViewProps {
 }
 
 function MapView({ wanted, ...props }: MapViewComponentProps) {
+  const [settled, setSettled] = useState(false)
+  const handleSettled = useCallback(() => setSettled(true), [])
+
   useEffect(() => {
     if (wanted) preconnectToTiles()
   }, [wanted])
 
+  // The static map stays over the real one until it has drawn, so the screen never goes blank between them.
   return (
     <div className="relative h-full w-full">
-      {wanted ? (
-        <Suspense fallback={<StaticUsMap />}>
-          <MapCanvas {...props} />
+      {wanted && (
+        <Suspense fallback={null}>
+          <MapCanvas {...props} onSettled={handleSettled} />
         </Suspense>
-      ) : (
-        <StaticUsMap />
+      )}
+      {!settled && (
+        <div className="pointer-events-none absolute inset-0">
+          <StaticUsMap />
+        </div>
       )}
     </div>
   )

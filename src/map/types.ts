@@ -47,6 +47,8 @@ export interface MapViewProps {
   fieldActive: boolean
   /** ZIPs the open state or commute zone already draws itself, so their field dots are hidden. */
   fieldScope: ReadonlySet<string> | null
+  /** Called once the map has drawn its first complete view, or has failed to start, so a placeholder can step aside. */
+  onSettled?: () => void
 }
 
 export type MapViewKind = 'choropleth' | 'zip-polygons' | 'zip-dots' | 'empty'

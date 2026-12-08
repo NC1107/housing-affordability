@@ -1,76 +1,59 @@
-import { buildStats } from '../services/housingData'
-import { getAffordabilityTier } from '../services/mortgage'
-import type {
-  GeocodedLocation,
-  TravelMode,
-  HousingStats,
-  AffordabilityInputs,
-  StateAffordability,
-  HousingDataEntry,
-  ZipMarker,
-  FocusZip,
-} from '../types'
+import { DEFAULT_COMMUTE_MINUTES, type CommuteLookup } from '../services/commute'
+import type { FocusZip, HousingDataEntry, WorkLocation } from '../types'
+
+export type CommuteState =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'loaded'; lookup: CommuteLookup }
 
 export interface AppState {
-  searchMode: 'address' | 'income'
-  location: GeocodedLocation | null
-  isochrone: GeoJSON.FeatureCollection | null
-  mode: TravelMode
-  minutes: number
+  searched: boolean
   loading: boolean
-  housingLoading: boolean
   zctaLoading: boolean
-  housingStats: HousingStats | null
+  allEntries: HousingDataEntry[]
   stateGeoJson: GeoJSON.FeatureCollection | null
-  stateData: StateAffordability[]
   selectedState: string | null
-  allNationwideEntries: HousingDataEntry[]
-  zipMarkers: ZipMarker[]
   zctaGeoJson: GeoJSON.FeatureCollection | null
   error: string | null
   zctaError: string | null
   highlightedZip: string | null
   focusZip: FocusZip | null
-  selectedZipInfo: HousingDataEntry | null
+  selectedZip: string | null
   showUnaffordable: boolean
-  debugMode: boolean
+  workLocation: WorkLocation | null
+  commute: CommuteState
+  commuteMinutes: number
 }
 
 export type AppAction =
   | { type: 'PATCH'; patch: Partial<AppState> }
-  | { type: 'START_ADDRESS_SEARCH' }
-  | { type: 'START_INCOME_SEARCH' }
-  | { type: 'INCOME_SEARCH_DONE'; stateData: StateAffordability[]; allEntries: HousingDataEntry[]; stats: HousingStats; stateGeoJson?: GeoJSON.FeatureCollection }
-  | { type: 'STATE_CLICK'; stateCode: string; affordability: AffordabilityInputs }
+  | { type: 'START_SEARCH' }
+  | { type: 'SEARCH_DONE'; allEntries: HousingDataEntry[]; stateGeoJson?: GeoJSON.FeatureCollection }
+  | { type: 'SELECT_STATE'; stateCode: string }
   | { type: 'SELECT_ZIP'; lat: number; lon: number; zip: string; _t: number }
   | { type: 'CLICK_ZIP_MARKER'; zip: string }
+  | { type: 'CLOSE_ZIP_INFO' }
   | { type: 'BACK_TO_STATES' }
-  | { type: 'CLEAR_ALL' }
-  | { type: 'CLEAR_DEBUG' }
+  | { type: 'SET_WORK_LOCATION'; location: WorkLocation }
+  | { type: 'CLEAR_WORK_LOCATION' }
 
 export const initialAppState: AppState = {
-  searchMode: 'address',
-  location: null,
-  isochrone: null,
-  mode: 'drive',
-  minutes: 30,
+  searched: false,
   loading: false,
-  housingLoading: false,
   zctaLoading: false,
-  housingStats: null,
+  allEntries: [],
   stateGeoJson: null,
-  stateData: [],
   selectedState: null,
-  allNationwideEntries: [],
-  zipMarkers: [],
   zctaGeoJson: null,
   error: null,
   zctaError: null,
   highlightedZip: null,
   focusZip: null,
-  selectedZipInfo: null,
+  selectedZip: null,
   showUnaffordable: true,
-  debugMode: false,
+  workLocation: null,
+  commute: { status: 'idle' },
+  commuteMinutes: DEFAULT_COMMUTE_MINUTES,
 }
 
 export function appReducer(state: AppState, action: AppAction): AppState {
@@ -78,109 +61,73 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     case 'PATCH':
       return { ...state, ...action.patch }
 
-    case 'START_ADDRESS_SEARCH':
-      return {
-        ...state,
-        searchMode: 'address',
-        loading: true,
-        error: null,
-        stateData: [],
-        selectedState: null,
-        allNationwideEntries: [],
-        zipMarkers: [],
-        highlightedZip: null,
-        focusZip: null,
-      }
+    case 'START_SEARCH':
+      return { ...state, loading: true, error: null }
 
-    case 'START_INCOME_SEARCH':
-      return {
-        ...state,
-        searchMode: 'income',
-        loading: true,
-        error: null,
-        location: null,
-        isochrone: null,
-        selectedState: null,
-        zipMarkers: [],
-        highlightedZip: null,
-        focusZip: null,
-      }
-
-    case 'INCOME_SEARCH_DONE':
+    case 'SEARCH_DONE':
       return {
         ...state,
         loading: false,
-        stateData: action.stateData,
-        allNationwideEntries: action.allEntries,
-        housingStats: action.stats,
+        searched: true,
+        allEntries: action.allEntries,
         stateGeoJson: action.stateGeoJson ?? state.stateGeoJson,
       }
 
-    case 'STATE_CLICK': {
-      const stateEntries = state.allNationwideEntries.filter(e => e.state === action.stateCode)
-      const markers: ZipMarker[] = stateEntries.map(e => {
-        const tier = getAffordabilityTier(e.medianHomeValue, action.affordability)
-        return {
-          lat: e.lat,
-          lon: e.lon,
-          zip: e.zip,
-          tier: tier === 'affordable' ? 'affordable' : tier === 'stretch' ? 'stretch' : 'unaffordable',
-        }
-      })
+    case 'SELECT_STATE':
       return {
         ...state,
         selectedState: action.stateCode,
         zctaError: null,
-        zctaLoading: true,
-        zipMarkers: markers,
-        housingStats: buildStats(stateEntries),
+        selectedZip: null,
+        highlightedZip: null,
       }
-    }
 
-    case 'SELECT_ZIP': {
-      const entry = state.housingStats?.entries.find(e => e.zip === action.zip) ?? null
+    case 'SELECT_ZIP':
       return {
         ...state,
         focusZip: { lat: action.lat, lon: action.lon, zip: action.zip, _t: action._t },
         highlightedZip: action.zip,
-        selectedZipInfo: entry,
+        selectedZip: action.zip,
       }
-    }
 
-    case 'CLICK_ZIP_MARKER': {
-      const entry = state.housingStats?.entries.find(e => e.zip === action.zip) ?? null
-      return {
-        ...state,
-        highlightedZip: action.zip,
-        selectedZipInfo: entry,
-      }
-    }
+    case 'CLICK_ZIP_MARKER':
+      return { ...state, highlightedZip: action.zip, selectedZip: action.zip }
+
+    case 'CLOSE_ZIP_INFO':
+      return { ...state, selectedZip: null }
 
     case 'BACK_TO_STATES':
       return {
         ...state,
         selectedState: null,
-        zipMarkers: [],
         zctaGeoJson: null,
         zctaError: null,
-        housingStats: buildStats(state.allNationwideEntries),
+        selectedZip: null,
+        highlightedZip: null,
       }
 
-    case 'CLEAR_ALL':
-      return {
-        ...initialAppState,
-        stateGeoJson: state.stateGeoJson,
-        mode: state.mode,
-        minutes: state.minutes,
-        showUnaffordable: state.showUnaffordable,
-      }
-
-    case 'CLEAR_DEBUG':
+    case 'SET_WORK_LOCATION':
       return {
         ...state,
+        workLocation: action.location,
+        commute: { status: 'loading' },
+        selectedState: null,
         zctaGeoJson: null,
-        debugMode: false,
-        zipMarkers: state.searchMode === 'income' && !state.selectedState ? [] : state.zipMarkers,
+        zctaError: null,
+        selectedZip: null,
+        highlightedZip: null,
+        focusZip: { lat: action.location.lat, lon: action.location.lon, zip: action.location.zip, _t: Date.now() },
+      }
+
+    case 'CLEAR_WORK_LOCATION':
+      return {
+        ...state,
+        workLocation: null,
+        commute: { status: 'idle' },
+        zctaGeoJson: null,
+        zctaError: null,
+        selectedZip: null,
+        highlightedZip: null,
       }
 
     default:

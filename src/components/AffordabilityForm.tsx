@@ -1,13 +1,29 @@
 import { useState, useEffect } from 'react'
 import type { AffordabilityInputs } from '../types'
-import { calculateMaxHomePrice, calculateFullMonthlyPayment, getEffectiveMaxPrice } from '../services/mortgage'
+import { calculateMaxHomePrice, calculateComfortablePrice, calculateFullMonthlyPayment, getEffectiveMaxPrice } from '../services/mortgage'
+import { getHousingBudget } from '../services/budget'
+import { STATE_CODES, type FilingStatus, type StateCode } from '../services/tax'
+import { STATE_ABBREVIATIONS } from '../utils/stateNames'
 import { formatCurrency as _formatCurrency } from '../utils/format'
 
 interface AffordabilityFormProps {
   inputs: AffordabilityInputs
+  /** The same inputs with the state of residence resolved from the work ZIP or selected state. */
+  effectiveInputs: AffordabilityInputs
+  /** Where the automatic state of residence comes from, shown while no state is chosen. */
+  autoStateSource: string | null
   onChange: (inputs: AffordabilityInputs) => void
   onMaxPriceChange?: (maxPrice: number | null) => void
 }
+
+const FILING_OPTIONS: { value: FilingStatus; label: string }[] = [
+  { value: 'single', label: 'Single' },
+  { value: 'married_joint', label: 'Married filing jointly' },
+  { value: 'head_of_household', label: 'Head of household' },
+]
+
+const FIELD_CLASS = `w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white
+                     focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent`
 
 function formatCurrency(value: number): string {
   return _formatCurrency(value)
@@ -24,7 +40,7 @@ function formatIncomeDisplay(value: number | null): string {
   return new Intl.NumberFormat('en-US').format(value)
 }
 
-export default function AffordabilityForm({ inputs, onChange, onMaxPriceChange }: AffordabilityFormProps) {
+export default function AffordabilityForm({ inputs, effectiveInputs, autoStateSource, onChange, onMaxPriceChange }: AffordabilityFormProps) {
   const [showAdvanced, setShowAdvanced] = useState(false)
   const hasIncome = inputs.annualIncome !== null && inputs.annualIncome > 0
 
@@ -51,10 +67,13 @@ export default function AffordabilityForm({ inputs, onChange, onMaxPriceChange }
   }, [inputs.manualMaxPrice])
 
   // Use effective max price (manual or calculated)
-  const maxPrice = getEffectiveMaxPrice(inputs)
+  const maxPrice = getEffectiveMaxPrice(effectiveInputs)
+  const budget = getHousingBudget(effectiveInputs)
+  const comfortablePrice = calculateComfortablePrice(effectiveInputs)
+  const isRent = inputs.tenure === 'rent'
 
   const breakdown = maxPrice !== null
-    ? calculateFullMonthlyPayment(maxPrice, inputs)
+    ? calculateFullMonthlyPayment(maxPrice, effectiveInputs)
     : null
 
   // Calculate current down payment dollar amount
@@ -69,10 +88,11 @@ export default function AffordabilityForm({ inputs, onChange, onMaxPriceChange }
     <div className="space-y-3">
       {/* Annual Income */}
       <div>
-        <label className="block text-xs text-gray-500 mb-1">Annual Income</label>
+        <label htmlFor="annual-income" className="block text-xs text-gray-500 mb-1">Annual Income</label>
         <div className="relative">
           <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">$</span>
           <input
+            id="annual-income"
             type="text"
             inputMode="numeric"
             value={annualIncomeInput}
@@ -103,6 +123,81 @@ export default function AffordabilityForm({ inputs, onChange, onMaxPriceChange }
             </span>
           </div>
         )}
+      </div>
+
+      {/* Filing status and state of residence */}
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label htmlFor="filing-status" className="block text-xs text-gray-500 mb-1">Filing status</label>
+          <select
+            id="filing-status"
+            value={inputs.filingStatus}
+            onChange={(e) => onChange({ ...inputs, filingStatus: e.target.value as FilingStatus })}
+            className={FIELD_CLASS}
+          >
+            {FILING_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="residence-state" className="block text-xs text-gray-500 mb-1">State of residence</label>
+          <select
+            id="residence-state"
+            value={inputs.residenceState ?? ''}
+            onChange={(e) => onChange({ ...inputs, residenceState: (e.target.value || null) as StateCode | null })}
+            className={FIELD_CLASS}
+          >
+            <option value="">{autoStateSource ? `Auto (${autoStateSource})` : 'Auto (not set)'}</option>
+            {STATE_CODES.map((code) => (
+              <option key={code} value={code}>{STATE_ABBREVIATIONS[code] ?? code}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {budget && (
+        <div data-testid="take-home" className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-xs space-y-1">
+          <div className="flex justify-between text-sm">
+            <span className="text-gray-600">Estimated take-home</span>
+            <span className="font-semibold text-gray-900">{formatCurrency(budget.takeHome.takeHomeMonthly)}/mo</span>
+          </div>
+          <div className="flex justify-between text-gray-500">
+            <span>Federal income tax</span><span>{formatCurrency(budget.takeHome.federal)}/yr</span>
+          </div>
+          <div className="flex justify-between text-gray-500">
+            <span>Social Security and Medicare</span>
+            <span>{formatCurrency(budget.takeHome.socialSecurity + budget.takeHome.medicare + budget.takeHome.additionalMedicare)}/yr</span>
+          </div>
+          <div className="flex justify-between text-gray-500">
+            <span>State income tax</span>
+            <span>{budget.stateTaxIncluded ? `${formatCurrency(budget.takeHome.state)}/yr` : 'not included'}</span>
+          </div>
+          <div className="text-gray-400">
+            {Math.round(budget.takeHome.effectiveRate * 100)}% of gross goes to tax.
+            {!budget.stateTaxIncluded && ' Pick a state, set a work ZIP or open a state to include state tax.'}
+            {' '}Local taxes, credits and deductions are not modeled.
+          </div>
+        </div>
+      )}
+
+      {/* Buy or rent */}
+      <div>
+        <span className="block text-xs text-gray-500 mb-1" id="tenure-label">Looking to</span>
+        <div className="flex rounded-lg overflow-hidden border border-gray-300" role="group" aria-labelledby="tenure-label">
+          {(['buy', 'rent'] as const).map((t, i) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => onChange({ ...inputs, tenure: t })}
+              aria-pressed={inputs.tenure === t}
+              className={`flex-1 px-3 py-1.5 text-sm font-medium transition-colors ${i > 0 ? 'border-l border-gray-300' : ''}
+                ${inputs.tenure === t ? 'bg-blue-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-50'}`}
+            >
+              {t === 'buy' ? 'Buy' : 'Rent'}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Down Payment - Dual Input */}
@@ -456,6 +551,28 @@ export default function AffordabilityForm({ inputs, onChange, onMaxPriceChange }
             </div>
           )}
 
+          {/* Comfortable budget */}
+          <div>
+            <label htmlFor="comfort-pct" className="block text-xs text-gray-500 mb-1">Comfortable housing budget</label>
+            <div className="relative">
+              <input
+                id="comfort-pct"
+                type="number"
+                step={1}
+                min={10}
+                max={50}
+                value={inputs.comfortPct}
+                onChange={(e) =>
+                  onChange({ ...inputs, comfortPct: Math.min(50, Math.max(10, parseInt(e.target.value) || 30)) })
+                }
+                className="w-full pr-8 pl-3 py-1.5 border border-gray-300 rounded-lg text-sm
+                           focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              />
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">%</span>
+            </div>
+            <div className="text-xs text-gray-500 mt-0.5">Share of take-home pay for total housing cost. Default 30%.</div>
+          </div>
+
           {/* DTI Ratios */}
           <div className="grid grid-cols-2 gap-2">
             <div>
@@ -496,16 +613,40 @@ export default function AffordabilityForm({ inputs, onChange, onMaxPriceChange }
             </div>
           </div>
           <div className="text-xs text-gray-400">
-            Front DTI = housing only. Back DTI = housing + all debts. Standard: 28/36.
+            Lender maximum on gross income. Front DTI = housing only. Back DTI = housing + all debts. Standard: 28/36.
           </div>
         </div>
       )}
 
       {/* Calculated Results */}
-      {hasIncome && maxPrice !== null && breakdown !== null && (
-        <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 space-y-2">
+      {hasIncome && budget && isRent && (
+        <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 space-y-2" data-testid="rent-results">
+          <div className="flex justify-between text-sm">
+            <span className="text-gray-600">Comfortable rent</span>
+            <span className="font-semibold text-gray-900">{formatCurrency(budget.comfortableMonthly)}/mo</span>
+          </div>
+          <div className="flex justify-between text-sm">
+            <span className="text-gray-600">Lender-style max rent</span>
+            <span className="font-semibold text-gray-900">{formatCurrency(budget.lenderMaxMonthly)}/mo</span>
+          </div>
+          <div className="text-xs text-gray-400">
+            Comfortable is {inputs.comfortPct}% of take-home pay. The max follows the {inputs.frontDtiPct}/{inputs.backDtiPct} DTI limits on gross income.
+          </div>
+        </div>
+      )}
+
+      {hasIncome && maxPrice !== null && breakdown !== null && budget && !isRent && (
+        <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 space-y-2" data-testid="buy-results">
+          <div className="flex justify-between text-sm">
+            <span className="text-gray-600">Comfortable price</span>
+            <span className="font-semibold text-gray-900">{formatCurrency(comfortablePrice)}</span>
+          </div>
+          <div className="text-xs text-gray-500 -mt-1">
+            {inputs.comfortPct}% of take-home: {formatCurrency(budget.comfortableMonthly)}/mo
+          </div>
+
           {/* Max Price Mode Toggle */}
-          <div className="mb-2">
+          <div className="border-t border-blue-200 pt-2">
             <label className="flex items-center gap-2 cursor-pointer group">
               <input
                 type="checkbox"
@@ -547,17 +688,17 @@ export default function AffordabilityForm({ inputs, onChange, onMaxPriceChange }
                 />
               </div>
               <div className="text-xs text-gray-500 mt-1">
-                Calculated: {formatCurrency(calculateMaxHomePrice(inputs))}
+                Calculated lender max: {formatCurrency(calculateMaxHomePrice(effectiveInputs))}
               </div>
             </div>
           ) : (
             <div className="flex justify-between text-sm">
-              <span className="text-gray-600">Max home price</span>
+              <span className="text-gray-600">Lender max price</span>
               <span className="font-semibold text-gray-900">{formatCurrency(maxPrice)}</span>
             </div>
           )}
           <div className="flex justify-between text-sm">
-            <span className="text-gray-600">Total monthly</span>
+            <span className="text-gray-600">Monthly at max</span>
             <span className="font-semibold text-gray-900">{formatCurrency(breakdown.total)}/mo</span>
           </div>
           <div className="border-t border-blue-200 pt-1.5 space-y-0.5">
@@ -587,7 +728,7 @@ export default function AffordabilityForm({ inputs, onChange, onMaxPriceChange }
             )}
             {inputs.monthlyDebts > 0 && (
               <div className="flex justify-between text-xs text-gray-500">
-                <span>Other debts</span>
+                <span>Other debts (not in housing cost)</span>
                 <span>{formatCurrency(inputs.monthlyDebts)}</span>
               </div>
             )}
@@ -595,20 +736,20 @@ export default function AffordabilityForm({ inputs, onChange, onMaxPriceChange }
 
           {/* Cash Flow Check (when spending is included) */}
           {inputs.includeSpending && inputs.monthlySpending > 0 && (() => {
-            const grossMonthlyIncome = inputs.annualIncome ? inputs.annualIncome / 12 : 0
-            const remainingCashFlow = grossMonthlyIncome - (breakdown?.total || 0) - inputs.monthlyDebts - inputs.monthlySpending
+            const takeHomeMonthly = budget.takeHome.takeHomeMonthly
+            const remainingCashFlow = takeHomeMonthly - comfortableMonthlyCost(comfortablePrice, effectiveInputs) - inputs.monthlyDebts - inputs.monthlySpending
             const isPositive = remainingCashFlow >= 0
 
             return (
               <div className="border-t border-blue-200 pt-2 mt-2">
-                <div className="text-xs text-gray-600 font-medium mb-1">Cash Flow Check:</div>
+                <div className="text-xs text-gray-600 font-medium mb-1">Cash flow at the comfortable price:</div>
                 <div className="flex justify-between text-xs text-gray-500">
-                  <span>Gross monthly income</span>
-                  <span>{formatCurrency(grossMonthlyIncome)}</span>
+                  <span>Take-home pay</span>
+                  <span>{formatCurrency(takeHomeMonthly)}</span>
                 </div>
                 <div className="flex justify-between text-xs text-gray-500">
                   <span>- Housing + debts</span>
-                  <span>-{formatCurrency((breakdown?.total || 0) + inputs.monthlyDebts)}</span>
+                  <span>-{formatCurrency(comfortableMonthlyCost(comfortablePrice, effectiveInputs) + inputs.monthlyDebts)}</span>
                 </div>
                 <div className="flex justify-between text-xs text-gray-500">
                   <span>- Monthly spending</span>
@@ -622,12 +763,12 @@ export default function AffordabilityForm({ inputs, onChange, onMaxPriceChange }
                 </div>
                 {remainingCashFlow < 500 && remainingCashFlow >= 0 && (
                   <div className="text-xs text-amber-600 mt-1">
-                    ⚠ Less than $500/month cushion
+                    Less than $500/month cushion
                   </div>
                 )}
                 {remainingCashFlow < 0 && (
                   <div className="text-xs text-red-600 mt-1">
-                    ⚠ Negative cash flow - not sustainable
+                    Negative cash flow, not sustainable
                   </div>
                 )}
               </div>
@@ -635,12 +776,17 @@ export default function AffordabilityForm({ inputs, onChange, onMaxPriceChange }
           })()}
 
           <div className="text-xs text-gray-400">
-            Lender approval based on {inputs.frontDtiPct}% front-end DTI (traditional).
+            Lender max uses {inputs.frontDtiPct}% front-end and {inputs.backDtiPct}% back-end DTI on gross income.
+            Affordable means within {inputs.comfortPct}% of take-home pay.
             {inputs.includeSpending && inputs.monthlySpending > 0 &&
-              ' Affordability tiers adjusted for cash flow after living expenses.'}
+              ' Tiers are lowered when cash flow after living expenses is thin.'}
           </div>
         </div>
       )}
     </div>
   )
+}
+
+function comfortableMonthlyCost(price: number, inputs: AffordabilityInputs): number {
+  return calculateFullMonthlyPayment(price, inputs).total
 }

@@ -12,11 +12,12 @@ export default defineConfig({
   vite: {
     plugins: [tailwindcss()],
     build: {
+      // maplibre-gl is about 1 MB minified and loads only on the tool page.
+      chunkSizeWarningLimit: 1200,
       rollupOptions: {
         output: {
           manualChunks(id) {
-            if (/node_modules\/(leaflet|react-leaflet|@react-leaflet)\//.test(id)) return 'leaflet'
-            if (id.includes('node_modules/@turf')) return 'turf'
+            if (id.includes('node_modules/maplibre-gl')) return 'maplibre'
           },
         },
       },

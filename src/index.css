@@ -82,3 +82,24 @@ body.tool-page {
   border-radius: 0.5rem;
   padding: 0.75rem 1rem;
 }
+
+.affordzip-popup .maplibregl-popup-content {
+  font-size: 12px;
+  line-height: 1.4;
+  padding: 6px 10px;
+  border-radius: 6px;
+  color: #111827;
+  pointer-events: none;
+}
+
+.affordzip-popup-muted {
+  margin-top: 2px;
+  font-size: 11px;
+  color: #6b7280;
+}
+
+@media (max-width: 767px) {
+  .maplibregl-ctrl-top-right {
+    display: none;
+  }
+}

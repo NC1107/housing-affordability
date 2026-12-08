@@ -1,822 +1,385 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react'
-import { MapContainer, TileLayer, Marker, GeoJSON, CircleMarker, Tooltip, useMap } from 'react-leaflet'
-import L from 'leaflet'
-import 'leaflet/dist/leaflet.css'
-import type { GeocodedLocation, StateAffordability, HousingDataEntry, ZipMarker, FocusZip } from '../types'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import * as maplibregl from 'maplibre-gl'
+import type { GeoJSONSource, Map as MapLibreMap, MapLayerMouseEvent } from 'maplibre-gl'
+import 'maplibre-gl/dist/maplibre-gl.css'
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
+import type {
+  AffordabilityInputs,
+  FocusZip,
+  HousingDataEntry,
+  StateAffordability,
+  WorkLocation,
+  ZipMarker,
+} from '../types'
 import MapLegend from './MapLegend'
-import { fetchMultipleZipBoundaries } from '../services/zipBoundaries'
+import { formatCurrency } from '../utils/format'
+import { geometryBounds, type LngLatBounds } from '../utils/geometry'
+import {
+  NO_DATA_FILL,
+  NO_DATA_LINE,
+  STATE_NO_DATA_FILL,
+  TIER_FILL,
+  TIER_LINE,
+  groupZipsByTier,
+  stateFillExpression,
+  zipMembership,
+  zipTierMatch,
+} from '../utils/mapExpressions'
 
-// Fix default marker icon issue with bundlers
-import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png'
-import markerIcon from 'leaflet/dist/images/marker-icon.png'
-import markerShadow from 'leaflet/dist/images/marker-shadow.png'
+export const OPENFREEMAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/positron'
 
-delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)._getIconUrl
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: markerIcon2x,
-  iconUrl: markerIcon,
-  shadowUrl: markerShadow,
-})
+const OSM_ATTRIBUTION =
+  '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">&copy; OpenStreetMap contributors</a>'
 
-const API_KEY = import.meta.env.VITE_GEOAPIFY_API_KEY as string | undefined
+const CONTIGUOUS_US: LngLatBounds = [[-125, 24], [-66.5, 49.6]]
+const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] }
+const NO_ZIP = ['==', ['get', 'zip'], ''] as maplibregl.FilterSpecification
 
-type TileStyleKey = 'osm-bright' | 'positron' | 'dark-matter' | 'osm-carto' | 'toner' | 'klokantech-basic'
-
-const TILE_STYLES: { key: TileStyleKey; label: string }[] = [
-  { key: 'osm-bright', label: 'Bright' },
-  { key: 'positron', label: 'Light' },
-  { key: 'dark-matter', label: 'Dark' },
-  { key: 'osm-carto', label: 'Detailed' },
-  { key: 'toner', label: 'B&W' },
-  { key: 'klokantech-basic', label: 'Minimal' },
-]
-
-function getTileUrl(style: TileStyleKey): string {
-  if (!API_KEY) return 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
-  return `https://maps.geoapify.com/v1/tile/${style}/{z}/{x}/{y}.png?apiKey=${API_KEY}`
+export interface FitTarget {
+  key: string
+  bounds: LngLatBounds
 }
-
-function ZoomControl() {
-  // Zoom controls disabled - users can use scroll wheel or pinch-to-zoom
-  // Removing buttons prevents UI overlap with legend and cleaner mobile experience
-  return null
-}
-
-function TileLayerSwitcher({ style, onStyleChange }: { style: TileStyleKey; onStyleChange: (s: TileStyleKey) => void }) {
-  const map = useMap()
-  const containerRef = useRef<HTMLDivElement | null>(null)
-
-  useEffect(() => {
-    if (!API_KEY) return // No switcher without API key (only OSM tiles available)
-
-    // Hide on mobile - too cluttered, show on desktop top-right
-    const isMobile = window.innerWidth < 768
-    if (isMobile) return
-
-    const control = new (L.Control.extend({
-      onAdd() {
-        const div = L.DomUtil.create('div', 'leaflet-bar')
-        div.style.cssText = 'background:white;padding:4px 6px;border-radius:4px;font-size:12px;'
-        L.DomEvent.disableClickPropagation(div)
-        L.DomEvent.disableScrollPropagation(div)
-        containerRef.current = div
-        return div
-      },
-    }))({ position: 'topright' as L.ControlPosition })
-
-    control.addTo(map)
-
-    return () => {
-      control.remove()
-    }
-  }, [map])
-
-  useEffect(() => {
-    if (!containerRef.current) return
-    const div = containerRef.current
-    div.innerHTML = ''
-    const select = document.createElement('select')
-    select.style.cssText = 'border:none;outline:none;font-size:12px;cursor:pointer;background:transparent;'
-    for (const s of TILE_STYLES) {
-      const opt = document.createElement('option')
-      opt.value = s.key
-      opt.textContent = s.label
-      opt.selected = s.key === style
-      select.appendChild(opt)
-    }
-    select.addEventListener('change', () => {
-      onStyleChange(select.value as TileStyleKey)
-    })
-    div.appendChild(select)
-  }, [style, onStyleChange])
-
-  return null
-}
-
-function DebugButton({ enabled, onToggle, zipCount }: { enabled: boolean; onToggle: () => void; zipCount: number }) {
-  const map = useMap()
-  const containerRef = useRef<HTMLDivElement | null>(null)
-
-  useEffect(() => {
-    // Hide on mobile (screen width < 768px)
-    const isMobile = window.innerWidth < 768
-    if (isMobile) return
-
-    const control = new (L.Control.extend({
-      onAdd() {
-        const div = L.DomUtil.create('div', 'leaflet-bar')
-        div.style.cssText = 'background:white;padding:6px 8px;border-radius:4px;'
-        L.DomEvent.disableClickPropagation(div)
-        L.DomEvent.disableScrollPropagation(div)
-        containerRef.current = div
-        return div
-      },
-    }))({ position: 'bottomleft' as L.ControlPosition })
-
-    control.addTo(map)
-
-    return () => {
-      control.remove()
-    }
-  }, [map])
-
-  useEffect(() => {
-    if (!containerRef.current) return
-    const div = containerRef.current
-    div.innerHTML = ''
-
-    const button = document.createElement('button')
-    button.style.cssText = `
-      border:none;
-      outline:none;
-      font-size:11px;
-      cursor:pointer;
-      background:${enabled ? '#3b82f6' : '#f3f4f6'};
-      color:${enabled ? 'white' : '#6b7280'};
-      padding:4px 8px;
-      border-radius:4px;
-      font-weight:500;
-    `
-    button.textContent = `${enabled ? '\u2713' : '\u25CB'} Show Loaded ZIPs${zipCount > 0 ? ` (${zipCount})` : ''}`
-    button.addEventListener('click', onToggle)
-    div.appendChild(button)
-  }, [enabled, onToggle, zipCount])
-
-  return null
-}
-
-const ISOCHRONE_STYLE: L.PathOptions = {
-  color: '#3b82f6',
-  weight: 2,
-  opacity: 0.8,
-  fillColor: '#3b82f6',
-  fillOpacity: 0.15,
-}
-
-function FitBounds({ geojson }: { geojson: GeoJSON.FeatureCollection | null }) {
-  const map = useMap()
-  const prevBoundsRef = useRef<string>('')
-
-  useEffect(() => {
-    if (!geojson?.features?.length) return
-    const layer = L.geoJSON(geojson)
-    const bounds = layer.getBounds()
-    const key = bounds.toBBoxString()
-    if (key !== prevBoundsRef.current) {
-      prevBoundsRef.current = key
-      map.fitBounds(bounds, { padding: [40, 40] })
-    }
-  }, [geojson, map])
-
-  return null
-}
-
-function FlyToLocation({ location }: { location: GeocodedLocation | null }) {
-  const map = useMap()
-  const prevRef = useRef<string>('')
-
-  useEffect(() => {
-    if (!location) return
-    const key = `${location.lat},${location.lon}`
-    if (key !== prevRef.current) {
-      prevRef.current = key
-      map.flyTo([location.lat, location.lon], 12, { duration: 1 })
-    }
-  }, [location, map])
-
-  return null
-}
-
-function FlyToZip({ focus, zctaGeoJson }: { focus: FocusZip | null; zctaGeoJson: GeoJSON.FeatureCollection | null }) {
-  const map = useMap()
-  const prevRef = useRef<string>('')
-
-  useEffect(() => {
-    if (!focus) return
-    const key = `${focus.zip}-${focus._t ?? 0}`
-    if (key !== prevRef.current) {
-      prevRef.current = key
-
-      // Try to find the ZIP polygon bounds from ZCTA data
-      if (zctaGeoJson) {
-        const feature = zctaGeoJson.features.find(
-          f => (f.properties as Record<string, string>)?.zip === focus.zip
-        )
-
-        if (feature && feature.geometry.type === 'Polygon') {
-          const coords = (feature.geometry as GeoJSON.Polygon).coordinates[0] as [number, number][]
-          const bounds = L.latLngBounds(coords.map(c => [c[1], c[0]]))
-          map.fitBounds(bounds, { padding: [50, 50], duration: 1 })
-          return
-        }
-      }
-
-      // Fallback: fly to centroid with fixed zoom
-      map.flyTo([focus.lat, focus.lon], 12, { duration: 1 })
-    }
-  }, [focus, map, zctaGeoJson])
-
-  return null
-}
-
-function FitStateBounds({ stateGeoJson, stateCode }: { stateGeoJson: GeoJSON.FeatureCollection | null; stateCode: string | null }) {
-  const map = useMap()
-  const prevRef = useRef<string | null>(null)
-
-  useEffect(() => {
-    if (!stateGeoJson || !stateCode) return
-    if (stateCode === prevRef.current) return
-    prevRef.current = stateCode
-
-    const feature = stateGeoJson.features.find(
-      (f) => (f.properties as Record<string, string>)?.STUSPS === stateCode
-        || (f.properties as Record<string, string>)?.name === stateCode
-    )
-    if (feature) {
-      const layer = L.geoJSON(feature)
-      map.fitBounds(layer.getBounds(), { padding: [40, 40] })
-    }
-  }, [stateGeoJson, stateCode, map])
-
-  return null
-}
-
-
-// Color scale: red (0% affordable) -> green (100%)
-function affordabilityColor(pct: number): string {
-  if (pct >= 80) return '#15803d'
-  if (pct >= 60) return '#22c55e'
-  if (pct >= 40) return '#86efac'
-  if (pct >= 20) return '#fbbf24'
-  if (pct >= 10) return '#f97316'
-  return '#dc2626'
-}
-
-interface ChoroplethLayerProps {
-  stateGeoJson: GeoJSON.FeatureCollection
-  stateData: StateAffordability[]
-  onStateClick: (stateCode: string) => void
-  selectedState: string | null
-}
-
-function ChoroplethLayer({ stateGeoJson, stateData, onStateClick, selectedState }: ChoroplethLayerProps) {
-  const dataMap = useMemo(() => {
-    const m = new Map<string, StateAffordability>()
-    for (const s of stateData) {
-      m.set(s.state, s)
-      m.set(s.stateName, s)
-    }
-    return m
-  }, [stateData])
-
-  const styleFunc = useMemo(() => {
-    return (feature: GeoJSON.Feature | undefined) => {
-      if (!feature) return {}
-      const abbr = (feature.properties as Record<string, string>)?.STUSPS
-      const name = (feature.properties as Record<string, string>)?.name
-      const info = (abbr && dataMap.get(abbr)) || (name && dataMap.get(name)) || null
-      const isSelected = abbr === selectedState || name === selectedState
-
-      if (!info) {
-        return {
-          fillColor: '#e5e7eb',
-          fillOpacity: 0.5,
-          color: '#9ca3af',
-          weight: isSelected ? 3 : 1,
-        }
-      }
-
-      return {
-        fillColor: affordabilityColor(info.pctAffordable),
-        fillOpacity: isSelected ? 0.9 : 0.7,
-        color: isSelected ? '#1e3a5f' : '#374151',
-        weight: isSelected ? 3 : 1,
-      }
-    }
-  }, [dataMap, selectedState])
-
-  const onEachFeature = useMemo(() => {
-    return (feature: GeoJSON.Feature, layer: L.Layer) => {
-      const abbr = (feature.properties as Record<string, string>)?.STUSPS
-      const name = (feature.properties as Record<string, string>)?.name
-      const info = (abbr && dataMap.get(abbr)) || (name && dataMap.get(name)) || null
-
-      if (info) {
-        const fmt = (v: number | null) =>
-          v !== null
-            ? new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(v)
-            : 'N/A'
-        layer.bindTooltip(
-          `<strong>${info.stateName}</strong><br/>` +
-          `${info.pctAffordable}% affordable<br/>` +
-          `${info.affordableCount + info.stretchCount} / ${info.totalZips} ZIPs` +
-          `<br/><span style="color:#6b7280;font-size:11px">` +
-          `Median Home: ${fmt(info.medianHomeValue)}<br/>` +
-          `Median Rent: ${fmt(info.medianRent)}/mo</span>`,
-          { sticky: true }
-        )
-      }
-
-      layer.on('click', () => {
-        if (abbr) onStateClick(abbr)
-        else if (name) {
-          const stateInfo = dataMap.get(name)
-          if (stateInfo) onStateClick(stateInfo.state)
-        }
-      })
-
-      layer.on('mouseover', (e) => {
-        const target = e.target as L.Path
-        target.setStyle({ weight: 3, fillOpacity: 0.9 })
-      })
-
-      layer.on('mouseout', (e) => {
-        const target = e.target as L.Path
-        const isSelected = abbr === selectedState || name === selectedState
-        target.setStyle({
-          weight: isSelected ? 3 : 1,
-          fillOpacity: isSelected ? 0.9 : 0.7,
-        })
-      })
-    }
-  }, [dataMap, onStateClick, selectedState])
-
-  // Change #6: Replace JSON.stringify key with simpler stable key
-  const key = useMemo(
-    () => `choropleth-${stateData.length}-${selectedState || 'all'}`,
-    [stateData.length, selectedState]
-  )
-
-  return (
-    <GeoJSON
-      key={key}
-      data={stateGeoJson}
-      style={styleFunc}
-      onEachFeature={onEachFeature}
-    />
-  )
-}
-
-// --- ZCTA Polygon Layer (replaces CircleMarker dots when boundaries available) ---
-
-interface ZctaLayerProps {
-  zctaGeoJson: GeoJSON.FeatureCollection
-  zipMarkers: ZipMarker[]
-  highlightedZip: string | null
-  onZipClick: (zip: string) => void
-  housingEntries?: HousingDataEntry[]
-}
-
-const ZctaLayer = React.memo(function ZctaLayer({ zctaGeoJson, zipMarkers, highlightedZip, onZipClick, housingEntries }: ZctaLayerProps) {
-  const tierMap = useMemo(() => {
-    const m = new Map<string, 'affordable' | 'stretch' | 'unaffordable'>()
-    for (const marker of zipMarkers) {
-      m.set(marker.zip, marker.tier)
-    }
-    return m
-  }, [zipMarkers])
-
-  const entryMap = useMemo(() => {
-    const m = new Map<string, HousingDataEntry>()
-    if (housingEntries) {
-      for (const entry of housingEntries) {
-        m.set(entry.zip, entry)
-      }
-    }
-    return m
-  }, [housingEntries])
-
-  // Change #4: Store zip -> layer references for imperative style updates
-  const zipLayerMapRef = useRef<Map<string, L.Path>>(new Map())
-  const prevHighlightedZipRef = useRef<string | null>(null)
-
-  const styleFunc = useMemo(() => {
-    return (feature: GeoJSON.Feature | undefined) => {
-      if (!feature) return {}
-      const zip = (feature.properties as Record<string, string>)?.zip || ''
-      const tier = tierMap.get(zip)
-
-      // ZIPs without housing data - use lighter gray with dashed border
-      if (!tier) {
-        return {
-          fillColor: '#f3f4f6',
-          fillOpacity: 0.2,
-          color: '#d1d5db',
-          weight: 1,
-          dashArray: '3, 3',
-        }
-      }
-
-      // Color by affordability tier: green = affordable, amber = stretch, red = unaffordable
-      const fillColor =
-        tier === 'affordable' ? '#22c55e' :
-        tier === 'stretch' ? '#fbbf24' :
-        tier === 'unaffordable' ? '#ef4444' : '#e5e7eb'
-
-      const borderColor =
-        tier === 'affordable' ? '#16a34a' :
-        tier === 'stretch' ? '#d97706' :
-        tier === 'unaffordable' ? '#dc2626' : '#9ca3af'
-
-      return {
-        fillColor,
-        fillOpacity: 0.5,
-        color: borderColor,
-        weight: 1,
-      }
-    }
-  }, [tierMap])
-
-  const onEachFeature = useMemo(() => {
-    return (feature: GeoJSON.Feature, layer: L.Layer) => {
-      const zip = (feature.properties as Record<string, string>)?.zip || ''
-      const tier = tierMap.get(zip)
-
-      // Store layer reference for imperative highlight updates
-      if (zip) {
-        zipLayerMapRef.current.set(zip, layer as L.Path)
-      }
-
-      layer.bindTooltip(
-        `<strong>${zip}</strong>${tier ? ` (${tier})` : ''}`,
-        { sticky: true }
-      )
-
-      layer.on('click', () => {
-        if (zip) onZipClick(zip)
-      })
-
-      layer.on('mouseover', (e) => {
-        const target = e.target as L.Path
-        target.setStyle({ weight: 3, fillOpacity: 0.7 })
-      })
-
-      layer.on('mouseout', (e) => {
-        const target = e.target as L.Path
-        const isHighlighted = zip === prevHighlightedZipRef.current
-        target.setStyle({
-          weight: isHighlighted ? 3 : 1,
-          fillOpacity: isHighlighted ? 0.4 : 0.5,
-        })
-      })
-    }
-  }, [tierMap, entryMap, onZipClick])
-
-  // Change #4: Imperatively update highlight styles when highlightedZip changes
-  useEffect(() => {
-    const prevZip = prevHighlightedZipRef.current
-    const newZip = highlightedZip
-
-    // Reset previous highlight
-    if (prevZip && prevZip !== newZip) {
-      const prevLayer = zipLayerMapRef.current.get(prevZip)
-      if (prevLayer) {
-        const tier = tierMap.get(prevZip)
-        const borderColor =
-          tier === 'affordable' ? '#16a34a' :
-          tier === 'stretch' ? '#d97706' :
-          tier === 'unaffordable' ? '#dc2626' : '#d1d5db'
-        prevLayer.setStyle({
-          color: borderColor,
-          weight: 1,
-          fillOpacity: tier ? 0.5 : 0.2,
-        })
-      }
-    }
-
-    // Apply new highlight
-    if (newZip) {
-      const newLayer = zipLayerMapRef.current.get(newZip)
-      if (newLayer) {
-        newLayer.setStyle({
-          color: '#1d4ed8',
-          weight: 3,
-          fillOpacity: 0.4,
-        })
-      }
-    }
-
-    prevHighlightedZipRef.current = newZip
-  }, [highlightedZip, tierMap])
-
-  // Change #3: Fix ZctaLayer key - include first/last ZIP for correctness, exclude highlightedZip
-  const key = useMemo(
-    () => `zcta-${zipMarkers.length}-${zipMarkers[0]?.zip || ''}-${zipMarkers[zipMarkers.length - 1]?.zip || ''}`,
-    [zipMarkers]
-  )
-
-  return (
-    <GeoJSON
-      key={key}
-      data={zctaGeoJson}
-      style={styleFunc}
-      onEachFeature={onEachFeature}
-    />
-  )
-})
-
-// ZipMarker type re-exported from types
-export type { ZipMarker } from '../types'
 
 interface MapViewProps {
-  location: GeocodedLocation | null
-  isochrone: GeoJSON.FeatureCollection | null
-  focusZip?: FocusZip | null
-  stateGeoJson?: GeoJSON.FeatureCollection | null
-  stateData?: StateAffordability[]
-  onStateClick?: (stateCode: string) => void
-  selectedState?: string | null
-  zipMarkers?: ZipMarker[]
-  highlightedZip?: string | null
-  onZipMarkerClick?: (zip: string) => void
-  zctaGeoJson?: GeoJSON.FeatureCollection | null
-  housingEntries?: HousingDataEntry[]
-  searchMode?: 'income' | 'address'
-  onLoadAllStates?: () => void
-  debugMode?: boolean
-  onClearDebugZips?: () => void
+  stateGeoJson: GeoJSON.FeatureCollection | null
+  stateData: StateAffordability[]
+  showChoropleth: boolean
+  onStateClick: (stateCode: string) => void
+  selectedState: string | null
+  zctaGeoJson: GeoJSON.FeatureCollection | null
+  zipMarkers: ZipMarker[]
+  entryByZip: Map<string, HousingDataEntry>
+  reachable: Set<string> | null
+  commuteTimes: Record<string, number> | null
+  highlightedZip: string | null
+  onZipClick: (zip: string) => void
+  workLocation: WorkLocation | null
+  focusZip: FocusZip | null
+  fitTarget: FitTarget | null
+  affordability: AffordabilityInputs
 }
 
-function MapView({
-  location,
-  isochrone,
-  focusZip,
-  stateGeoJson,
-  stateData,
-  onStateClick,
-  selectedState,
-  zipMarkers,
-  highlightedZip,
-  onZipMarkerClick,
-  zctaGeoJson,
-  housingEntries,
-  searchMode,
-  onLoadAllStates,
-  debugMode = false,
-  onClearDebugZips,
-}: MapViewProps) {
-  const [tileStyle, setTileStyle] = useState<TileStyleKey>('osm-bright')
-  const [zipBoundaries, setZipBoundaries] = useState<Map<string, GeoJSON.Feature>>(new Map())
-  const [loadingBoundaries, setLoadingBoundaries] = useState(false)
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string)
+}
 
-  // Change #2: Ref-based counter for isochrone key instead of JSON.stringify
-  const isochroneKeyRef = useRef(0)
-  const prevIsochroneRef = useRef(isochrone)
-  if (isochrone !== prevIsochroneRef.current) {
-    isochroneKeyRef.current++
-    prevIsochroneRef.current = isochrone
-  }
+function firstSymbolLayerId(map: MapLibreMap): string | undefined {
+  return map.getStyle().layers.find((layer) => layer.type === 'symbol')?.id
+}
 
-  // Pre-compute entry lookup map for O(1) access instead of O(n) find()
-  const entryMap = useMemo(() => {
-    if (!housingEntries) return new Map<string, HousingDataEntry>()
-    return new Map(housingEntries.map(e => [e.zip, e]))
-  }, [housingEntries])
+function addOverlayLayers(map: MapLibreMap): void {
+  const before = firstSymbolLayerId(map)
 
-  const showChoropleth = !!stateGeoJson && !!stateData?.length && !isochrone && !selectedState && !debugMode
-  // Show ZIP markers in both address mode (with isochrone) and income mode (state selected)
-  const showZipMarkers = !!zipMarkers?.length
+  map.addSource('states', { type: 'geojson', data: EMPTY })
+  map.addLayer({ id: 'states-fill', type: 'fill', source: 'states', paint: { 'fill-color': STATE_NO_DATA_FILL, 'fill-opacity': 0.7 } }, before)
+  map.addLayer({ id: 'states-line', type: 'line', source: 'states', paint: { 'line-color': '#374151', 'line-width': 1 } }, before)
+  map.addLayer({
+    id: 'states-hover',
+    type: 'line',
+    source: 'states',
+    filter: ['==', ['get', 'STUSPS'], ''],
+    paint: { 'line-color': '#111827', 'line-width': 3 },
+  }, before)
 
-  // Determine legend mode
-  const legendMode = showChoropleth ? 'choropleth' : showZipMarkers ? 'zip' : 'hidden'
+  map.addSource('zcta', { type: 'geojson', data: EMPTY, maxzoom: 12, tolerance: 0.6 })
+  map.addLayer({ id: 'zcta-fill', type: 'fill', source: 'zcta', paint: { 'fill-color': NO_DATA_FILL, 'fill-opacity': 0.2 } }, before)
+  map.addLayer({ id: 'zcta-line', type: 'line', source: 'zcta', paint: { 'line-color': NO_DATA_LINE, 'line-width': 1 } }, before)
+  map.addLayer({
+    id: 'zcta-nodata-line',
+    type: 'line',
+    source: 'zcta',
+    paint: { 'line-color': NO_DATA_LINE, 'line-width': 1, 'line-dasharray': [3, 3] },
+  }, before)
+  map.addLayer({ id: 'zcta-reach', type: 'line', source: 'zcta', filter: NO_ZIP, paint: { 'line-color': '#2563eb', 'line-width': 2 } }, before)
+  map.addLayer({ id: 'zcta-hover', type: 'line', source: 'zcta', filter: NO_ZIP, paint: { 'line-color': '#111827', 'line-width': 2.5 } }, before)
+  map.addLayer({ id: 'zcta-selected', type: 'line', source: 'zcta', filter: NO_ZIP, paint: { 'line-color': '#1d4ed8', 'line-width': 3.5 } }, before)
 
-  // Fetch ZIP boundaries when zipMarkers change (and not using pre-loaded zctaGeoJson)
-  // ONLY fetch in income mode - use dots for address/commute mode
+  map.addSource('zip-dots', { type: 'geojson', data: EMPTY })
+  map.addLayer({
+    id: 'zip-dots',
+    type: 'circle',
+    source: 'zip-dots',
+    paint: {
+      'circle-radius': 5,
+      'circle-opacity': 0.8,
+      'circle-stroke-width': 1,
+      'circle-color': ['match', ['get', 'tier'], 'affordable', TIER_FILL.affordable, 'stretch', TIER_FILL.stretch, TIER_FILL.unaffordable],
+      'circle-stroke-color': ['match', ['get', 'tier'], 'affordable', TIER_LINE.affordable, 'stretch', TIER_LINE.stretch, TIER_LINE.unaffordable],
+    },
+  }, before)
+}
+
+function setVisible(map: MapLibreMap, layerIds: string[], visible: boolean): void {
+  for (const id of layerIds) map.setLayoutProperty(id, 'visibility', visible ? 'visible' : 'none')
+}
+
+function MapView(props: MapViewProps) {
+  const {
+    stateGeoJson, stateData, showChoropleth, selectedState,
+    zctaGeoJson, zipMarkers, reachable, highlightedZip,
+    workLocation, focusZip, fitTarget, affordability,
+  } = props
+
+  const containerRef = useRef<HTMLDivElement>(null)
+  const mapRef = useRef<MapLibreMap | null>(null)
+  const markerRef = useRef<maplibregl.Marker | null>(null)
+  const popupRef = useRef<maplibregl.Popup | null>(null)
+  const propsRef = useRef(props)
+  propsRef.current = props
+  const [ready, setReady] = useState(false)
+  const [mapError, setMapError] = useState<string | null>(null)
+
+  const zipGroups = useMemo(() => groupZipsByTier(zipMarkers), [zipMarkers])
+  const hasPolygons = !!zctaGeoJson?.features.length
+  const showZipLayers = !showChoropleth && hasPolygons
+  const showDots = !showChoropleth && !hasPolygons && zipMarkers.length > 0
+  const legendMode = showChoropleth ? 'choropleth' : zipMarkers.length > 0 ? 'zip' : 'hidden'
+
   useEffect(() => {
-    if (!showZipMarkers || zctaGeoJson || !zipMarkers || zipMarkers.length === 0) {
-      return
-    }
+    const container = containerRef.current
+    if (!container) return
+    // The bundled build cannot find the worker next to the library chunk, so point it at the emitted asset.
+    maplibregl.setWorkerUrl(workerUrl)
 
-    // Skip boundary fetching in address mode - use dots only
-    if (searchMode === 'address') {
-      return
-    }
-
-    const zipCodes = zipMarkers.map(m => m.zip)
-
-    // Check which ZIPs we don't have yet
-    const missingZips = zipCodes.filter(zip => !zipBoundaries.has(zip))
-
-    if (missingZips.length === 0) {
-      return
-    }
-
-    setLoadingBoundaries(true)
-
-    fetchMultipleZipBoundaries(missingZips, () => {
-      // Progress callback - boundary loading in progress
-    }).then(boundaries => {
-      setZipBoundaries(prevBoundaries => {
-        const newMap = new Map(prevBoundaries)
-        boundaries.forEach((boundary, zip) => {
-          newMap.set(zip, boundary)
-        })
-        return newMap
+    let map: MapLibreMap
+    try {
+      map = new maplibregl.Map({
+        container,
+        style: OPENFREEMAP_STYLE_URL,
+        bounds: CONTIGUOUS_US,
+        fitBoundsOptions: { padding: 10 },
+        attributionControl: false,
+        dragRotate: false,
+        pitchWithRotate: false,
+        touchPitch: false,
       })
-      setLoadingBoundaries(false)
-    }).catch(() => {
-      setLoadingBoundaries(false)
+    } catch {
+      setMapError('The map could not start. It needs a browser with WebGL enabled.')
+      return undefined
+    }
+    mapRef.current = map
+    map.touchZoomRotate.disableRotation()
+    map.addControl(new maplibregl.AttributionControl({ compact: false, customAttribution: OSM_ATTRIBUTION }), 'bottom-left')
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
+
+    const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 12, className: 'affordzip-popup' })
+    popupRef.current = popup
+    const pointer = () => { map.getCanvas().style.cursor = 'pointer' }
+    const defaultCursor = () => { map.getCanvas().style.cursor = '' }
+
+    map.on('load', () => {
+      addOverlayLayers(map)
+
+      map.on('mousemove', 'states-fill', (e: MapLayerMouseEvent) => {
+        const code = e.features?.[0]?.properties?.STUSPS as string | undefined
+        if (!code) return
+        map.setFilter('states-hover', ['==', ['get', 'STUSPS'], code])
+        const info = propsRef.current.stateData.find((s) => s.state === code)
+        if (!info) { popup.remove(); return }
+        popup
+          .setLngLat(e.lngLat)
+          .setHTML(
+            `<strong>${escapeHtml(info.stateName)}</strong><br/>${info.pctAffordable}% affordable or stretch<br/>` +
+            `${info.affordableCount + info.stretchCount} / ${info.totalZips} ZIPs` +
+            `<div class="affordzip-popup-muted">Median home ${info.medianHomeValue !== null ? formatCurrency(info.medianHomeValue) : 'N/A'}<br/>` +
+            `Median rent ${info.medianRent !== null ? formatCurrency(info.medianRent) : 'N/A'}/mo</div>`,
+          )
+          .addTo(map)
+      })
+      map.on('mouseleave', 'states-fill', () => {
+        map.setFilter('states-hover', ['==', ['get', 'STUSPS'], ''])
+        popup.remove()
+      })
+      map.on('click', 'states-fill', (e: MapLayerMouseEvent) => {
+        const code = e.features?.[0]?.properties?.STUSPS as string | undefined
+        if (code && propsRef.current.stateData.some((s) => s.state === code)) propsRef.current.onStateClick(code)
+      })
+      map.on('mouseenter', 'states-fill', pointer)
+      map.on('mouseleave', 'states-fill', defaultCursor)
+
+      map.on('mousemove', 'zcta-fill', (e: MapLayerMouseEvent) => {
+        const zip = e.features?.[0]?.properties?.zip as string | undefined
+        if (!zip) return
+        map.setFilter('zcta-hover', ['==', ['get', 'zip'], zip])
+        const entry = propsRef.current.entryByZip.get(zip)
+        const minutes = propsRef.current.commuteTimes?.[zip]
+        const tier = propsRef.current.zipMarkers.find((m) => m.zip === zip)?.tier
+        popup
+          .setLngLat(e.lngLat)
+          .setHTML(
+            `<strong>${escapeHtml(zip)}</strong>${entry?.name ? ` ${escapeHtml(entry.name)}` : ''}` +
+            (tier ? `<br/>${tier}` : '') +
+            (minutes !== undefined ? `<br/>${minutes === 0 ? 'Work ZIP' : `${minutes} min drive`}` : ''),
+          )
+          .addTo(map)
+      })
+      map.on('mouseleave', 'zcta-fill', () => {
+        map.setFilter('zcta-hover', NO_ZIP)
+        popup.remove()
+      })
+      map.on('click', 'zcta-fill', (e: MapLayerMouseEvent) => {
+        const zip = e.features?.[0]?.properties?.zip as string | undefined
+        if (zip) propsRef.current.onZipClick(zip)
+      })
+      map.on('mouseenter', 'zcta-fill', pointer)
+      map.on('mouseleave', 'zcta-fill', defaultCursor)
+
+      map.on('click', 'zip-dots', (e: MapLayerMouseEvent) => {
+        const zip = e.features?.[0]?.properties?.zip as string | undefined
+        if (zip) propsRef.current.onZipClick(zip)
+      })
+      map.on('mouseenter', 'zip-dots', pointer)
+      map.on('mouseleave', 'zip-dots', defaultCursor)
+
+      setReady(true)
     })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showZipMarkers, zipMarkers, zctaGeoJson])
+
+    return () => {
+      popup.remove()
+      markerRef.current?.remove()
+      markerRef.current = null
+      map.remove()
+      mapRef.current = null
+      setReady(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!ready || !map) return
+    ;(map.getSource('states') as GeoJSONSource).setData(stateGeoJson ?? EMPTY)
+  }, [ready, stateGeoJson])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!ready || !map) return
+    map.setPaintProperty('states-fill', 'fill-color', stateFillExpression(stateData))
+    map.setPaintProperty('states-fill', 'fill-opacity', ['match', ['get', 'STUSPS'], stateData.map((s) => s.state).concat('__'), 0.75, 0.5])
+  }, [ready, stateData])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!ready || !map) return
+    setVisible(map, ['states-fill', 'states-line', 'states-hover'], showChoropleth)
+    // Hiding a layer under the cursor never fires mouseleave, so clear the hover state here.
+    popupRef.current?.remove()
+    map.setFilter('states-hover', ['==', ['get', 'STUSPS'], ''])
+  }, [ready, showChoropleth])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!ready || !map) return
+    ;(map.getSource('zcta') as GeoJSONSource).setData(zctaGeoJson ?? EMPTY)
+  }, [ready, zctaGeoJson])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!ready || !map) return
+    const dimmed = reachable !== null
+    const tiered = [...zipGroups.affordable, ...zipGroups.stretch, ...zipGroups.unaffordable]
+
+    map.setPaintProperty('zcta-fill', 'fill-color', zipTierMatch(zipGroups, TIER_FILL, NO_DATA_FILL))
+    map.setPaintProperty('zcta-fill', 'fill-opacity', zipTierMatch(zipGroups, { affordable: 0.55, stretch: 0.55, unaffordable: 0.55 }, dimmed ? 0.03 : 0.2))
+    map.setPaintProperty('zcta-line', 'line-color', zipTierMatch(zipGroups, TIER_LINE, NO_DATA_LINE))
+    map.setFilter('zcta-line', zipMembership(tiered, true) as maplibregl.FilterSpecification)
+    map.setFilter('zcta-nodata-line', zipMembership(tiered, false) as maplibregl.FilterSpecification)
+    map.setPaintProperty('zcta-nodata-line', 'line-opacity', dimmed ? 0.35 : 1)
+    map.setFilter(
+      'zcta-reach',
+      reachable ? (zipMembership([...reachable], true) as maplibregl.FilterSpecification) : NO_ZIP,
+    )
+  }, [ready, zipGroups, reachable])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!ready || !map) return
+    setVisible(map, ['zcta-fill', 'zcta-line', 'zcta-nodata-line', 'zcta-reach', 'zcta-hover', 'zcta-selected'], showZipLayers)
+  }, [ready, showZipLayers])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!ready || !map) return
+    map.setFilter('zcta-selected', highlightedZip ? ['==', ['get', 'zip'], highlightedZip] : NO_ZIP)
+  }, [ready, highlightedZip])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!ready || !map) return
+    const features: GeoJSON.Feature[] = showDots
+      ? zipMarkers.map((m) => ({
+          type: 'Feature',
+          properties: { zip: m.zip, tier: m.tier },
+          geometry: { type: 'Point', coordinates: [m.lon, m.lat] },
+        }))
+      : []
+    ;(map.getSource('zip-dots') as GeoJSONSource).setData({ type: 'FeatureCollection', features })
+  }, [ready, showDots, zipMarkers])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!ready || !map) return
+    markerRef.current?.remove()
+    markerRef.current = null
+    if (workLocation) {
+      markerRef.current = new maplibregl.Marker({ color: '#2563eb' })
+        .setLngLat([workLocation.lon, workLocation.lat])
+        .addTo(map)
+    }
+  }, [ready, workLocation])
+
+  const lastFocusRef = useRef('')
+  useEffect(() => {
+    const map = mapRef.current
+    if (!ready || !map || !focusZip) return
+    const key = `${focusZip.zip}-${focusZip._t ?? 0}`
+    if (key === lastFocusRef.current) return
+    lastFocusRef.current = key
+
+    const feature = zctaGeoJson?.features.find((f) => (f.properties as { zip?: string } | null)?.zip === focusZip.zip)
+    const bounds = geometryBounds(feature?.geometry)
+    if (bounds) map.fitBounds(bounds, { padding: 60, maxZoom: 13, duration: 900 })
+    else map.flyTo({ center: [focusZip.lon, focusZip.lat], zoom: 10.5, duration: 900 })
+  }, [ready, focusZip, zctaGeoJson])
+
+  const lastStateRef = useRef<string | null>(null)
+  useEffect(() => {
+    const map = mapRef.current
+    if (!ready || !map || !stateGeoJson || !selectedState) {
+      if (!selectedState) lastStateRef.current = null
+      return
+    }
+    if (lastStateRef.current === selectedState) return
+    lastStateRef.current = selectedState
+    const feature = stateGeoJson.features.find((f) => (f.properties as { STUSPS?: string } | null)?.STUSPS === selectedState)
+    const bounds = geometryBounds(feature?.geometry)
+    if (bounds) map.fitBounds(bounds, { padding: 40, duration: 900 })
+  }, [ready, stateGeoJson, selectedState])
+
+  const lastFitRef = useRef('')
+  useEffect(() => {
+    const map = mapRef.current
+    if (!ready || !map || !fitTarget || fitTarget.key === lastFitRef.current) return
+    lastFitRef.current = fitTarget.key
+    map.fitBounds(fitTarget.bounds, { padding: 50, maxZoom: 11, duration: 900 })
+  }, [ready, fitTarget])
 
   return (
     <div className="relative h-full w-full">
-      <MapContainer
-      center={[39.8283, -98.5795]}
-      zoom={5}
-      className="h-full w-full"
-      zoomControl={false}
-      preferCanvas={true}
-    >
-      <TileLayer
-        key={tileStyle}
-        url={getTileUrl(tileStyle)}
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-        maxZoom={19}
+      <div
+        ref={containerRef}
+        className="h-full w-full"
+        data-testid="map"
+        data-map-ready={ready}
+        data-view={showChoropleth ? 'choropleth' : showZipLayers ? 'zip-polygons' : showDots ? 'zip-dots' : 'empty'}
+        data-polygon-count={zctaGeoJson?.features.length ?? 0}
+        data-reach-count={reachable?.size ?? 0}
       />
-      <ZoomControl />
-      <TileLayerSwitcher style={tileStyle} onStyleChange={setTileStyle} />
-      <DebugButton
-        enabled={debugMode}
-        onToggle={() => {
-          if (debugMode) {
-            // Turn off debug mode - clear ZIP renderings
-            if (onClearDebugZips) {
-              onClearDebugZips()
-            }
-          } else {
-            // Turn on debug mode - load all states
-            if (onLoadAllStates) {
-              onLoadAllStates()
-            }
-          }
-        }}
-        zipCount={zctaGeoJson?.features?.length || 0}
-      />
-
-      <FlyToLocation location={location} />
-      <FitBounds geojson={isochrone} />
-      <FlyToZip focus={focusZip ?? null} zctaGeoJson={zctaGeoJson ?? null} />
-      {/* Removed: FitUSBounds - user wants to stay at current zoom level during income search */}
-      <FitStateBounds stateGeoJson={stateGeoJson ?? null} stateCode={selectedState ?? null} />
-
-      {location && (
-        <Marker position={[location.lat, location.lon]} />
-      )}
-
-      {isochrone?.features?.length && (
-        <GeoJSON
-          key={`isochrone-${isochroneKeyRef.current}`}
-          data={isochrone}
-          style={ISOCHRONE_STYLE}
-        />
-      )}
-
-      {showChoropleth && stateGeoJson && stateData && onStateClick && (
-        <ChoroplethLayer
-          stateGeoJson={stateGeoJson}
-          stateData={stateData}
-          onStateClick={onStateClick}
-          selectedState={selectedState ?? null}
-        />
-      )}
-
-      {/* Debug Mode: Show all ZIP boundaries */}
-      {debugMode && zctaGeoJson && (
-        <GeoJSON
-          key="debug-all-zips"
-          data={zctaGeoJson}
-          style={{
-            fillColor: '#93c5fd',
-            fillOpacity: 0.2,
-            color: '#3b82f6',
-            weight: 1,
-          }}
-        />
-      )}
-
-      {showZipMarkers && zctaGeoJson && (
-        <ZctaLayer
-          zctaGeoJson={zctaGeoJson}
-          zipMarkers={zipMarkers!}
-          highlightedZip={highlightedZip ?? null}
-          onZipClick={(zip) => onZipMarkerClick?.(zip)}
-          housingEntries={housingEntries}
-        />
-      )}
-
-      {showZipMarkers && !zctaGeoJson && zipMarkers!.map((m) => {
-        const isHighlighted = m.zip === highlightedZip
-        const entry = entryMap.get(m.zip)
-        const boundary = zipBoundaries.get(m.zip)
-
-        // Only render as GeoJSON polygon in STATE search mode, use dots for COMMUTE mode
-        if (boundary && searchMode === 'income' && !isochrone) {
-          const fillColor = m.tier === 'affordable' ? '#22c55e' : m.tier === 'stretch' ? '#fbbf24' : '#ef4444'
-          const borderColor = isHighlighted ? '#1d4ed8' : m.tier === 'affordable' ? '#16a34a' : m.tier === 'stretch' ? '#d97706' : '#dc2626'
-
-          return (
-            <GeoJSON
-              key={`${m.zip}-boundary-${isHighlighted}`}
-              data={boundary}
-              style={{
-                fillColor,
-                fillOpacity: isHighlighted ? 0.6 : 0.5,
-                color: borderColor,
-                weight: isHighlighted ? 3 : 1,
-              }}
-              eventHandlers={{
-                click: () => onZipMarkerClick?.(m.zip),
-                mouseover: (e) => {
-                  const layer = e.target as L.Path
-                  layer.setStyle({ weight: 3, fillOpacity: 0.7 })
-                },
-                mouseout: (e) => {
-                  const layer = e.target as L.Path
-                  layer.setStyle({
-                    weight: isHighlighted ? 3 : 1,
-                    fillOpacity: isHighlighted ? 0.6 : 0.5,
-                  })
-                },
-              }}
-            >
-              <Tooltip permanent={isHighlighted} sticky={!isHighlighted}>
-                <div style={{ fontSize: '12px', lineHeight: '1.4' }}>
-                  <strong>{m.zip}</strong> - {entry?.name || 'N/A'}<br/>
-                  Home: ${entry?.medianHomeValue?.toLocaleString() || 'N/A'}<br/>
-                  Rent: ${entry?.medianRent?.toLocaleString() || 'N/A'}/mo<br/>
-                  <em>({m.tier})</em>
-                </div>
-              </Tooltip>
-            </GeoJSON>
-          )
-        }
-
-        // Fallback to CircleMarker if boundary not loaded yet
-        return (
-          <CircleMarker
-            key={m.zip}
-            center={[m.lat, m.lon]}
-            radius={isHighlighted ? 10 : 5}
-            pathOptions={{
-              color: isHighlighted
-                ? '#1d4ed8'
-                : m.tier === 'affordable'
-                  ? '#16a34a'
-                  : m.tier === 'stretch'
-                    ? '#d97706'
-                    : '#dc2626',  // red for unaffordable
-              fillColor: m.tier === 'affordable'
-                ? '#22c55e'
-                : m.tier === 'stretch'
-                  ? '#fbbf24'
-                  : '#ef4444',  // red for unaffordable
-              fillOpacity: isHighlighted ? 1 : 0.7,
-              weight: isHighlighted ? 3 : 1,
-            }}
-            eventHandlers={{
-              click: () => onZipMarkerClick?.(m.zip),
-              mouseover: (e) => {
-                const layer = e.target
-                layer.setStyle({ radius: 8, fillOpacity: 1, weight: 2 })
-              },
-              mouseout: (e) => {
-                const layer = e.target
-                layer.setStyle({
-                  radius: isHighlighted ? 10 : 5,
-                  fillOpacity: isHighlighted ? 1 : 0.7,
-                  weight: isHighlighted ? 3 : 1,
-                })
-              },
-            }}
-          >
-            <Tooltip permanent={isHighlighted} sticky={!isHighlighted}>
-              <div style={{ fontSize: '12px', lineHeight: '1.4' }}>
-                <strong>{m.zip}</strong> - {entry?.name || 'N/A'}<br/>
-                Home: ${entry?.medianHomeValue?.toLocaleString() || 'N/A'}<br/>
-                Rent: ${entry?.medianRent?.toLocaleString() || 'N/A'}/mo<br/>
-                <em>({m.tier})</em>
-              </div>
-            </Tooltip>
-          </CircleMarker>
-        )
-      })}
-      </MapContainer>
-
-      {/* Legend */}
-      <MapLegend mode={legendMode} />
-
-      {/* Loading Indicator */}
-      {loadingBoundaries && (
-        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-blue-600 text-white px-4 py-2 rounded-full shadow-lg text-sm font-medium z-[1000] flex items-center gap-2">
-          <svg className="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-          </svg>
-          Loading ZIP boundaries...
+      {mapError && (
+        <div role="alert" className="absolute inset-0 flex items-center justify-center bg-gray-100 p-6 text-center text-sm text-gray-700">
+          {mapError}
         </div>
       )}
+      <MapLegend mode={legendMode} affordability={affordability} commuteActive={reachable !== null} />
     </div>
   )
 }

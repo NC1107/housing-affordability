@@ -1,7 +1,5 @@
-import pointsWithinPolygon from '@turf/points-within-polygon'
-import { featureCollection, point } from '@turf/helpers'
-import type { HpiLevel, HousingDataEntry, HousingStats, DataMeta, AffordabilityInputs, StateAffordability } from '../types'
-import { getAffordabilityTier } from './mortgage'
+import type { HpiLevel, HousingDataEntry, HousingStats, DataMeta, AffordabilityInputs, StateAffordability, WorkLocation } from '../types'
+import { getEntryTier } from './mortgage'
 import { STATE_ABBREVIATIONS } from '../utils/stateNames'
 
 interface ZipRecord {
@@ -114,178 +112,82 @@ export function buildStats(entries: HousingDataEntry[]): HousingStats {
   }
 }
 
-// Use shared state names from utils
 const STATE_NAMES = STATE_ABBREVIATIONS
 
-export async function getHousingForIsochrone(
-  isochroneGeoJson: GeoJSON.FeatureCollection
-): Promise<HousingStats> {
-  const [housingData, centroids] = await Promise.all([
-    loadHousingData(),
-    loadCentroids(),
-  ])
+let entriesPromise: Promise<HousingDataEntry[]> | null = null
+let centroidMapPromise: Promise<Map<string, { lat: number; lon: number }>> | null = null
 
-  if (!centroids.features.length || !Object.keys(housingData).length) {
-    return buildStats([])
-  }
-
-  // Build a Turf FeatureCollection of centroid points
-  const centroidPoints = featureCollection(
-    centroids.features.map((f) =>
-      point(f.geometry.coordinates, { ZCTA5CE20: f.properties.ZCTA5CE20 })
-    )
-  )
-
-  // Find centroids within the isochrone polygon
-  const polygon = isochroneGeoJson.features[0]
-  const withinPolygon = featureCollection([polygon as GeoJSON.Feature<GeoJSON.Polygon>])
-  const matchingPoints = pointsWithinPolygon(centroidPoints, withinPolygon as GeoJSON.FeatureCollection<GeoJSON.Polygon>)
-
-  const entries: HousingDataEntry[] = matchingPoints.features
-    .map((f) => {
-      const zip = f.properties?.ZCTA5CE20 as string
-      const data = housingData[zip]
-      const [lon, lat] = f.geometry.coordinates as [number, number]
-      return {
-        zip,
-        name: data?.name,
-        state: data?.state,
-        lat,
-        lon,
-        medianHomeValue: data?.medianHomeValue ?? null,
-        medianRent: data?.medianRent ?? null,
-        medianHouseholdIncome: data?.medianHouseholdIncome,
-        appreciation5yr: data?.appreciation5yr,
-        hpiLevel: data?.hpiLevel,
-        fmr: data?.fmr,
-      }
-    })
-
-  return buildStats(entries)
+function loadCentroidMap() {
+  centroidMapPromise ??= loadCentroids().then((centroids) => {
+    const map = new Map<string, { lat: number; lon: number }>()
+    for (const f of centroids.features) {
+      const [lon, lat] = f.geometry.coordinates
+      map.set(f.properties.ZCTA5CE20, { lat, lon })
+    }
+    return map
+  })
+  return centroidMapPromise
 }
 
-/**
- * Get housing data for isochrone with affordability tiers calculated.
- * Combines geographic filtering (isochrone) with affordability calculation.
- * Returns stats and ZIP markers with tier colors for map display.
- */
-export async function getAffordableForIsochrone(
-  isochroneGeoJson: GeoJSON.FeatureCollection,
-  affordability: AffordabilityInputs
-): Promise<{ stats: HousingStats; zipMarkers: Array<{ lat: number; lon: number; zip: string; tier: 'affordable' | 'stretch' | 'unaffordable'; medianHomeValue: number | null; medianRent: number | null }> }> {
-  // First, get ZIPs within isochrone
-  const stats = await getHousingForIsochrone(isochroneGeoJson)
-
-  // Then calculate affordability tiers for each ZIP, filtering out 'unknown'
-  const zipMarkers = stats.entries
-    .map((entry) => {
-      const tier = getAffordabilityTier(entry.medianHomeValue, affordability)
-      return {
-        zip: entry.zip,
-        lat: entry.lat,
-        lon: entry.lon,
-        tier,
-        medianHomeValue: entry.medianHomeValue,
-        medianRent: entry.medianRent,
-      }
-    })
-    .filter((marker): marker is { zip: string; lat: number; lon: number; tier: 'affordable' | 'stretch' | 'unaffordable'; medianHomeValue: number | null; medianRent: number | null } =>
-      marker.tier !== 'unknown'
-    )
-
-  return { stats, zipMarkers }
+/** Every ZIP that has a centroid and at least one housing value. */
+export function loadAllEntries(): Promise<HousingDataEntry[]> {
+  entriesPromise ??= Promise.all([loadHousingData(), loadCentroidMap()]).then(([housingData, centroids]) => {
+    const entries: HousingDataEntry[] = []
+    for (const [zip, data] of Object.entries(housingData)) {
+      const coords = centroids.get(zip)
+      if (!coords || (data.medianHomeValue === null && data.medianRent === null)) continue
+      entries.push({ zip, ...data, lat: coords.lat, lon: coords.lon })
+    }
+    return entries
+  })
+  return entriesPromise
 }
 
-/**
- * Find all affordable ZIPs nationwide (no address needed).
- * Returns state-level affordability stats + individual ZIP entries.
- */
-export async function getAffordableNationwide(
-  inputs: AffordabilityInputs
-): Promise<{ states: StateAffordability[]; allEntries: HousingDataEntry[]; stats: HousingStats }> {
-  const [housingData, centroids] = await Promise.all([
-    loadHousingData(),
-    loadCentroids(),
-  ])
+/** Validates a work ZIP against the ZIP centroid data. */
+export async function findWorkLocation(zip: string): Promise<WorkLocation | null> {
+  const [centroids, housingData] = await Promise.all([loadCentroidMap(), loadHousingData()])
+  const coords = centroids.get(zip)
+  if (!coords) return null
+  const record = housingData[zip]
+  return { zip, lat: coords.lat, lon: coords.lon, state: record?.state ?? null, name: record?.name }
+}
 
-  // Build centroid lookup: zip → {lat, lon}
-  const centroidMap = new Map<string, { lat: number; lon: number }>()
-  for (const f of centroids.features) {
-    const [lon, lat] = f.geometry.coordinates
-    centroidMap.set(f.properties.ZCTA5CE20, { lat, lon })
+/** Entries that have a value for the chosen tenure. */
+function hasTenureValue(entry: HousingDataEntry, inputs: AffordabilityInputs): boolean {
+  return (inputs.tenure === 'rent' ? entry.medianRent : entry.medianHomeValue) !== null
+}
+
+export function summarizeStates(entries: HousingDataEntry[], inputs: AffordabilityInputs): StateAffordability[] {
+  const byState = new Map<string, { entries: HousingDataEntry[]; affordable: number; stretch: number; unaffordable: number }>()
+
+  for (const entry of entries) {
+    if (!entry.state || !hasTenureValue(entry, inputs)) continue
+    const info = byState.get(entry.state) ?? { entries: [], affordable: 0, stretch: 0, unaffordable: 0 }
+    byState.set(entry.state, info)
+    info.entries.push(entry)
+    const tier = getEntryTier(entry, inputs)
+    if (tier === 'affordable') info.affordable++
+    else if (tier === 'stretch') info.stretch++
+    else info.unaffordable++
   }
 
-  // Build all entries with affordability tier
-  const allEntries: HousingDataEntry[] = []
-  const stateMap = new Map<string, { entries: HousingDataEntry[]; affordable: number; stretch: number; unaffordable: number; total: number }>()
-
-  for (const [zip, data] of Object.entries(housingData)) {
-    const coords = centroidMap.get(zip)
-    if (!coords) continue
-
-    const entry: HousingDataEntry = {
-      zip,
-      name: data.name,
-      state: data.state,
-      lat: coords.lat,
-      lon: coords.lon,
-      medianHomeValue: data.medianHomeValue,
-      medianRent: data.medianRent,
-      medianHouseholdIncome: data.medianHouseholdIncome,
-      appreciation5yr: data.appreciation5yr,
-      hpiLevel: data.hpiLevel,
-      fmr: data.fmr,
-    }
-
-    const tier = getAffordabilityTier(data.medianHomeValue, inputs)
-    const stateCode = data.state || 'Unknown'
-
-    if (!stateMap.has(stateCode)) {
-      stateMap.set(stateCode, { entries: [], affordable: 0, stretch: 0, unaffordable: 0, total: 0 })
-    }
-    const stateInfo = stateMap.get(stateCode)!
-
-    if (data.medianHomeValue !== null) {
-      stateInfo.total++
-      stateInfo.entries.push(entry)  // Always push entry to state
-      allEntries.push(entry)  // Always push to allEntries
-
-      if (tier === 'affordable') {
-        stateInfo.affordable++
-      } else if (tier === 'stretch') {
-        stateInfo.stretch++
-      } else {
-        stateInfo.unaffordable++
-      }
-    }
-  }
-
-  // Build state summaries
   const states: StateAffordability[] = []
-  for (const [stateCode, info] of stateMap) {
-    if (stateCode === 'Unknown' || info.total === 0) continue
-    const homeValues = info.entries.map(e => e.medianHomeValue).filter((v): v is number => v !== null)
-    const rents = info.entries.map(e => e.medianRent).filter((v): v is number => v !== null)
-
+  for (const [stateCode, info] of byState) {
+    const homeValues = info.entries.map((e) => e.medianHomeValue).filter((v): v is number => v !== null)
+    const rents = info.entries.map((e) => e.medianRent).filter((v): v is number => v !== null)
+    const total = info.entries.length
     states.push({
       state: stateCode,
       stateName: STATE_NAMES[stateCode] || stateCode,
-      totalZips: info.total,
+      totalZips: total,
       affordableCount: info.affordable,
       stretchCount: info.stretch,
       unaffordableCount: info.unaffordable,
-      pctAffordable: Math.round(((info.affordable + info.stretch) / info.total) * 100),
+      pctAffordable: Math.round(((info.affordable + info.stretch) / total) * 100),
       medianHomeValue: median(homeValues),
       medianRent: median(rents),
     })
   }
 
-  // Sort by pctAffordable descending
-  states.sort((a, b) => b.pctAffordable - a.pctAffordable)
-
-  return {
-    states,
-    allEntries,
-    stats: buildStats(allEntries),
-  }
+  return states.sort((a, b) => b.pctAffordable - a.pctAffordable)
 }

@@ -1,5 +1,7 @@
 import type { HousingStats, AffordabilityInputs } from '../types'
-import { getAffordabilityTier, getEffectiveMaxPrice } from '../services/mortgage'
+import { calculateComfortablePrice, getEffectiveMaxPrice, getEntryTier } from '../services/mortgage'
+import { getHousingBudget } from '../services/budget'
+import { appreciationLabel, showsAppreciation } from '../utils/hpiNote'
 import { formatCurrency, formatAttribution } from '../utils/format'
 
 interface HousingSummaryProps {
@@ -30,57 +32,72 @@ export default function HousingSummary({
   if (!stats) return null
 
   const hasIncome = affordability?.annualIncome != null && affordability.annualIncome > 0
+  const isRent = affordability?.tenure === 'rent'
+  const budget = hasIncome && affordability ? getHousingBudget(affordability) : null
 
-  const maxPrice = hasIncome && affordability
-    ? getEffectiveMaxPrice(affordability)
-    : null
-
-  const affordableCount = hasIncome && affordability
-    ? stats.entries.filter(
-        (e) => getAffordabilityTier(e.medianHomeValue, affordability) === 'affordable'
-      ).length
-    : null
-
-  // Determine subtitle for ZIP count card based on context
-  let zipCountSubtitle: string | null = null
-  if (context === 'commute') {
-    zipCountSubtitle = 'in commute zone'
-  } else if (context === 'state' && stateName) {
-    zipCountSubtitle = `in ${stateName}`
-  } else if (context === 'nationwide') {
-    zipCountSubtitle = 'nationwide'
+  const withData = stats.entries.filter((e) => (isRent ? e.medianRent : e.medianHomeValue) !== null).length
+  const tierCounts = { affordable: 0, stretch: 0 }
+  if (hasIncome && affordability) {
+    for (const entry of stats.entries) {
+      const tier = getEntryTier(entry, affordability)
+      if (tier === 'affordable' || tier === 'stretch') tierCounts[tier]++
+    }
   }
-  // If context is 'none', subtitle remains null (no text shown)
+
+  const zipCountSubtitles: Record<NonNullable<HousingSummaryProps['context']>, string | null> = {
+    commute: 'within your drive time',
+    state: stateName ? `in ${stateName}` : null,
+    nationwide: 'nationwide',
+    none: null,
+  }
 
   const cards: Array<{ label: string; value: string; sub: string | null; highlight?: string }> = [
     { label: 'Median Home Value', value: formatCurrency(stats.medianHomeValue), sub: stats.minHomeValue !== null ? `${formatCurrency(stats.minHomeValue)} – ${formatCurrency(stats.maxHomeValue)}` : null },
     { label: 'Median Rent', value: formatCurrency(stats.medianRent), sub: stats.minRent !== null ? `${formatCurrency(stats.minRent)} – ${formatCurrency(stats.maxRent)}` : null },
-    { label: 'ZIP Codes', value: stats.zipCount.toString(), sub: zipCountSubtitle },
-    { label: 'Data Coverage', value: `${stats.entries.filter(e => e.medianHomeValue !== null).length}/${stats.zipCount}`, sub: 'ZIPs with data' },
+    { label: 'ZIP Codes', value: stats.zipCount.toString(), sub: zipCountSubtitles[context] },
+    { label: 'Data Coverage', value: `${withData}/${stats.zipCount}`, sub: 'ZIPs with data' },
   ]
 
-  if (maxPrice !== null) {
-    cards.push({
-      label: 'Max Home Price',
-      value: formatCurrency(maxPrice),
-      sub: `based on ${affordability!.frontDtiPct}% DTI`,
-      highlight: 'border-blue-300 bg-blue-50',
-    })
-  }
-
-  if (affordableCount !== null) {
-    const withData = stats.entries.filter((e) => e.medianHomeValue !== null).length
+  if (affordability && budget) {
+    if (isRent) {
+      cards.push({
+        label: 'Comfortable Rent',
+        value: `${formatCurrency(budget.comfortableMonthly)}/mo`,
+        sub: `${affordability.comfortPct}% of take-home pay`,
+        highlight: 'border-blue-300 bg-blue-50',
+      })
+      cards.push({
+        label: 'Max Rent',
+        value: `${formatCurrency(budget.lenderMaxMonthly)}/mo`,
+        sub: `${affordability.frontDtiPct}/${affordability.backDtiPct} DTI on gross`,
+        highlight: 'border-blue-300 bg-blue-50',
+      })
+    } else {
+      cards.push({
+        label: 'Comfortable Price',
+        value: formatCurrency(calculateComfortablePrice(affordability)),
+        sub: `${affordability.comfortPct}% of take-home pay`,
+        highlight: 'border-blue-300 bg-blue-50',
+      })
+      cards.push({
+        label: 'Max Home Price',
+        value: formatCurrency(getEffectiveMaxPrice(affordability)),
+        sub: `lender max, ${affordability.frontDtiPct}/${affordability.backDtiPct} DTI`,
+        highlight: 'border-blue-300 bg-blue-50',
+      })
+    }
     cards.push({
       label: 'Affordable ZIPs',
-      value: `${affordableCount}/${withData}`,
-      sub: 'within budget',
-      highlight: affordableCount > 0 ? 'border-green-300 bg-green-50' : 'border-red-300 bg-red-50',
+      value: `${tierCounts.affordable}/${withData}`,
+      sub: `${tierCounts.stretch} more are a stretch`,
+      highlight: tierCounts.affordable > 0 ? 'border-green-300 bg-green-50' : 'border-red-300 bg-red-50',
     })
   }
 
-  // 5-year home value appreciation card
+  // The 5-year change is only shown for ZIPs whose price trend is local, not metro or statewide
   const appreciationValues = stats.entries
-    .map(e => e.appreciation5yr)
+    .filter((e) => showsAppreciation(e.hpiLevel))
+    .map((e) => e.appreciation5yr)
     .filter((v): v is number => v != null)
   if (appreciationValues.length > 0) {
     const sortedApp = [...appreciationValues].sort((a, b) => a - b)
@@ -89,10 +106,11 @@ export default function HousingSummary({
       ? sortedApp[midApp]
       : (sortedApp[midApp - 1] + sortedApp[midApp]) / 2
     const isPositive = medianApp >= 0
+    const levels = new Set(stats.entries.filter((e) => showsAppreciation(e.hpiLevel)).map((e) => e.hpiLevel))
     cards.push({
       label: '5-Year Appreciation',
       value: `${isPositive ? '+' : ''}${medianApp.toFixed(1)}%`,
-      sub: `Median home value change over 5 years`,
+      sub: levels.size === 1 && levels.has('county') ? appreciationLabel('county') : 'median across ZIPs',
       highlight: isPositive ? 'border-green-200 bg-green-50' : 'border-red-200 bg-red-50',
     })
   }

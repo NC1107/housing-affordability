@@ -9,6 +9,7 @@ interface TableModalProps {
   affordability?: AffordabilityInputs
   highlightedZip: string | null
   onZipClick?: (lat: number, lon: number, zip: string) => void
+  commuteTimes?: Record<string, number> | null
 }
 
 export default function TableModal({
@@ -18,6 +19,7 @@ export default function TableModal({
   affordability,
   highlightedZip,
   onZipClick,
+  commuteTimes,
 }: TableModalProps) {
   // Handle Escape key
   useEffect(() => {
@@ -65,6 +67,7 @@ export default function TableModal({
             affordability={affordability}
             onZipClick={onZipClick}
             highlightedZip={highlightedZip}
+            commuteTimes={commuteTimes}
           />
         </div>
       </div>

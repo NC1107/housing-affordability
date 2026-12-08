@@ -1,15 +1,19 @@
 import { useEffect, useRef } from 'react'
 import type { HousingDataEntry, AffordabilityInputs, AffordabilityTier } from '../types'
-import { getAffordabilityTier } from '../services/mortgage'
+import { getAffordabilityTier, getRentTier } from '../services/mortgage'
+import { appreciationLabel, hpiNote, showsAppreciation } from '../utils/hpiNote'
 import { formatCurrency } from '../utils/format'
 
 interface ZipInfoBoxProps {
   entry: HousingDataEntry | null
   affordability?: AffordabilityInputs
   onClose: () => void
+  onSetWorkZip?: (zip: string) => void
+  isWorkZip?: boolean
+  driveMinutes?: number | null
 }
 
-export default function ZipInfoBox({ entry, affordability, onClose }: ZipInfoBoxProps) {
+export default function ZipInfoBox({ entry, affordability, onClose, onSetWorkZip, isWorkZip = false, driveMinutes }: ZipInfoBoxProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
 
@@ -58,15 +62,15 @@ export default function ZipInfoBox({ entry, affordability, onClose }: ZipInfoBox
 
   if (!entry) return null
 
-  const tier = affordability
-    ? getAffordabilityTier(entry.medianHomeValue, affordability)
-    : 'unknown'
+  const buyTier = affordability ? getAffordabilityTier(entry.medianHomeValue, affordability) : 'unknown'
+  const rentTier = affordability ? getRentTier(entry.medianRent, affordability) : 'unknown'
+  const tier = affordability?.tenure === 'rent' ? rentTier : buyTier
 
   const tierConfig: Record<AffordabilityTier, { bg: string; border: string; text: string; label: string }> = {
     affordable: { bg: 'bg-green-50', border: 'border-green-300', text: 'text-green-700', label: 'Affordable' },
     stretch: { bg: 'bg-amber-50', border: 'border-amber-300', text: 'text-amber-700', label: 'Stretch' },
     unaffordable: { bg: 'bg-red-50', border: 'border-red-300', text: 'text-red-700', label: 'Unaffordable' },
-    unknown: { bg: 'bg-gray-50', border: 'border-gray-300', text: 'text-gray-700', label: 'Unknown' },
+    unknown: { bg: 'bg-gray-50', border: 'border-gray-300', text: 'text-gray-700', label: 'No data' },
   }
 
   const config = tierConfig[tier]
@@ -75,7 +79,7 @@ export default function ZipInfoBox({ entry, affordability, onClose }: ZipInfoBox
     <div
       ref={boxRef}
       className={`
-        absolute z-[1001] w-80 max-w-[calc(100vw-2rem)]
+        absolute z-20 w-80 max-w-[calc(100vw-6rem)] md:max-w-[calc(100vw-2rem)]
         top-4 left-4 md:top-4 md:left-4
         ${config.bg} ${config.border} border-2 rounded-lg shadow-2xl p-4
         animate-in slide-in-from-top-4 duration-300
@@ -125,15 +129,33 @@ export default function ZipInfoBox({ entry, affordability, onClose }: ZipInfoBox
         </div>
       </div>
 
-      {/* Affordability Badge */}
-      <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full ${config.bg} ${config.border} border mb-3`}>
-        <span className={`text-xs font-semibold ${config.text}`}>{config.label}</span>
+      {/* Affordability Badges */}
+      <div className="flex flex-wrap gap-2 mb-3">
+        {([['Buy', buyTier], ['Rent', rentTier]] as const).map(([label, t]) => (
+          <div
+            key={label}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full ${tierConfig[t].bg} ${tierConfig[t].border} border`}
+          >
+            <span className={`text-xs font-semibold ${tierConfig[t].text}`}>{label}: {tierConfig[t].label}</span>
+          </div>
+        ))}
       </div>
 
       {/* Data Grid */}
       <div className="space-y-2">
         <DataRow label="Median Home Value" value={formatCurrency(entry.medianHomeValue)} />
         <DataRow label="Median Rent" value={formatCurrency(entry.medianRent)} suffix="/mo" />
+
+        {showsAppreciation(entry.hpiLevel) && entry.appreciation5yr != null && (
+          <DataRow
+            label={appreciationLabel(entry.hpiLevel)}
+            value={`${entry.appreciation5yr >= 0 ? '+' : ''}${entry.appreciation5yr.toFixed(1)}%`}
+          />
+        )}
+
+        {driveMinutes != null && (
+          <DataRow label="Drive to work" value={driveMinutes === 0 ? 'Work ZIP' : `${driveMinutes} min`} tooltip="Free-flow driving time without traffic" />
+        )}
 
         {entry.medianHouseholdIncome != null && (
           <DataRow label="Median Household Income" value={formatCurrency(entry.medianHouseholdIncome)} />
@@ -155,12 +177,25 @@ export default function ZipInfoBox({ entry, affordability, onClose }: ZipInfoBox
         )}
       </div>
 
-      {/* Additional Info */}
+      {hpiNote(entry.hpiLevel) && (
+        <p data-testid="hpi-note" className="mt-3 text-xs text-gray-500">{hpiNote(entry.hpiLevel)}</p>
+      )}
+
+      {onSetWorkZip && (
+        <button
+          type="button"
+          onClick={() => onSetWorkZip(entry.zip)}
+          disabled={isWorkZip}
+          className="mt-3 w-full rounded-lg border border-blue-600 px-3 py-2 text-sm font-medium text-blue-700
+                     hover:bg-blue-50 disabled:cursor-default disabled:border-gray-300 disabled:text-gray-500 disabled:hover:bg-transparent"
+        >
+          {isWorkZip ? 'This is your work ZIP' : 'Set as work ZIP'}
+        </button>
+      )}
+
       {tier !== 'unknown' && affordability && affordability.annualIncome && (
-        <div className="mt-3 pt-3 border-t border-gray-200">
-          <div className="text-xs text-gray-600">
-            Based on ${affordability.annualIncome.toLocaleString()} annual income
-          </div>
+        <div className="mt-3 pt-3 border-t border-gray-200 text-xs text-gray-600">
+          Based on ${affordability.annualIncome.toLocaleString()} annual income and {affordability.comfortPct}% of take-home pay.
         </div>
       )}
     </div>

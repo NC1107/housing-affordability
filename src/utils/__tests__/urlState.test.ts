@@ -4,6 +4,10 @@ import type { AffordabilityInputs } from '../../types'
 
 const defaults: AffordabilityInputs = {
   annualIncome: 47000,
+  filingStatus: 'single',
+  residenceState: null,
+  tenure: 'buy',
+  comfortPct: 30,
   downPaymentPct: 20,
   interestRate: 6.5,
   loanTermYears: 30,
@@ -22,11 +26,15 @@ const defaults: AffordabilityInputs = {
 const base: ShareState = {
   income: 83_210,
   filingState: 'NC',
-  filingStatus: 'single',
+  filingStatus: 'married_joint',
+  tenure: 'rent',
+  comfortPct: 25,
   downPaymentPct: 10,
   interestRate: 6.25,
   loanTermYears: 15,
   monthlyDebts: 487,
+  workZip: '80202',
+  commuteMinutes: 45,
   view: 'zip',
   state: 'NC',
   zip: '27601',
@@ -46,6 +54,52 @@ describe('share URL state', () => {
   it('round-trips every field after rounding', () => {
     const decoded = decodeShareState(encodeShareState(base), defaults)
     expect(decoded).toEqual({ ...base, income: 85000, monthlyDebts: 500 })
+  })
+
+  it('encodes the filing status with short, stable values', () => {
+    const encode = (filingStatus: ShareState['filingStatus']) => new URLSearchParams(encodeShareState({ ...base, filingStatus })).get('fil')
+    expect(encode('single')).toBe('single')
+    expect(encode('married_joint')).toBe('married')
+    expect(encode('head_of_household')).toBe('hoh')
+    expect(encode(null)).toBeNull()
+  })
+
+  it('reads old links that used fil=married', () => {
+    expect(decodeShareState('fil=married', defaults).filingStatus).toBe('married_joint')
+    expect(decodeShareState('fil=bogus', defaults).filingStatus).toBeNull()
+  })
+
+  it('carries the work ZIP and drive minutes only when a work ZIP is set', () => {
+    const params = new URLSearchParams(encodeShareState(base))
+    expect(params.get('work')).toBe('80202')
+    expect(params.get('mins')).toBe('45')
+    const without = new URLSearchParams(encodeShareState({ ...base, workZip: null }))
+    expect(without.has('work')).toBe(false)
+    expect(without.has('mins')).toBe(false)
+  })
+
+  it('sanitizes the work ZIP and snaps drive minutes to the slider', () => {
+    const decoded = decodeShareState('work=8020&mins=47', defaults)
+    expect(decoded.workZip).toBeNull()
+    expect(decoded.commuteMinutes).toBe(45)
+    expect(decodeShareState('mins=500', defaults).commuteMinutes).toBe(60)
+    expect(decodeShareState('', defaults).commuteMinutes).toBe(30)
+  })
+
+  it('applies filing status, tenure and comfort percentage from the link', () => {
+    const applied = applyShareState(defaults, decodeShareState(encodeShareState(base), defaults))
+    expect(applied.filingStatus).toBe('married_joint')
+    expect(applied.residenceState).toBe('NC')
+    expect(applied.tenure).toBe('rent')
+    expect(applied.comfortPct).toBe(25)
+  })
+
+  it('never puts an exact income or an address in the link', () => {
+    const encoded = encodeShareState(base)
+    expect(encoded).not.toContain('83210')
+    expect([...new URLSearchParams(encoded).keys()].sort()).toEqual(
+      ['cp', 'debt', 'dp', 'fil', 'fst', 'inc', 'mins', 'rate', 'state', 'ten', 'term', 'view', 'work', 'zip'],
+    )
   })
 
   it('omits view details when no view is selected', () => {

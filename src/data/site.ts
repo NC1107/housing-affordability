@@ -8,6 +8,8 @@ export const SITE = {
   themeColor: '#1d4ed8',
   disclaimer: 'Estimates only, not financial, lending or legal advice.',
   ogImage: '/og-image.png',
+  // Must match the line in public/ads.txt.
+  adsensePublisherId: 'ca-pub-2191352434007017',
 } as const
 
 export const FOOTER_LINKS = [

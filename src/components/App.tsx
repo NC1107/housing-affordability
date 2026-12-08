@@ -778,7 +778,7 @@ function AppContent({ onboarding }: AppProps) {
       />
       <main className="flex min-h-0 flex-1">
         <section aria-labelledby="you-title" className="flex w-[var(--column-left)] shrink-0 flex-col border-r border-gray-200 bg-white">
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4">
             <h2 id="you-title" className="text-base font-bold text-gray-900">You</h2>
             {youPanel}
           </div>
@@ -788,7 +788,7 @@ function AppContent({ onboarding }: AppProps) {
         </section>
         {mapNode}
         {mode === 'wide' && (
-          <section aria-label="Area" className="w-[var(--column-right)] shrink-0 overflow-y-auto border-l border-gray-200 bg-white p-4">
+          <section aria-label="Area" className="w-[var(--column-right)] shrink-0 overflow-y-auto overscroll-contain border-l border-gray-200 bg-white p-4">
             {areaContent}
           </section>
         )}

@@ -101,7 +101,7 @@ function ZipRows({ palette, affordability, tenure, commuteActive }: { palette: M
     <>
       <LegendRow swatch={<Swatch color={palette.tierFill.affordable} />} label="Affordable" note={`${cost} within ${comfortPct}% of take-home`} />
       <LegendRow swatch={<Swatch color={palette.tierFill.stretch} />} label="Stretch" note="Above budget, within lender max" />
-      <LegendRow swatch={<Swatch color={palette.tierFill.unaffordable} />} label="Unaffordable" note="Above lender max" />
+      <LegendRow swatch={<Swatch color={palette.tierFill.unaffordable} />} label="Over budget" note="Above lender max" />
       <LegendRow swatch={<NoDataSwatch palette={palette} />} label="No data" note="No housing data for this ZIP" />
       {commuteActive && (
         <LegendRow swatch={<span className="block size-3.5 rounded-sm border-2" style={{ borderColor: palette.reachLine }} />} label="Within drive time" note="Outlined in blue" />

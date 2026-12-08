@@ -28,6 +28,8 @@ const lowestSentence = describeLowest(summary.cheapestZips[0] ?? null, summary.i
 const stateName = STATE_NAMES[page.state] ?? page.state
 const ctaIncome = suggestedIncome(page)
 const highlightedZip = (summary.incomes.find((row) => row.income === ctaIncome)?.buy.affordablePicks[0] ?? summary.cheapestZips[0] ?? null)
+const affordablePick = summary.incomes.find((row) => row.income === ctaIncome)?.buy.affordablePicks[0] ?? null
+const highlightedIsAffordable = affordablePick !== null && highlightedZip?.zip === affordablePick.zip
 const downPct = METRO_DEFAULTS.assumedDownPct
 const { assumptions } = summary
 const taxRowLabel = propertyTaxLabel(insights.tax.rateMedian, insights.tax.medianIsLowerBound, insights.tax.medianIsEstimated)
@@ -113,20 +115,31 @@ const stats = [
     ))}
   </dl>
 
-  <p class="mt-6">
+  <div class="mt-6 flex flex-wrap gap-3" data-cta-group>
     <a
       href={toolHref(page, ctaIncome)}
       data-testid="metro-cta"
+      data-cta-filing="single"
       data-tool-link
-      class="inline-block rounded-lg bg-accent-hover px-5 py-3 text-base font-semibold !text-on-accent !no-underline hover:bg-accent-active"
+      class="block min-w-[15rem] flex-1 rounded-lg border border-transparent bg-accent-hover px-5 py-3 text-base font-semibold !text-on-accent !no-underline hover:bg-accent-active sm:max-w-[22rem]"
     >
-      Explore {stateName} ZIPs on the map at {formatCurrency(ctaIncome)}
+      Explore {stateName} ZIPs on the map
+      <span class="block text-sm font-normal">at {formatCurrency(ctaIncome)}, single filer</span>
     </a>
-  </p>
+    <a
+      href={toolHref(page, ctaIncome, 'married_joint')}
+      data-testid="metro-cta-married"
+      data-cta-filing="married_joint"
+      data-tool-link
+      class="block min-w-[15rem] flex-1 rounded-lg border border-transparent bg-accent-hover px-5 py-3 text-base font-semibold !text-on-accent !no-underline hover:bg-accent-active sm:max-w-[22rem]"
+    >
+      Explore {stateName} ZIPs on the map
+      <span class="block text-sm font-normal">at {formatCurrency(ctaIncome)}, married filing jointly</span>
+    </a>
+  </div>
   <p class="text-sm text-gray-600">
     The tables on this page show a single filer and a married couple filing jointly at the same incomes.
-    A couple keeps more of each dollar to the standard deduction and wider brackets, so the same household income reaches more ZIPs:
-    <a href={toolHref(page, ctaIncome, 'married_joint')} data-testid="metro-cta-married" data-tool-link>open the map at {formatCurrency(ctaIncome)} married filing jointly</a>.
+    A couple keeps more of each dollar to the standard deduction and wider brackets, so the same household income reaches more ZIPs.
   </p>
 
   {insights.values && (
@@ -354,9 +367,10 @@ const stats = [
   {highlightedZip && (
     <Fragment slot="rail">
       <section aria-labelledby="search-homes-heading" class="rounded-lg border border-gray-200 p-4">
-        <h2 id="search-homes-heading" class="!mt-0 text-lg">Search homes near {placeLabel(highlightedZip)}</h2>
+        <h2 id="search-homes-heading" class="!mt-0 text-lg">Search homes in the {page.label}</h2>
         <p class="!mt-1 text-sm text-gray-600">
-          One of the lowest-priced reliable ZIPs in the {page.label}. Set your filters, then open a search.
+          Listing sites search one ZIP at a time, so this starts with <span class="whitespace-nowrap">{placeLabel(highlightedZip)}</span>, {highlightedIsAffordable ? `the lowest-priced reliable ZIP that is affordable at ${formatCurrency(ctaIncome)} for a single filer` : 'the lowest-priced reliable ZIP in the metro'}.
+          Set your filters, then open a search.
         </p>
         <div class="mt-3">
           <SearchHomes zip={highlightedZip.zip} client:load />
@@ -409,9 +423,18 @@ const stats = [
   if (switchEl) {
     const buttons = [...switchEl.querySelectorAll<HTMLButtonElement>('button[data-filing]')]
     const panels = [...document.querySelectorAll<HTMLElement>('[data-filing-panel]')]
+    // Both buttons stay visible; the one matching the chosen table is filled and the other is outlined, so a couple always has an equal way in.
+    const ctas = [...document.querySelectorAll<HTMLAnchorElement>('a[data-cta-filing]')]
+    const FILLED = ['bg-accent-hover', '!text-on-accent', 'hover:bg-accent-active', 'border-transparent']
+    const OUTLINED = ['bg-white', '!text-gray-900', 'hover:bg-gray-50', 'border-gray-400']
     const show = (filing: string) => {
       for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.filing === filing))
       for (const panel of panels) panel.hidden = panel.dataset.filingPanel !== filing
+      for (const cta of ctas) {
+        const matches = cta.dataset.ctaFiling === filing
+        cta.classList.remove(...(matches ? OUTLINED : FILLED))
+        cta.classList.add(...(matches ? FILLED : OUTLINED))
+      }
     }
     for (const button of buttons) button.addEventListener('click', () => show(button.dataset.filing ?? 'single'))
     for (const heading of document.querySelectorAll<HTMLElement>('[data-filing-heading]')) heading.classList.add('sr-only')

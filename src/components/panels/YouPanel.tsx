@@ -167,7 +167,7 @@ export default function YouPanel(props: YouPanelProps) {
       {props.onStartGuidedSetup && <GuidedSetupButton onClick={props.onStartGuidedSetup} />}
       <IncomeField value={inputs.annualIncome} onCommit={(annualIncome) => onChange({ annualIncome })} />
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] gap-3">
         <div>
           <label htmlFor="filing-status" className="mb-1 block text-xs font-medium text-gray-700">Filing status</label>
           <select id="filing-status" value={inputs.filingStatus} onChange={(e) => onChange({ filingStatus: e.target.value as FilingStatus })} className={FIELD_CLASS}>

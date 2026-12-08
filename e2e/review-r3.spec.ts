@@ -119,3 +119,63 @@ test.describe('Guided setup progress', () => {
     expect(text).toMatch(/\d+% of gross goes to federal tax, Social Security and Medicare, state tax\. Credits/)
   })
 })
+
+test.describe('Metro page', () => {
+  test('married couples get an equally visible way onto the map and the switch picks the filled one', async ({ page }) => {
+    await page.goto('/metro/denver-co')
+    const single = page.getByTestId('metro-cta')
+    const married = page.getByTestId('metro-cta-married')
+    await expect(single).toBeVisible()
+    await expect(married).toBeVisible()
+    const [a, b] = [(await single.boundingBox())!, (await married.boundingBox())!]
+    expect(Math.abs(a.height - b.height)).toBeLessThanOrEqual(1)
+    expect(new URLSearchParams(new URL((await married.getAttribute('href'))!, 'http://localhost').hash.slice(1)).get('fil')).toBe('married')
+    const fill = (link: typeof single) => link.evaluate((el) => getComputedStyle(el).backgroundColor)
+    const filledSingle = await fill(single)
+    expect(await fill(married)).not.toBe(filledSingle)
+    await page.getByRole('group', { name: 'Filing status' }).getByRole('button', { name: 'Married' }).click()
+    await expect.poll(() => fill(married)).toBe(filledSingle)
+    expect(await fill(single)).not.toBe(filledSingle)
+  })
+
+  test('the rail card names the metro, explains its ZIP and keeps the ZIP together', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/metro/denver-co')
+    const card = page.locator('section[aria-labelledby="search-homes-heading"]')
+    await expect(card.getByRole('heading', { level: 2 })).toHaveText('Search homes in the Denver metro')
+    await expect(card).toContainText('lowest-priced reliable ZIP that is affordable at')
+    const heading = (await card.getByRole('heading', { level: 2 }).boundingBox())!
+    expect(heading.height).toBeLessThan(40)
+  })
+
+  test('the page never prints a stale build-time year in the footer', async ({ page }) => {
+    await page.goto('/metro/denver-co')
+    await expect(page.locator('footer').last()).not.toContainText(/\u00a9 20\d\d/)
+  })
+})
+
+test.describe('Page head', () => {
+  test('uses the standard web app meta tag and not the deprecated Apple one', async ({ page }) => {
+    await page.goto('/')
+    await expect(page.locator('meta[name="mobile-web-app-capable"]')).toHaveCount(1)
+    await expect(page.locator('meta[name="apple-mobile-web-app-capable"]')).toHaveCount(0)
+  })
+})
+
+test.describe('Tier names', () => {
+  for (const path of ['/guide', '/methodology', '/glossary', '/metro/denver-co']) {
+    test(`${path} uses the map's tier names`, async ({ page }) => {
+      await page.goto(path)
+      const text = (await page.locator('main').innerText()).toLowerCase()
+      expect(text).not.toMatch(/unaffordable|out of reach|comfortably afford/)
+    })
+  }
+
+  test('the methodology page names the three map tiers', async ({ page }) => {
+    await page.goto('/methodology')
+    const tiers = page.locator('h2:has-text("The three tiers") + ul')
+    await expect(tiers).toContainText('Affordable:')
+    await expect(tiers).toContainText('Stretch:')
+    await expect(tiers).toContainText('Over budget:')
+  })
+})

@@ -268,7 +268,7 @@ test.describe('Phone sheet', () => {
     await row.click()
     await expect(sheet(page)).toHaveAttribute('data-snap', 'half')
     await expect(page.getByTestId('zip-detail')).toContainText(zip)
-    await page.getByRole('button', { name: /Back to areas/ }).click()
+    await page.getByRole('button', { name: /Back to Areas/ }).click()
     await expect(page.getByTestId('zip-detail')).toHaveCount(0)
     await expect(page.locator(`[data-zip-row="${zip}"]`)).toBeFocused()
   })

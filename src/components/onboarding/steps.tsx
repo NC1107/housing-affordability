@@ -271,6 +271,11 @@ export function StandingStep({ standing, inputs, workZip, minutes, loading, data
         ) : (
           <p role="status" className="text-sm text-gray-700">ZIP data is still loading. You can continue to the map.</p>
         )}
+        {standing.counts.thin > 0 && !loading && (
+          <p className="mt-2 text-xs text-gray-700" data-testid="thin-data-note">
+            Not counted: {standing.counts.thin.toLocaleString('en-US')} {standing.counts.thin === 1 ? 'ZIP' : 'ZIPs'} with thin data, {standing.counts.thinFit.toLocaleString('en-US')} of which would fit.
+          </p>
+        )}
         {note && <p className="mt-2 text-xs text-gray-700">{note}</p>}
       </section>
 

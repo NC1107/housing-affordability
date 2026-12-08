@@ -87,7 +87,9 @@ const SHEET_TABS: readonly TabDef<SheetTab>[] = [
   { id: 'areas', label: 'Areas' },
   { id: 'options', label: 'Options' },
 ]
-const AREA_TAB_NAME: Record<AreaTab, string> = { summary: 'summary', zips: 'ZIPs', compare: 'compare' }
+/** The card's Back button names the tab it returns to exactly as that tab is labelled. */
+const SHEET_TAB_NAME: Record<SheetTab, string> = { you: 'You', areas: 'Areas', options: 'Options' }
+const AREA_TAB_NAME: Record<AreaTab, string> = { summary: 'Summary', zips: 'ZIPs', compare: 'Compare' }
 
 function safeLocalStorage(): Storage | null {
   try {
@@ -877,7 +879,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       entry={selectedZipInfo}
       affordability={affordability}
       hasIncome={settledHasIncome}
-      backLabel={narrow ? 'areas' : AREA_TAB_NAME[areaTab]}
+      backLabel={narrow ? SHEET_TAB_NAME.areas : AREA_TAB_NAME[areaTab]}
       onBack={handleCloseZip}
       onSetWorkZip={(zip) => void handleWorkZipFromUi(zip)}
       isWorkZip={selectedZipInfo.zip === workLocation?.zip}
@@ -1014,7 +1016,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
         onRetry={dataFailed || scopePartial ? retryData : undefined}
         reserveLegend={phoneLegend}
       />
-      <div className={phoneLegend ? 'absolute right-3 top-3 z-10' : `absolute left-3 z-10 ${medium ? 'bottom-10' : 'bottom-3'}`}>
+      <div className={phoneLegend ? 'absolute right-3 top-3 z-10' : `absolute left-3 z-10 ${medium || docked ? 'bottom-10' : 'bottom-3'}`}>
         <MapLegend mode={legendMode} affordability={affordability} tenure={affordability.tenure} commuteActive={commuteActive} placement={phoneLegend ? 'below' : 'above'} />
       </div>
       {medium && !drawerOpen && (

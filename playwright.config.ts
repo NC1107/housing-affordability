@@ -11,7 +11,7 @@ export default defineConfig({
   reporter: 'list',
   use: {
     baseURL: `http://localhost:${port}`,
-    trace: 'on-first-retry',
+    trace: 'retain-on-failure',
     launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] },
   },
   projects: [
@@ -23,7 +23,7 @@ export default defineConfig({
   webServer: {
     command: `npm run build && npx astro preview --port ${port} --ignore-lock`,
     port,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: !!process.env.E2E_REUSE_SERVER,
     timeout: 240000,
   },
 })

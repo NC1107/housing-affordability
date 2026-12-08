@@ -25,7 +25,7 @@ export default function IncomeField({ value, onCommit }: IncomeFieldProps) {
 
   return (
     <div>
-      <div className="mb-1 flex items-center gap-1">
+      <div className="mb-1 flex min-h-6 items-center gap-1">
         <label htmlFor="annual-income" className="text-sm font-medium text-gray-800">Annual income (before tax)</label>
         {!error && value !== null && value > 0 && (
           <InfoTip label="About your monthly gross income">

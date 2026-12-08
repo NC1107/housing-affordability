@@ -120,10 +120,8 @@ const BottomSheet = forwardRef<BottomSheetHandle, BottomSheetProps>(function Bot
         ${liveHeight === null ? 'transition-[height] duration-300 ease-out motion-reduce:transition-none' : ''}`}
       data-snap={snap}
     >
-      <div
-        onPointerDown={onPointerDown}
-        className="shrink-0 cursor-grab touch-none select-none"
-      >
+      <div onPointerDown={onPointerDown} className="relative shrink-0 cursor-grab touch-none select-none rounded-t-2xl">
+        {/* The button covers the whole header, so the tap target is the grip and the verdict line together. */}
         <button
           ref={handleRef}
           type="button"
@@ -131,11 +129,11 @@ const BottomSheet = forwardRef<BottomSheetHandle, BottomSheetProps>(function Bot
           aria-expanded={!peeking}
           onClick={cycle}
           onKeyDown={onHandleKey}
-          className="mx-auto flex h-6 w-full items-center justify-center rounded-t-2xl pointer-coarse:h-11 focus-visible:-outline-offset-2"
+          className="absolute inset-0 flex justify-center rounded-t-2xl pt-2 focus-visible:-outline-offset-2"
         >
           <span aria-hidden="true" className="h-1 w-10 rounded-full bg-gray-400" />
         </button>
-        <div className="px-4 pb-3 text-sm font-semibold leading-snug text-gray-900" data-testid="sheet-peek">{peekLine}</div>
+        <div className="pointer-events-none relative px-4 pb-3 pt-6 text-sm font-semibold leading-snug text-gray-900" data-testid="sheet-peek">{peekLine}</div>
       </div>
       <div {...inertProps} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-gray-100 ${peeking ? 'invisible' : ''}`}>
         {children}

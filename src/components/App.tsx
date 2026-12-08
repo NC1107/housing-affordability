@@ -48,7 +48,7 @@ const CONTIGUOUS_US_BOUNDS: LngLatBounds = [[-125, 24], [-66, 50]]
 // Context only: ZIPs farther than this from the open area add noise and pull focus from it.
 const FIELD_RING_KM = 50
 const KM_PER_DEGREE = 111
-const PEEK_INSET_PX = 104
+const PEEK_INSET_PX = 80
 const DRAWER_WIDTH_PX = 360
 const MAX_COMPARED = 4
 
@@ -688,7 +688,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
           aria-label="Area"
           id="area-drawer"
           {...(drawerOpen ? {} : ({ inert: '' } as Record<string, string>))}
-          className={`absolute inset-y-0 right-0 z-20 flex w-[var(--column-right)] max-w-full flex-col border-l border-gray-200 bg-white shadow-2xl transition-transform duration-300 motion-reduce:transition-none ${drawerOpen ? 'translate-x-0' : 'translate-x-full'}`}
+          className={`absolute inset-y-0 right-0 z-20 flex w-[var(--column-right)] max-w-full flex-col border-l border-gray-200 bg-white transition-transform duration-300 motion-reduce:transition-none ${drawerOpen ? 'translate-x-0 shadow-2xl' : 'translate-x-full'}`}
         >
           <div className="flex shrink-0 items-center justify-between border-b border-gray-200 px-4 py-1">
             <span className="text-sm font-semibold text-gray-900">Area</span>

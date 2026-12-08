@@ -61,10 +61,11 @@ export interface AreaPanelProps {
   headingRef?: React.Ref<HTMLHeadingElement>
 }
 
-function Tile({ label, value, info, sub }: { label: string; value: string; info?: ReactNode; sub?: string }) {
+/** `pairedLabel` keeps the value on one line with the neighboring tile when this one's label wraps. */
+function Tile({ label, value, info, sub, pairedLabel = false }: { label: string; value: string; info?: ReactNode; sub?: string; pairedLabel?: boolean }) {
   return (
     <div className="min-w-0 rounded-xl border border-gray-200 bg-gray-50 p-3">
-      <div className="flex items-start gap-1 text-xs leading-snug text-gray-700">
+      <div className={`flex items-start gap-1 text-xs leading-snug text-gray-700 ${pairedLabel ? 'min-h-9' : ''}`}>
         <span className="min-w-0">{label}</span>
         {info}
       </div>
@@ -111,13 +112,14 @@ function SummaryBlock(props: AreaPanelProps) {
       <div className="grid grid-cols-2 gap-2">
         {isRent ? (
           <>
-            <Tile label="Comfortable Rent" value={`${formatCurrency(budget.comfortableMonthly)}/mo`} sub={`${affordability.comfortPct}% of take-home pay`} info={<InfoTip term="comfortable-price" />} />
-            <Tile label={lenderLabel} value={`${formatCurrency(budget.lenderMaxMonthly)}/mo`} info={<InfoTip term="lender-max" />} />
+            <Tile pairedLabel label="Comfortable Rent" value={`${formatCurrency(budget.comfortableMonthly)}/mo`} sub={`${affordability.comfortPct}% of take-home pay`} info={<InfoTip term="comfortable-price" />} />
+            <Tile pairedLabel label={lenderLabel} value={`${formatCurrency(budget.lenderMaxMonthly)}/mo`} info={<InfoTip term="lender-max" />} />
           </>
         ) : (
           <>
-            <Tile label="Comfortable Price" value={formatCurrency(comfortablePrice)} sub={`${affordability.comfortPct}% of take-home pay`} info={<InfoTip term="comfortable-price" />} />
+            <Tile pairedLabel label="Comfortable Price" value={formatCurrency(comfortablePrice)} sub={`${affordability.comfortPct}% of take-home pay`} info={<InfoTip term="comfortable-price" />} />
             <Tile
+              pairedLabel
               label={lenderLabel}
               value={formatCurrency(getEffectiveMaxPrice(affordability, local))}
               sub={affordability.cashForDownPayment === null ? undefined : 'limited by your cash if lower'}

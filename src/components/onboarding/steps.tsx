@@ -186,7 +186,7 @@ export function WorkStep({ workZip, minutes, onZip, onMinutes, status }: WorkSte
 function Row({ label, tip, children }: { label: string; tip?: ReactNode; children: ReactNode }) {
   return (
     <div className="rounded-lg border border-gray-200 p-3">
-      <dt className="flex items-center gap-1 text-xs text-gray-700">{label}{tip}</dt>
+      <dt className="text-xs text-gray-700">{label}{tip && <span className="ml-1 inline-flex align-middle">{tip}</span>}</dt>
       <dd className="text-lg font-semibold text-gray-900">{children}</dd>
     </div>
   )

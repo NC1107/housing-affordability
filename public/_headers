@@ -13,4 +13,9 @@
   Cache-Control: public, max-age=31536000, immutable
 
 /data/*
-  Cache-Control: public, max-age=3600, must-revalidate
+  Cache-Control: public, max-age=31536000, immutable
+
+# Commute shards are not fingerprinted and deploy separately. Cloudflare merges matching rules, so the broader value is removed first.
+/data/commute/*
+  ! Cache-Control
+  Cache-Control: public, max-age=86400, must-revalidate

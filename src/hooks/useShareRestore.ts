@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { HousingDataEntry } from '../types'
 import type { ShareState } from '../utils/urlState'
 
@@ -15,7 +15,8 @@ interface ShareRestoreOptions {
   onSelectState: (stateCode: string) => void
   onSelectZip: (entry: HousingDataEntry) => void
   onCommuteMinutes: (minutes: number) => void
-  onWorkZip: (zip: string) => Promise<unknown>
+  /** Resolves true when the commute filter was applied, false when it had to be left off. */
+  onWorkZip: (zip: string) => Promise<boolean>
 }
 
 /** Replays the view captured from a share link once the data it points at is available. */
@@ -33,20 +34,24 @@ export function useShareRestore({
 }: ShareRestoreOptions) {
   const pendingView = useRef(share.view || share.workZip ? share : null)
   const workRestored = useRef(false)
+  const [workOutcome, setWorkOutcome] = useState<'applied' | 'dropped' | null>(null)
 
   useEffect(() => {
     if (!ready || !share.workZip || workRestored.current) return
     workRestored.current = true
     onCommuteMinutes(share.commuteMinutes)
-    void onWorkZip(share.workZip)
+    void onWorkZip(share.workZip).then((applied) => setWorkOutcome(applied ? 'applied' : 'dropped'))
   }, [ready, share, onCommuteMinutes, onWorkZip])
 
   useEffect(() => {
     const pending = pendingView.current
     if (!pending || !ready) return
+    // Whether the commute filter holds decides which view the link means, so the view waits for that answer.
+    if (pending.workZip && workOutcome === null) return
 
     const zipState = pending.zip ? stateOfZip(pending.zip) : null
-    const targetState = pending.workZip ? null : pending.state ?? zipState
+    // A commute filter frames its own area; if it had to be dropped, the link's state view is still worth restoring.
+    const targetState = pending.workZip && workOutcome !== 'dropped' ? null : pending.state ?? zipState
     if (targetState && selectedState !== targetState) {
       onSelectState(targetState)
       return
@@ -58,5 +63,5 @@ export function useShareRestore({
       } else onSelectZip(entry)
     }
     pendingView.current = null
-  }, [ready, stateOfZip, entryByZip, settledStates, selectedState, onSelectState, onSelectZip])
+  }, [ready, workOutcome, stateOfZip, entryByZip, settledStates, selectedState, onSelectState, onSelectZip])
 }

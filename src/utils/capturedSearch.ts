@@ -15,3 +15,15 @@ export function readCapturedSearch(): string {
  */
 export const CAPTURE_SHARE_SCRIPT =
   "var h=location.hash.slice(1),q=location.search,f=h.indexOf('=')>0;window.__AFFORDZIP_SEARCH__=q||(f?h:'');if(q||f)history.replaceState(null,'',location.pathname+(f?'':location.hash))"
+
+/**
+ * A share link pasted into a tab that already shows AffordZip only changes the fragment, so no page load
+ * runs the capture script. Loading the page again is the one way to apply it as a fresh visit would.
+ */
+export function reloadOnShareLink(): () => void {
+  const onHashChange = () => {
+    if (location.hash.slice(1).indexOf('=') > 0) location.reload()
+  }
+  window.addEventListener('hashchange', onHashChange)
+  return () => window.removeEventListener('hashchange', onHashChange)
+}

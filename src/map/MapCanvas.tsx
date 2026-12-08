@@ -1,10 +1,11 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AttributionControl, Map as MapLibreMap, Marker, NavigationControl, setWorkerUrl } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { tierByZip as buildTierByZip } from '../utils/mapExpressions'
 import { basemapStyleUrl, CONTIGUOUS_US, FIELD_LAYER, SOURCE, STATE_LAYERS, ZIP_LAYERS } from './constants'
 import { bindInteractions, type InteractionContext, type Interactions } from './interactions'
-import { addOverlay, basemapTransform, setCommuteStyling, setVisible, swapBasemap } from './layers'
+import { addBasemap, addOverlay, plainStyle, setCommuteStyling, setVisible, swapBasemap } from './layers'
+import { fetchBasemapStyle } from './basemap'
 import { useResolvedTheme } from '../theme/useTheme'
 import type { ZipTier } from '../types'
 import type { MapViewProps } from './types'
@@ -14,6 +15,7 @@ import { useMapCamera } from './useMapCamera'
 import { useMapLayerData } from './useMapLayerData'
 
 const COMPACT_ATTRIBUTION_MAX_WIDTH = 640
+const BASEMAP_DEFER_CAP_MS = 2500
 const NO_REACH = new Map<string, boolean>()
 
 function MapCanvas(props: MapViewProps) {
@@ -35,6 +37,14 @@ function MapCanvas(props: MapViewProps) {
   const themeRef = useRef(theme)
   themeRef.current = theme
   const appliedTheme = useRef(theme)
+  // The overlay draws on a plain background first; the basemap joins it afterwards or never, if its host fails.
+  const [basemap, setBasemap] = useState<'pending' | 'on' | 'failed'>('pending')
+  const basemapRef = useRef(basemap)
+  basemapRef.current = basemap
+  const narrowRef = useRef(false)
+  const startBasemapRef = useRef<() => void>(() => undefined)
+  const settledRef = useRef(false)
+  const [tileTrouble, setTileTrouble] = useState(false)
   const [camera, setCamera] = useState({ zoom: 0, center: '' })
 
   const view = deriveMapView(showChoropleth, zctaGeoJson, zipMarkers.length)
@@ -104,8 +114,7 @@ function MapCanvas(props: MapViewProps) {
     try {
       instance = new MapLibreMap({
         container,
-        style: basemapStyleUrl(themeRef.current),
-        transformStyle: basemapTransform(themeRef.current),
+        style: plainStyle(themeRef.current),
         bounds: CONTIGUOUS_US,
         fitBoundsOptions: { padding: 10 },
         attributionControl: false,
@@ -118,6 +127,7 @@ function MapCanvas(props: MapViewProps) {
       onSettledRef.current?.()
       return undefined
     }
+    narrowRef.current = container.clientWidth <= COMPACT_ATTRIBUTION_MAX_WIDTH
     instance.touchZoomRotate.disableRotation()
     const canvas = instance.getCanvas()
     canvas.setAttribute('role', 'application')
@@ -125,22 +135,43 @@ function MapCanvas(props: MapViewProps) {
     canvas.setAttribute('aria-label', 'Affordability map. The Area panel lists the same results as text.')
     instance.addControl(new AttributionControl(), 'bottom-right')
     // MapLibre opens the compact credit on first render, which wraps to two lines on a phone.
-    if (container.clientWidth <= COMPACT_ATTRIBUTION_MAX_WIDTH) {
+    if (narrowRef.current) {
       const credit = container.querySelector('.maplibregl-ctrl-attrib')
       credit?.removeAttribute('open')
       credit?.classList.remove('maplibregl-compact-show')
     }
     instance.addControl(new NavigationControl({ showCompass: false }), 'top-right')
 
+    let disposed = false
+    startBasemapRef.current = () => {
+      if (basemapRef.current !== 'pending' || disposed) return
+      const theme = themeRef.current
+      fetchBasemapStyle(basemapStyleUrl(theme)).then(
+        (style) => {
+          if (disposed) return
+          if (themeRef.current !== theme) {
+            startBasemapRef.current()
+            return
+          }
+          addBasemap(instance, style, theme, narrowRef.current)
+          setBasemap('on')
+        },
+        () => !disposed && setBasemap('failed'),
+      )
+    }
+
     instance.on('load', () => {
       addOverlay(instance, themeRef.current)
       interactionsRef.current = bindInteractions(instance, context)
       setMap(instance)
     })
-    instance.once('idle', () => onSettledRef.current?.())
     instance.on('moveend', () => setCamera({ zoom: instance.getZoom(), center: instance.getCenter().toArray().join(',') }))
+    instance.on('error', (event) => {
+      if ((event as { sourceId?: string }).sourceId === 'openmaptiles' && basemapRef.current === 'on') setTileTrouble(true)
+    })
 
     return () => {
+      disposed = true
       interactionsRef.current?.popup.remove()
       interactionsRef.current = null
       markerRef.current?.remove()
@@ -176,7 +207,7 @@ function MapCanvas(props: MapViewProps) {
     setVisible(map, ZIP_LAYERS, showZipLayers)
     // Hiding a layer under the cursor never fires mouseleave, so clear the hover state here.
     interactionsRef.current?.clearHover()
-  }, [map, showChoropleth, showZipLayers])
+  }, [map, showChoropleth, showZipLayers, basemap])
 
   useEffect(() => {
     if (map) setCommuteStyling(map, commute, theme)
@@ -185,11 +216,58 @@ function MapCanvas(props: MapViewProps) {
   useEffect(() => {
     if (!map || appliedTheme.current === theme) return
     appliedTheme.current = theme
-    swapBasemap(map, basemapStyleUrl(theme), theme)
+    swapBasemap(map, basemap === 'on' ? basemapStyleUrl(theme) : plainStyle(theme), theme, narrowRef.current)
     // A new style drops feature state and visibility, so the effects keyed on `map` run again once it has loaded.
     setMap(null)
     map.once('style.load', () => setMap(map))
-  }, [map, theme])
+  }, [map, theme, basemap])
+
+  const settle = useCallback(() => {
+    if (settledRef.current) return
+    settledRef.current = true
+    onSettledRef.current?.()
+  }, [])
+
+  // What the visitor is waiting to see: the layer the current view draws, once its data has been tiled.
+  // The placeholder steps aside then, without waiting for any basemap tile.
+  const awaited = showChoropleth ? (stateGeoJson ? SOURCE.states : null) : zctaGeoJson?.features.length ? SOURCE.zcta : null
+  useEffect(() => {
+    if (!map || settledRef.current) return
+    if (!awaited) {
+      // Nothing of ours to show yet, so the placeholder stays until the basemap has given the map something to draw.
+      if (basemap !== 'pending') map.once('idle', settle)
+      return () => { map.off('idle', settle) }
+    }
+    let frame = 0
+    const check = () => {
+      if (!map.getSource(awaited) || !map.isSourceLoaded(awaited)) return
+      map.off('sourcedata', check)
+      // One more frame, so the swap happens after the choropleth is painted and not merely tiled.
+      frame = requestAnimationFrame(() => { frame = requestAnimationFrame(settle) })
+    }
+    map.on('sourcedata', check)
+    check()
+    return () => {
+      map.off('sourcedata', check)
+      cancelAnimationFrame(frame)
+    }
+  }, [map, awaited, basemap, settle])
+
+  // The basemap waits for the camera to come to rest, so its low-zoom tiles are not fetched for a view about to change.
+  useEffect(() => {
+    if (!map || basemap !== 'pending') return
+    const wake = () => startBasemapRef.current()
+    if (!awaited) {
+      wake()
+      return
+    }
+    const cap = setTimeout(wake, BASEMAP_DEFER_CAP_MS)
+    map.once('idle', wake)
+    return () => {
+      clearTimeout(cap)
+      map.off('idle', wake)
+    }
+  }, [map, awaited, basemap])
 
   useEffect(() => {
     if (suppressPopup) interactionsRef.current?.popup.remove()
@@ -213,6 +291,7 @@ function MapCanvas(props: MapViewProps) {
         data-testid="map"
         data-map-ready={map !== null}
         data-view={view.kind}
+        data-basemap={basemap}
         data-polygon-count={zctaGeoJson?.features.length ?? 0}
         data-reach-count={reachable?.size ?? 0}
         data-field-count={fieldActive ? fieldEntries.length : 0}
@@ -221,6 +300,16 @@ function MapCanvas(props: MapViewProps) {
         data-inset-bottom={inset?.bottom ?? 0}
         data-inset-right={inset?.right ?? 0}
       />
+      {(basemap === 'failed' || tileTrouble) && (
+        <p
+          role="status"
+          data-testid="basemap-notice"
+          style={{ bottom: (inset?.bottom ?? 0) + 64 }}
+          className="pointer-events-none absolute left-3 z-10 max-w-[16rem] rounded-lg border border-gray-300 bg-white/95 px-2.5 py-1.5 text-xs text-gray-800 shadow-md"
+        >
+          {basemap === 'failed' ? 'Base map unavailable. Results are shown on a plain background.' : 'Some base map tiles could not load.'}
+        </p>
+      )}
       {mapError && (
         <div role="alert" className="absolute inset-0 flex items-center justify-center bg-gray-100 p-6 text-center text-sm text-gray-700">
           {mapError}

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { findWorkLocation, housingStore, joinNames, requestNational, requestSearch, requestStates, requestTiers } from '../housingData'
+import { findWorkLocation, housingStore, joinNames, requestNational, requestSearch, requestStates, requestTiers, retryFailedData } from '../housingData'
 import { readHousingData } from '../../data/housingFile'
 import { classifyEntries, groupByState, summarizeStates } from '../tiers'
 import { DEFAULT_AFFORDABILITY } from '../defaults'
@@ -63,6 +63,17 @@ describe('housing data store', () => {
     await requestStates(['CO'])
     expect(housingStore.getSnapshot().failed.has('state:CO')).toBe(true)
     expect(requested.filter((url) => /\/CO\./.test(url))).toHaveLength(1)
+  })
+
+  it('asks again for a failed file once told to, and clears the failure when it arrives', async () => {
+    installFetch(/\/CO\./)
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    await requestStates(['CO'])
+    installFetch()
+    await retryFailedData()
+    const snapshot = housingStore.getSnapshot()
+    expect(snapshot.failed.size).toBe(0)
+    expect(snapshot.shards.has('CO')).toBe(true)
   })
 
   it('computes national tier counts and the state ranking from the tier file alone, equal to those from every state file', async () => {

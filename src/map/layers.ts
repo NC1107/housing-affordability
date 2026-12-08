@@ -1,4 +1,4 @@
-import type { LayerSpecification, Map as MapLibreMap, SourceSpecification, TransformStyleFunction } from 'maplibre-gl'
+import type { LayerSpecification, Map as MapLibreMap, SourceSpecification, StyleSpecification, TransformStyleFunction } from 'maplibre-gl'
 import {
   STATE_FILL_OPACITY,
   STATE_LINE_WIDTH,
@@ -116,17 +116,80 @@ export function addOverlay(map: MapLibreMap, theme: MapTheme = 'light'): void {
   for (const layer of overlayLayers(theme)) map.addLayer(layer, before)
 }
 
-/** The dark basemap's labels are dim gray, which disappears against bright tier fills. */
-function brightenLabels(layers: LayerSpecification[]): LayerSpecification[] {
-  return layers.map((layer) =>
-    layer.type === 'symbol' && layer.layout && 'text-field' in layer.layout
-      ? { ...layer, paint: { ...layer.paint, 'text-color': '#e5e7eb', 'text-halo-color': '#0c0c0c', 'text-halo-width': 1.5 } }
-      : layer,
-  )
+const PLAIN_BACKGROUND: Record<MapTheme, string> = { light: '#f2f3f0', dark: '#111418' }
+export const PLAIN_BACKGROUND_LAYER = 'plain-background'
+
+/** A basemap-free style: the overlay draws on a flat background until (or unless) the real basemap arrives. */
+export function plainStyle(theme: MapTheme): StyleSpecification {
+  return {
+    version: 8,
+    sources: {},
+    layers: [{ id: PLAIN_BACKGROUND_LAYER, type: 'background', paint: { 'background-color': PLAIN_BACKGROUND[theme] } }],
+  }
 }
 
-export function basemapTransform(theme: MapTheme): TransformStyleFunction {
-  return (_previous, next) => (theme === 'dark' ? { ...next, layers: brightenLabels(next.layers) } : next)
+// Place labels thin out with zoom so a national or state view is not strewn with names across the fills.
+const LABEL_MIN_ZOOM: Record<string, number> = {
+  label_country_1: 5,
+  label_country_2: 5,
+  label_country_3: 5,
+  label_state: 6,
+  label_city_capital: 5,
+  label_city: 5,
+  label_town: 7,
+  label_village: 10,
+  label_other: 9,
+}
+// The natural-earth shading and the planet-scale vector tiles are the heaviest downloads and mean little on a phone.
+const NARROW_VECTOR_MIN_ZOOM = 4
+const SHADED_RELIEF_SOURCE = 'ne2_shaded'
+
+function tuneLabel(layer: LayerSpecification, theme: MapTheme): LayerSpecification {
+  if (layer.type !== 'symbol' || !layer.layout || !('text-field' in layer.layout)) return layer
+  const dark = theme === 'dark'
+  const minzoom = LABEL_MIN_ZOOM[layer.id]
+  return {
+    ...layer,
+    ...(minzoom === undefined ? {} : { minzoom }),
+    layout: { ...layer.layout, 'text-transform': 'none' },
+    paint: {
+      ...layer.paint,
+      ...(dark ? { 'text-color': '#e5e7eb' } : {}),
+      'text-halo-color': dark ? '#0c0c0c' : '#ffffff',
+      'text-halo-width': 2,
+    },
+  }
+}
+
+export function tuneBasemap(style: StyleSpecification, theme: MapTheme, narrow: boolean): StyleSpecification {
+  const sources = { ...style.sources }
+  if (narrow) {
+    delete sources[SHADED_RELIEF_SOURCE]
+    for (const [id, source] of Object.entries(sources)) {
+      if (source.type === 'vector') sources[id] = { ...source, minzoom: NARROW_VECTOR_MIN_ZOOM }
+    }
+  }
+  const layers = style.layers
+    .filter((layer) => !narrow || !('source' in layer) || layer.source !== SHADED_RELIEF_SOURCE)
+    .map((layer) => tuneLabel(layer, theme))
+  return { ...style, sources, layers }
+}
+
+export function basemapTransform(theme: MapTheme, narrow: boolean): TransformStyleFunction {
+  return (_previous, next) => tuneBasemap(next, theme, narrow)
+}
+
+/**
+ * Adds the basemap beneath and above the overlay without replacing the style, so the choropleth that is
+ * already drawn never blinks. Shapes go below the overlay and place labels above it, as in a single style.
+ */
+export function addBasemap(map: MapLibreMap, style: StyleSpecification, theme: MapTheme, narrow: boolean): void {
+  const tuned = tuneBasemap(style, theme, narrow)
+  for (const [id, source] of Object.entries(tuned.sources)) if (!map.getSource(id)) map.addSource(id, source)
+  if (tuned.glyphs) map.setGlyphs(tuned.glyphs)
+  if (typeof tuned.sprite === 'string') map.setSprite(tuned.sprite)
+  const anchor = overlayAnchorIndex(tuned.layers)
+  tuned.layers.forEach((layer, index) => map.addLayer(layer, index < anchor ? 'states-fill' : undefined))
 }
 
 const OVERLAY_SOURCE_IDS = Object.values(SOURCE) as string[]
@@ -135,11 +198,11 @@ const OVERLAY_SOURCE_IDS = Object.values(SOURCE) as string[]
  * Swaps the basemap in place. The overlay sources keep their data and the layers are rebuilt in the new
  * palette, so the camera and loaded ZIP shapes survive a theme change.
  */
-export function swapBasemap(map: MapLibreMap, styleUrl: string, theme: MapTheme): void {
-  map.setStyle(styleUrl, {
+export function swapBasemap(map: MapLibreMap, style: string | StyleSpecification, theme: MapTheme, narrow: boolean): void {
+  map.setStyle(style, {
     diff: false,
     transformStyle: (previous, incoming) => {
-      const next = basemapTransform(theme)(previous, incoming)
+      const next = basemapTransform(theme, narrow)(previous, incoming)
       const sources = { ...next.sources }
       for (const id of OVERLAY_SOURCE_IDS) if (previous?.sources[id]) sources[id] = previous.sources[id]
       const layers = [...next.layers]

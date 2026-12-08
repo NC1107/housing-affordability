@@ -82,16 +82,33 @@ async function fetchJson(key: string): Promise<unknown> {
   return res.json()
 }
 
-/** Runs one load at a time per key, records a failure instead of throwing, and never retries a failed key by itself. */
+/** Runs one load at a time per key and records a failure instead of throwing. A failed key waits for `retryFailedData`. */
 function once(key: string, load: () => Promise<void>): Promise<void> {
   const existing = pending.get(key)
   if (existing) return existing
+  if (snapshot.failed.has(key)) return Promise.resolve()
   const started = load().catch((error: unknown) => {
     console.warn(`Housing data "${key}" could not be loaded`, error)
+    pending.delete(key)
     update({ failed: new Set(snapshot.failed).add(key) })
   })
   pending.set(key, started)
   return started
+}
+
+/** Clears every recorded failure and asks for those files again; resolves once they have all settled. */
+export async function retryFailedData(): Promise<void> {
+  const keys = [...snapshot.failed]
+  if (keys.length === 0) return
+  update({ failed: new Set() })
+  const retries: Promise<void>[] = []
+  for (const key of keys) {
+    if (key === 'national') retries.push(requestNational())
+    else if (key === 'tiers') retries.push(requestTiers())
+    else if (key === 'search') retries.push(requestSearch())
+    else if (key.startsWith('state:')) retries.push(requestShard(key.slice('state:'.length)))
+  }
+  await Promise.all(retries)
 }
 
 export function requestNational(): Promise<void> {

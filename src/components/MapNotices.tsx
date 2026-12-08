@@ -2,12 +2,14 @@ interface MapNoticesProps {
   stateName: string | null
   onBackToStates: () => void
   message: string | null
+  /** When set, the message offers a button that asks for the failed data again. */
+  onRetry?: () => void
   /** A phone puts the legend chip in the top-right corner, so the notices stop short of it. */
   reserveLegend?: boolean
 }
 
 /** The breadcrumb and a toast under it. Neither sits where the area column or the sheet is. */
-export default function MapNotices({ stateName, onBackToStates, message, reserveLegend = false }: MapNoticesProps) {
+export default function MapNotices({ stateName, onBackToStates, message, onRetry, reserveLegend = false }: MapNoticesProps) {
   if (!stateName && !message) return null
   return (
     <div className={`pointer-events-none absolute left-3 top-3 z-10 flex flex-col items-start gap-2 ${reserveLegend ? 'right-32' : 'right-14'}`}>
@@ -30,6 +32,11 @@ export default function MapNotices({ stateName, onBackToStates, message, reserve
           className="max-w-sm rounded-xl border border-gray-300 bg-white/95 px-3 py-2 text-sm text-gray-900 shadow-lg"
         >
           {message}
+          {onRetry && (
+            <button type="button" onClick={onRetry} className="ctl pointer-events-auto mt-1 block rounded-md border border-gray-300 bg-white px-3 font-medium text-blue-800 hover:bg-gray-100">
+              Try again
+            </button>
+          )}
         </div>
       )}
     </div>

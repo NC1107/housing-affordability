@@ -21,7 +21,8 @@ import type { OnboardingAction, OnboardingResult } from './onboarding/Onboarding
 import type { AppProps } from './onboardingSlot'
 import { applyShareState, buildShareUrl, decodeShareState, describeShareContents, type ShareState } from '../utils/urlState'
 import { escapeOwnedElsewhere } from '../utils/escapeOwner'
-import { readCapturedSearch } from '../utils/capturedSearch'
+import { readCapturedSearch, reloadOnShareLink } from '../utils/capturedSearch'
+import { useDataRetry } from '../hooks/useDataRetry'
 import { formatCurrency, formatNumber } from '../utils/format'
 import { isTextEntry, trackInputModality } from '../utils/dom'
 import { stateName } from '../utils/stateNames'
@@ -96,6 +97,14 @@ const PUERTO_RICO_TAX_NOTE = 'Puerto Rico income tax is not modeled: take-home s
 function asStateCode(code: string | null | undefined): StateCode | null {
   return code && (STATE_CODES as readonly string[]).includes(code) ? (code as StateCode) : null
 }
+
+const DATA_FAILED_VERDICT = {
+  short: 'Housing data could not be loaded',
+  compact: 'Housing data could not be loaded',
+  headline: 'Housing data could not be loaded',
+  fit: 0,
+}
+const COMMUTE_META_RETRY_MS = [4000, 12000]
 
 export default function App(props: AppProps) {
   return (
@@ -253,13 +262,24 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     })
   }, [scopeEntries, scopeTiers, showUnaffordable, settledHasIncome])
 
+  useEffect(() => reloadOnShareLink(), [])
+  const retryData = useDataRetry(failed)
+
   useEffect(() => {
     let cancelled = false
-    void loadCommuteMeta().then((meta) => {
-      if (!cancelled) setCommuteAvailable(meta !== null)
-    })
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const ask = (delays: number[]) => {
+      void loadCommuteMeta().then((meta) => {
+        if (cancelled) return
+        setCommuteAvailable(meta !== null)
+        // A network failure is not cached, so a short pause then another ask can find the feature a blip had hidden.
+        if (meta === null && delays.length > 0) timer = setTimeout(() => ask(delays.slice(1)), delays[0])
+      })
+    }
+    ask(COMMUTE_META_RETRY_MS)
     return () => {
       cancelled = true
+      clearTimeout(timer)
     }
   }, [])
 
@@ -454,9 +474,9 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     async (zip: string) => {
       if (!(await loadCommuteMeta())) {
         setDroppedCommuteNotice(`This link filtered by drive time to ${zip}, but drive-time data is not available right now, so that filter was left off.`)
-        return null
+        return false
       }
-      return handleWorkZipSubmit(zip)
+      return (await handleWorkZipSubmit(zip)) === null
     },
     [handleWorkZipSubmit],
   )
@@ -643,7 +663,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   )
 
   const mapMessage = useMemo(() => {
-    if (dataFailed) return 'Housing data could not be loaded. Check your connection and reload the page.'
+    if (dataFailed) return 'Housing data could not be loaded. Check your connection and try again.'
     if (!searched) return null
     if (!hasIncome) return 'Enter your annual income to see which ZIPs fit your budget.'
     if (commuteActive && scopeEntries.length === 0) return `No ZIPs are within a ${settledMinutes} minute drive. Try a longer drive time.`
@@ -655,7 +675,9 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
 
   const verdict = useMemo(
     () =>
-      describeVerdict({
+      dataFailed && settledHasIncome
+        ? DATA_FAILED_VERDICT
+        : describeVerdict({
         hasIncome: settledHasIncome,
         loading: searching,
         tenure: settledInputs.tenure,
@@ -664,7 +686,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
         stretch: counts?.stretch ?? 0,
         scope: scopeText,
       }),
-    [settledHasIncome, searching, settledInputs.tenure, counts, scopeText],
+    [dataFailed, settledHasIncome, searching, settledInputs.tenure, counts, scopeText],
   )
   const peekLine = settledHasIncome && searched ? `${formatCurrency(settledInputs.annualIncome ?? 0)}: ${verdict.compact}` : verdict.compact
 
@@ -741,7 +763,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       onCommuteMinutes={handleCommuteMinutes}
       commuteLoading={work.commute.status === 'loading'}
       commuteMessage={commuteMessage ?? droppedCommuteNotice}
-      reachableCount={reachable ? (settledHasIncome ? scopeCounts.withData : scopeCounts.inArea) : null}
+      reachableCount={reachable && searched ? (settledHasIncome ? scopeCounts.withData : scopeCounts.inArea) : null}
       commuteAvailable={commuteAvailable}
       currentZip={currentZip}
       onCurrentZip={setCurrentZip}
@@ -872,6 +894,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
         stateName={selectedStateName && !commuteActive ? selectedStateName : null}
         onBackToStates={handleBackToStates}
         message={narrow && !hasIncome ? null : mapMessage}
+        onRetry={dataFailed ? retryData : undefined}
         reserveLegend={phoneLegend}
       />
       <div className={phoneLegend ? 'absolute right-3 top-3 z-10' : 'absolute bottom-3 left-3 z-10'}>

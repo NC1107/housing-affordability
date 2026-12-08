@@ -46,7 +46,11 @@ export function loadCommuteShard(workZip: string): Promise<CommuteShard | null> 
 }
 
 export function loadCommuteMeta(): Promise<CommuteMeta | null> {
-  metaPromise ??= fetchJson<CommuteMeta>(`${import.meta.env.BASE_URL}data/commute/meta.json`).catch(() => null)
+  // A missing file is an answer worth keeping; a network failure is not, so a later call asks again.
+  metaPromise ??= fetchJson<CommuteMeta>(`${import.meta.env.BASE_URL}data/commute/meta.json`).catch(() => {
+    metaPromise = null
+    return null
+  })
   return metaPromise
 }
 

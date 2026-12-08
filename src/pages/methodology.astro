@@ -4,7 +4,7 @@ import PageLayout from '../layouts/PageLayout.astro'
 
 <PageLayout
   title="Methodology"
-  description="How AffordZip turns income, debts and loan terms into a home price budget, and which taxes, insurance and data limits apply."
+  description="How AffordZip turns income, take-home pay, debts and loan terms into a comfortable budget and a lender maximum, and which taxes, insurance and data limits apply."
   path="/methodology"
 >
   <h1>Methodology</h1>
@@ -18,35 +18,88 @@ import PageLayout from '../layouts/PageLayout.astro'
     A lender will use your real credit, income documents and loan program, and may reach a different answer.
   </div>
 
-  <h2>The budget in one paragraph</h2>
+  <h2>Two budgets in one paragraph</h2>
   <p>
-    You enter an annual income, monthly debts, a down payment percentage, an interest rate and a loan term.
-    AffordZip finds the highest home price whose full monthly housing cost fits inside the front-end debt-to-income limit.
-    It then compares that to the typical home value in each ZIP code and colors the map.
+    You enter an annual income, filing status, state, monthly debts, a down payment percentage, an interest rate and a loan term.
+    AffordZip computes two monthly housing budgets.
+    The <strong>lender maximum</strong> comes from your gross income and debt-to-income limits, the way a mortgage lender underwrites.
+    The <strong>comfortable budget</strong> comes from your estimated take-home pay, because that is the money you actually spend.
+    Each ZIP is compared to both and colored on the map.
   </p>
 
-  <h2>Debt-to-income rules</h2>
+  <h2>The three tiers</h2>
+  <ul>
+    <li><strong>Affordable:</strong> total monthly housing cost is within the comfortable budget, 30 percent of take-home pay by default.</li>
+    <li><strong>Stretch:</strong> above the comfortable budget but within the lender maximum.</li>
+    <li><strong>Unaffordable:</strong> above the lender maximum.</li>
+  </ul>
+  <p>
+    Total housing cost means principal and interest, property tax, insurance, mortgage insurance and HOA dues for a purchase, and the rent for a rental.
+    Your other monthly debts are not counted in the comfortable budget, but they lower the lender maximum.
+    The comfortable budget is never allowed to exceed the lender maximum.
+    You can change the 30 percent under advanced settings.
+    Many planners suggest 30 percent of take-home pay or less, which usually sits well below what a lender would approve.
+  </p>
+
+  <h2>Lender maximum: debt-to-income rules</h2>
   <p>Debt-to-income (DTI) is the share of gross monthly income that goes to debt payments.</p>
   <ul>
-    <li>The default front-end limit is 28 percent of gross monthly income.</li>
-    <li>The default back-end limit is 36 percent of gross monthly income.</li>
-    <li>A ZIP is shown as affordable when the typical home there, plus your other monthly debts, fits under the front-end limit.</li>
-    <li>A ZIP is shown as a stretch when that total lands between the front-end and back-end limits.</li>
-    <li>A ZIP is shown as unaffordable when that total is above the back-end limit.</li>
+    <li>The default front-end limit is 28 percent of gross monthly income, applied to housing cost alone.</li>
+    <li>The default back-end limit is 36 percent of gross monthly income, applied to housing cost plus your other monthly debts.</li>
+    <li>The lender maximum is the highest housing cost that satisfies both limits.</li>
   </ul>
   <p>
     Other monthly debts are car loans, student loans, card minimums and similar payments.
-    The maximum price shown in the sidebar subtracts your monthly debts from the front-end budget before solving for a price.
-    You can change both limits under advanced settings.
+    The maximum price shown in the sidebar is the price whose full monthly cost equals the lender maximum.
+    The comfortable price is found the same way from the comfortable budget.
+    You can change both DTI limits under advanced settings.
     Lenders often allow higher ratios for some loan programs, so the defaults are a conservative guide and not a cutoff.
+  </p>
+
+  <h2>Take-home pay</h2>
+  <p>
+    Take-home pay is estimated for tax year 2026 from your income, filing status and state of residence.
+    It subtracts federal income tax, Social Security and Medicare, and state income tax.
+    The state defaults to your work ZIP code's state, or to the state you opened on the map, and you can choose another.
+    Until a state is known, the estimate leaves state income tax out and says so.
+  </p>
+  <p>The estimate is deliberately simple. It does not model:</p>
+  <ul>
+    <li>Local and city income taxes, such as New York City, Philadelphia, and many Ohio, Pennsylvania, Indiana, Maryland and Michigan localities.</li>
+    <li>Tax credits, including the child tax credit, the earned income credit and state personal exemption credits.</li>
+    <li>Itemized deductions, and the new 2026 federal deductions for tips, overtime, seniors and car loan interest.</li>
+    <li>Dependents, retirement contributions and health insurance premiums taken from your paycheck.</li>
+    <li>State disability or family leave payroll taxes, such as California SDI or Washington PFML.</li>
+    <li>Phase-outs of some state deductions and exemptions, and tax benefit recapture in Connecticut and New York.</li>
+  </ul>
+  <p>
+    Income is treated as wages for one earner, or a couple filing jointly, with no other income.
+    California and Massachusetts use 2025 state figures because their 2026 indexed amounts were not yet available.
+    Your real paycheck can differ by several hundred dollars a month.
+  </p>
+
+  <h2>Renting</h2>
+  <p>
+    Switch to rent and the same two budgets apply to the median rent in each ZIP.
+    A rent at or under the comfortable budget is affordable, a rent above it but within the lender-style limit is a stretch, and anything higher is unaffordable.
+    Landlords do not use the DTI limits exactly, so the lender-style limit is a rough guide for rent.
   </p>
 
   <h2>Optional spending check</h2>
   <p>
-    If you turn on monthly spending, AffordZip also checks what is left after housing, debts and spending.
-    It requires at least $500 a month to remain, a 15 percent cushion of gross income for an affordable rating and a 25 percent cushion for a stretch rating.
+    If you turn on monthly spending, AffordZip also checks what is left of your take-home pay after housing, debts and spending.
+    It requires at least $500 a month to remain, a 15 percent cushion of take-home pay for an affordable rating and a 25 percent cushion for a stretch rating.
     Ratings are lowered when the cushion is missing.
     This check never changes the maximum price, only the color of a ZIP.
+  </p>
+
+  <h2>Commute filter</h2>
+  <p>
+    Enter a work ZIP code, or click a ZIP on the map and choose Set as work ZIP, to keep only ZIPs you can drive from within 10 to 60 minutes.
+    The times are precomputed ahead of time from OpenStreetMap road data and are not calculated in your browser.
+    They are <strong>free-flow driving time without traffic</strong>, so rush-hour commutes take longer.
+    Each time runs between ZIP centers, so a home at the edge of a ZIP can be faster or slower than shown.
+    Times are available for driving only, and a work ZIP may be missing until its data has been generated.
   </p>
 
   <h2>Mortgage math</h2>
@@ -71,18 +124,15 @@ import PageLayout from '../layouts/PageLayout.astro'
     Because property tax and PMI grow with the price, the maximum price is found by repeated search rather than a closed formula.
   </p>
 
-  <h2>Income</h2>
-  <p>
-    The ratios above use gross income, as lenders do.
-    Income tax is not deducted, so the monthly budget is not a take-home pay budget.
-    A comfortable budget for your household may be lower than the lender-style limit.
-  </p>
-
   <h2>Home values and rents</h2>
   <p>
     Each ZIP uses a typical (median) home value and median rent from public survey data.
     See the <a href="/sources">sources page</a> for the datasets and when they were last refreshed.
     A median is not a listing, so individual homes in the same ZIP can cost far more or less.
+  </p>
+  <p>
+    Where the local price index is missing, a home value is estimated from a metro-wide or statewide price trend, and the tool says so.
+    The 5-year appreciation figure is hidden for those ZIPs because it is not specific to the ZIP, and a county trend is labeled as one.
   </p>
 
   <h2>Data lag</h2>

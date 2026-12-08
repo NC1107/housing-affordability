@@ -24,19 +24,20 @@ Find affordable homes nationwide based on your income and commute preferences.
 - Search affordable housing nationwide based on your annual income
 - Interactive state choropleth showing affordability percentages
 - Drill down by state to see detailed ZIP-level data
-- Color-coded affordability tiers (green = affordable, yellow = stretch, red = unaffordable)
+- Color-coded tiers: affordable (within 30% of take-home pay), stretch (above that but within the lender maximum), unaffordable (above the lender maximum)
+- Rent mode applies the same tiers to median rent
 
-**Commute-Based Search**
-- Enter a work address to see housing within your commute zone
-- Support for driving and public transit modes
-- Adjustable travel time (5-60 minutes)
-- Isochrone visualization showing reachable areas
+**Commute Filter**
+- Enter a work ZIP code, or click a ZIP on the map, to keep only ZIPs within a free-flow drive (10-60 minutes)
+- Drive times are precomputed static files (`npm run precompute-commute`), loaded lazily per work ZIP prefix
+- Free-flow time without traffic, so rush-hour commutes take longer
 
 **Affordability Calculator**
 - Comprehensive mortgage calculator with customizable parameters
 - Down payment percentage or dollar amount input
 - Interest rate, loan term, property tax, and insurance settings
-- DTI (debt-to-income) ratio calculations for lender approval
+- Take-home pay estimate from filing status and state of residence (2026 federal, FICA and state tax)
+- Comfortable budget on take-home pay plus a lender maximum from DTI (debt-to-income) ratios on gross income
 - Advanced settings for monthly debts, HOA fees, and discretionary spending
 
 **Housing Data**
@@ -44,12 +45,12 @@ Find affordable homes nationwide based on your income and commute preferences.
 - Median home values by ZIP (Census ACS, brought forward with the FHFA House Price Index)
 - Median gross rent and median household income by ZIP (Census ACS 5-year)
 - ZIP code boundaries (ZCTA) for all 50 states
+- Map tiles from OpenFreeMap (vector, no API key) rendered with MapLibre GL JS
 - Built only from public-domain U.S. government data
 
 **Mobile Responsive**
 - Optimized for phone and tablet access
 - Collapsible sidebar with touch-friendly controls
-- Works offline (except address search)
 
 ## Quick Start
 
@@ -57,7 +58,7 @@ Requires Node 22.23.4 or newer (see `.nvmrc`).
 
 ```bash
 npm install
-cp .env.example .env   # optional: Geoapify key and analytics slot
+cp .env.example .env   # optional: analytics slot
 npm run dev            # Astro dev server
 npm run build          # type check plus static build into dist/
 npm run preview        # serve dist/

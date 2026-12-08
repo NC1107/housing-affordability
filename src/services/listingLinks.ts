@@ -1,15 +1,42 @@
-export type HomeType = 'any' | 'house' | 'townhome' | 'condo'
+export type HomeType = 'house' | 'townhome' | 'condo' | 'multifamily' | 'land' | 'manufactured'
 export type ListingSite = 'zillow' | 'redfin' | 'realtor'
 
 export interface HomeSearchFilters {
   zip: string
-  homeType: HomeType
-  /** Null or 0 means no minimum. */
+  /** Empty means any type. */
+  homeTypes: ReadonlyArray<HomeType>
+  /** For every number below, null or 0 means no limit. */
   minBeds: number | null
-  /** Null or 0 means no minimum. */
+  maxBeds: number | null
   minBaths: number | null
-  /** Whole dollars, null means no cap. */
+  /** Whole dollars. */
+  minPrice: number | null
   maxPrice: number | null
+  minSqft: number | null
+  maxSqft: number | null
+  /** Lot size in square feet. */
+  minLotSqft: number | null
+  minGarage: number | null
+  minStories: number | null
+  minYearBuilt: number | null
+  /** Monthly dollars. */
+  maxHoa: number | null
+}
+
+export const NO_FILTERS: Omit<HomeSearchFilters, 'zip'> = {
+  homeTypes: [],
+  minBeds: null,
+  maxBeds: null,
+  minBaths: null,
+  minPrice: null,
+  maxPrice: null,
+  minSqft: null,
+  maxSqft: null,
+  minLotSqft: null,
+  minGarage: null,
+  minStories: null,
+  minYearBuilt: null,
+  maxHoa: null,
 }
 
 export const LISTING_SITES: ReadonlyArray<{ id: ListingSite; name: string }> = [
@@ -19,14 +46,33 @@ export const LISTING_SITES: ReadonlyArray<{ id: ListingSite; name: string }> = [
 ]
 
 export const HOME_TYPES: ReadonlyArray<{ id: HomeType; label: string }> = [
-  { id: 'any', label: 'Any type' },
   { id: 'house', label: 'House' },
-  { id: 'townhome', label: 'Townhome' },
+  { id: 'townhome', label: 'Townhouse' },
   { id: 'condo', label: 'Condo' },
+  { id: 'multifamily', label: 'Multi-family' },
+  { id: 'land', label: 'Land' },
+  { id: 'manufactured', label: 'Manufactured' },
 ]
 
-export const BED_OPTIONS = [0, 1, 2, 3, 4, 5] as const
-export const BATH_OPTIONS = [0, 1, 2, 3, 4] as const
+export const BED_OPTIONS = [1, 2, 3, 4, 5] as const
+export const BATH_OPTIONS = [1, 2, 3, 4] as const
+export const GARAGE_OPTIONS = [1, 2, 3] as const
+export const STORY_OPTIONS = [1, 2, 3] as const
+export const YEAR_BUILT_OPTIONS = [1960, 1980, 1990, 2000, 2010, 2020] as const
+export const HOA_OPTIONS = [100, 200, 300, 500] as const
+export const SQFT_OPTIONS = [1000, 1500, 2000, 2500, 3000, 4000, 5000] as const
+
+/** Lot sizes in the steps Redfin offers, so a chosen value is always one it accepts. */
+export const LOT_OPTIONS: ReadonlyArray<{ sqft: number; label: string; redfin: string }> = [
+  { sqft: 2000, label: '2,000 sq ft', redfin: '2000-sqft' },
+  { sqft: 4500, label: '4,500 sq ft', redfin: '4500-sqft' },
+  { sqft: 6500, label: '6,500 sq ft', redfin: '6500-sqft' },
+  { sqft: 8000, label: '8,000 sq ft', redfin: '8000-sqft' },
+  { sqft: 10890, label: '1/4 acre', redfin: '0.25-acre' },
+  { sqft: 21780, label: '1/2 acre', redfin: '0.5-acre' },
+  { sqft: 43560, label: '1 acre', redfin: '1-acre' },
+  { sqft: 87120, label: '2 acres', redfin: '2-acre' },
+]
 
 const MAX_PRICE_CAP = 100_000_000
 const PRICE_STEP = 1000
@@ -37,28 +83,58 @@ export function isValidZip(zip: string): boolean {
   return ZIP_PATTERN.test(zip)
 }
 
+export function isPositive(value: number | null): value is number {
+  return value !== null && Number.isFinite(value) && value > 0
+}
+
+/** True when a lower bound sits above its upper bound. */
+export function isRangeInverted(min: number | null, max: number | null): boolean {
+  return isPositive(min) && isPositive(max) && min > max
+}
+
 interface CleanFilters {
   zip: string
-  homeType: HomeType
+  types: HomeType[]
   minBeds: number
+  maxBeds: number
   minBaths: number
+  minPrice: number
   maxPrice: number
+  minSqft: number
+  maxSqft: number
+  minLotSqft: number
+  minGarage: number
+  minStories: number
+  minYearBuilt: number
+  maxHoa: number
 }
 
 // Sites want round numbers, and a rounded cap also reveals less about the exact budget.
 function clean(filters: HomeSearchFilters): CleanFilters {
-  const count = (value: number | null, max: number) =>
-    value !== null && Number.isFinite(value) ? Math.min(max, Math.max(0, Math.floor(value))) : 0
-  const price = filters.maxPrice !== null && Number.isFinite(filters.maxPrice) && filters.maxPrice > 0
-    ? Math.min(MAX_PRICE_CAP, Math.round(filters.maxPrice / PRICE_STEP) * PRICE_STEP)
-    : 0
-  return {
+  const whole = (value: number | null, max: number) => (isPositive(value) ? Math.min(max, Math.floor(value)) : 0)
+  const price = (value: number | null) =>
+    isPositive(value) ? Math.min(MAX_PRICE_CAP, Math.round(value / PRICE_STEP) * PRICE_STEP) : 0
+  const c: CleanFilters = {
     zip: filters.zip,
-    homeType: filters.homeType,
-    minBeds: count(filters.minBeds, 5),
-    minBaths: count(filters.minBaths, 4),
-    maxPrice: price,
+    types: HOME_TYPES.map((t) => t.id).filter((id) => filters.homeTypes.includes(id)),
+    minBeds: whole(filters.minBeds, 5),
+    maxBeds: whole(filters.maxBeds, 5),
+    minBaths: whole(filters.minBaths, 4),
+    minPrice: price(filters.minPrice),
+    maxPrice: price(filters.maxPrice),
+    minSqft: whole(filters.minSqft, 100_000),
+    maxSqft: whole(filters.maxSqft, 100_000),
+    minLotSqft: whole(filters.minLotSqft, 10_000_000),
+    minGarage: whole(filters.minGarage, 3),
+    minStories: whole(filters.minStories, 3),
+    minYearBuilt: whole(filters.minYearBuilt, 2100),
+    maxHoa: whole(filters.maxHoa, 100_000),
   }
+  // A max below its min can match nothing, so the max is dropped rather than sending an empty search.
+  if (c.maxBeds && c.minBeds > c.maxBeds) c.maxBeds = 0
+  if (c.maxPrice && c.minPrice > c.maxPrice) c.maxPrice = 0
+  if (c.maxSqft && c.minSqft > c.maxSqft) c.maxSqft = 0
+  return c
 }
 
 /** Search for the ZIP alone, used as the fallback when a site changes its filter format. */
@@ -79,8 +155,7 @@ export function buildListingUrl(site: ListingSite, filters: HomeSearchFilters): 
   const f = clean(filters)
   switch (site) {
     case 'zillow':
-      // A filtered Zillow URL needs Zillow's private region id to keep the ZIP, so without it Zillow searches the visitor's location instead.
-      return buildZipOnlyUrl('zillow', f.zip)
+      return zillowUrl(f)
     case 'redfin':
       return redfinUrl(f)
     case 'realtor':
@@ -92,39 +167,117 @@ function assertZip(zip: string): void {
   if (!isValidZip(zip)) throw new Error(`Invalid ZIP: ${zip}`)
 }
 
-const REDFIN_TYPES: Record<Exclude<HomeType, 'any'>, string> = {
+const ZILLOW_TYPE_KEYS: Record<HomeType, string> = {
+  house: 'sf',
+  townhome: 'tow',
+  condo: 'con',
+  multifamily: 'mf',
+  land: 'land',
+  manufactured: 'manu',
+}
+
+interface Range {
+  min?: number
+  max?: number
+}
+
+function range(min: number, max: number): Range | null {
+  if (min <= 0 && max <= 0) return null
+  return { ...(min > 0 ? { min } : {}), ...(max > 0 ? { max } : {}) }
+}
+
+// The ZIP only survives in searchQueryState via usersSearchTerm; adding mapBounds or a region makes Zillow drop it.
+function zillowUrl(f: CleanFilters): string {
+  const filterState: Record<string, unknown> = {}
+  const price = range(f.minPrice, f.maxPrice)
+  if (price) filterState.price = price
+  const beds = range(f.minBeds, f.maxBeds)
+  if (beds) filterState.beds = beds
+  const baths = range(f.minBaths, 0)
+  if (baths) filterState.baths = baths
+  if (f.types.length > 0) {
+    for (const id of Object.keys(ZILLOW_TYPE_KEYS) as HomeType[]) {
+      filterState[ZILLOW_TYPE_KEYS[id]] = { value: f.types.includes(id) }
+    }
+    filterState.apa = { value: false }
+  }
+  const base = buildZipOnlyUrl('zillow', f.zip)
+  if (Object.keys(filterState).length === 0) return base
+  const state = { pagination: {}, usersSearchTerm: f.zip, filterState, isListVisible: true }
+  return `https://www.zillow.com/homes/for_sale/${f.zip}_rb/?searchQueryState=${encodeURIComponent(JSON.stringify(state))}`
+}
+
+/** Types Redfin has no filter value for are left out of its URL. */
+const REDFIN_TYPES: Partial<Record<HomeType, string>> = {
   house: 'house',
   townhome: 'townhouse',
   condo: 'condo',
+  multifamily: 'multifamily',
+  land: 'land',
+}
+
+const REALTOR_TYPES: Record<HomeType, string> = {
+  house: 'single-family-home',
+  townhome: 'townhomes',
+  condo: 'condos',
+  multifamily: 'multi-family-home',
+  land: 'land',
+  manufactured: 'mfd-mobile-home',
+}
+
+function compact(value: number, unit: number, suffix: string): string {
+  return `${Number((value / unit).toFixed(3))}${suffix}`
 }
 
 function redfinPrice(price: number): string {
-  if (price >= 1_000_000) return `${price / 1_000_000}M`
-  return `${price / 1000}k`
+  return price >= 1_000_000 ? compact(price, 1_000_000, 'M') : compact(price, 1000, 'k')
+}
+
+function redfinSqft(sqft: number): string {
+  return sqft >= 1000 ? `${compact(sqft, 1000, 'k')}-sqft` : `${sqft}-sqft`
+}
+
+function redfinLot(sqft: number): string {
+  const match = LOT_OPTIONS.find((o) => o.sqft === sqft)
+  return match ? match.redfin : `${sqft}-sqft`
 }
 
 function redfinUrl(f: CleanFilters): string {
   const parts: string[] = []
-  if (f.homeType !== 'any') parts.push(`property-type=${REDFIN_TYPES[f.homeType]}`)
+  const types = f.types.map((t) => REDFIN_TYPES[t]).filter((t): t is string => Boolean(t))
+  if (types.length > 0) parts.push(`property-type=${types.join('+')}`)
+  if (f.minPrice > 0) parts.push(`min-price=${redfinPrice(f.minPrice)}`)
   if (f.maxPrice > 0) parts.push(`max-price=${redfinPrice(f.maxPrice)}`)
   if (f.minBeds > 0) parts.push(`min-beds=${f.minBeds}`)
+  if (f.maxBeds > 0) parts.push(`max-beds=${f.maxBeds}`)
   if (f.minBaths > 0) parts.push(`min-baths=${f.minBaths}`)
+  if (f.minSqft > 0) parts.push(`min-sqft=${redfinSqft(f.minSqft)}`)
+  if (f.maxSqft > 0) parts.push(`max-sqft=${redfinSqft(f.maxSqft)}`)
+  if (f.minLotSqft > 0) parts.push(`min-lot-size=${redfinLot(f.minLotSqft)}`)
+  if (f.minGarage > 0) parts.push(`num-garage-spots=${f.minGarage}`)
+  if (f.minStories > 0) parts.push(`min-stories=${f.minStories}`)
+  if (f.minYearBuilt > 0) parts.push(`min-year-built=${f.minYearBuilt}`)
+  if (f.maxHoa > 0) parts.push(`max-hoa=${f.maxHoa}`)
   const base = buildZipOnlyUrl('redfin', f.zip)
   return parts.length === 0 ? base : `${base}/filter/${parts.join(',')}`
 }
 
-const REALTOR_TYPES: Record<Exclude<HomeType, 'any'>, string> = {
-  house: 'single-family-home',
-  townhome: 'townhomes',
-  condo: 'condos',
+function realtorRange(name: string, min: number, max: number): string | null {
+  if (min > 0 && max > 0) return `${name}-${min}-${max}`
+  if (max > 0) return `${name}-na-${max}`
+  if (min > 0) return name === 'price' ? `${name}-${min}-na` : `${name}-${min}`
+  return null
 }
 
+// Only filters with a known Realtor.com path format are sent, so a wrong guess cannot break the search.
 function realtorUrl(f: CleanFilters): string {
   const segments: string[] = []
-  if (f.homeType !== 'any') segments.push(`type-${REALTOR_TYPES[f.homeType]}`)
-  if (f.minBeds > 0) segments.push(`beds-${f.minBeds}`)
+  if (f.types.length > 0) segments.push(`type-${f.types.map((t) => REALTOR_TYPES[t]).join(',')}`)
+  const beds = realtorRange('beds', f.minBeds, f.maxBeds)
+  if (beds) segments.push(beds)
   if (f.minBaths > 0) segments.push(`baths-${f.minBaths}`)
-  if (f.maxPrice > 0) segments.push(`price-na-${f.maxPrice}`)
+  const price = realtorRange('price', f.minPrice, f.maxPrice)
+  if (price) segments.push(price)
   const base = buildZipOnlyUrl('realtor', f.zip)
   return segments.length === 0 ? base : `${base}/${segments.join('/')}`
 }

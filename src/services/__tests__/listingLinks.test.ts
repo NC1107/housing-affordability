@@ -1,7 +1,13 @@
 import { describe, it, expect } from 'vitest'
-import { buildListingUrl, buildZipOnlyUrl, defaultMaxPrice, isValidZip, type HomeSearchFilters } from '../listingLinks'
+import { NO_FILTERS, buildListingUrl, buildZipOnlyUrl, defaultMaxPrice, isRangeInverted, isValidZip, type HomeSearchFilters } from '../listingLinks'
 
-const base: HomeSearchFilters = { zip: '80202', homeType: 'any', minBeds: null, minBaths: null, maxPrice: null }
+const base: HomeSearchFilters = { zip: '80202', ...NO_FILTERS }
+const with_ = (patch: Partial<HomeSearchFilters>): HomeSearchFilters => ({ ...base, ...patch })
+
+function zillowState(url: string): { filterState: Record<string, unknown> } & Record<string, unknown> {
+  const raw = new URL(url).searchParams.get('searchQueryState')
+  return JSON.parse(raw!)
+}
 
 describe('ZIP-only fallback', () => {
   it('builds a plain search for each site', () => {
@@ -26,56 +32,153 @@ describe('ZIP-only fallback', () => {
 })
 
 describe('Redfin', () => {
-  it('matches the format verified in a real browser', () => {
-    const url = buildListingUrl('redfin', { zip: '80202', homeType: 'house', minBeds: 3, minBaths: 2, maxPrice: 500_000 })
+  it('matches the format confirmed by the owner', () => {
+    const url = buildListingUrl('redfin', with_({ homeTypes: ['house'], minBeds: 3, minBaths: 2, maxPrice: 500_000 }))
     expect(url).toBe('https://www.redfin.com/zipcode/80202/filter/property-type=house,max-price=500k,min-beds=3,min-baths=2')
   })
 
-  it('writes millions with an M suffix', () => {
-    expect(buildListingUrl('redfin', { ...base, maxPrice: 1_250_000, minBeds: 4, minBaths: 3 })).toBe(
-      'https://www.redfin.com/zipcode/80202/filter/max-price=1.25M,min-beds=4,min-baths=3',
+  it('joins several property types with a plus', () => {
+    expect(buildListingUrl('redfin', with_({ homeTypes: ['townhome', 'house', 'multifamily', 'land', 'condo'] }))).toBe(
+      'https://www.redfin.com/zipcode/80202/filter/property-type=house+townhouse+condo+multifamily+land',
     )
-    expect(buildListingUrl('redfin', { ...base, maxPrice: 2_000_000 })).toContain('max-price=2M')
   })
 
-  it('maps townhome and condo', () => {
-    expect(buildListingUrl('redfin', { ...base, homeType: 'townhome' })).toContain('property-type=townhouse')
-    expect(buildListingUrl('redfin', { ...base, homeType: 'condo' })).toContain('property-type=condo')
+  it('leaves Manufactured out because Redfin has no filter value for it', () => {
+    expect(buildListingUrl('redfin', with_({ homeTypes: ['manufactured'] }))).toBe(buildZipOnlyUrl('redfin', '80202'))
+    expect(buildListingUrl('redfin', with_({ homeTypes: ['house', 'manufactured'] }))).toBe('https://www.redfin.com/zipcode/80202/filter/property-type=house')
+  })
+
+  it('writes ranges, millions and the More filters', () => {
+    expect(
+      buildListingUrl(
+        'redfin',
+        with_({
+          homeTypes: ['house', 'townhome'],
+          minBeds: 2,
+          maxBeds: 4,
+          minBaths: 1,
+          minPrice: 150_000,
+          maxPrice: 1_250_000,
+          minSqft: 1500,
+          maxSqft: 3000,
+          minLotSqft: 10890,
+          minGarage: 2,
+          minStories: 2,
+          minYearBuilt: 1990,
+          maxHoa: 200,
+        }),
+      ),
+    ).toBe(
+      'https://www.redfin.com/zipcode/80202/filter/property-type=house+townhouse,min-price=150k,max-price=1.25M,min-beds=2,max-beds=4,min-baths=1,min-sqft=1.5k-sqft,max-sqft=3k-sqft,min-lot-size=0.25-acre,num-garage-spots=2,min-stories=2,min-year-built=1990,max-hoa=200',
+    )
+    expect(buildListingUrl('redfin', with_({ maxPrice: 2_000_000 }))).toContain('max-price=2M')
   })
 })
 
 describe('Realtor.com', () => {
   it('puts each filter in its own path segment', () => {
-    const url = buildListingUrl('realtor', { zip: '80202', homeType: 'house', minBeds: 3, minBaths: 2, maxPrice: 500_000 })
+    const url = buildListingUrl('realtor', with_({ homeTypes: ['house'], minBeds: 3, minBaths: 2, maxPrice: 500_000 }))
     expect(url).toBe('https://www.realtor.com/realestateandhomes-search/80202/type-single-family-home/beds-3/baths-2/price-na-500000')
   })
 
-  it('maps townhome and condo and skips type for any', () => {
-    expect(buildListingUrl('realtor', { ...base, homeType: 'townhome', maxPrice: 300_000 })).toBe(
-      'https://www.realtor.com/realestateandhomes-search/80202/type-townhomes/price-na-300000',
+  it('joins several types with a comma and skips type when none is chosen', () => {
+    expect(buildListingUrl('realtor', with_({ homeTypes: ['townhome', 'house'], maxPrice: 300_000 }))).toBe(
+      'https://www.realtor.com/realestateandhomes-search/80202/type-single-family-home,townhomes/price-na-300000',
     )
-    expect(buildListingUrl('realtor', { ...base, homeType: 'condo', minBeds: 1 })).toContain('/type-condos/beds-1')
-    expect(buildListingUrl('realtor', { ...base, minBeds: 2 })).not.toContain('type-')
+    expect(buildListingUrl('realtor', with_({ homeTypes: ['condo'], minBeds: 1 }))).toContain('/type-condos/beds-1')
+    expect(buildListingUrl('realtor', with_({ minBeds: 2 }))).not.toContain('type-')
+  })
+
+  it('writes beds and price ranges', () => {
+    expect(buildListingUrl('realtor', with_({ minBeds: 2, maxBeds: 4, minPrice: 100_000, maxPrice: 410_000 }))).toBe(
+      'https://www.realtor.com/realestateandhomes-search/80202/beds-2-4/price-100000-410000',
+    )
+    expect(buildListingUrl('realtor', with_({ maxBeds: 3, minPrice: 100_000 }))).toBe(
+      'https://www.realtor.com/realestateandhomes-search/80202/beds-na-3/price-100000-na',
+    )
+  })
+
+  it('ignores the More filters', () => {
+    const more = with_({ minSqft: 1500, maxSqft: 3000, minLotSqft: 10890, minGarage: 2, minStories: 2, minYearBuilt: 1990, maxHoa: 200 })
+    expect(buildListingUrl('realtor', more)).toBe(buildZipOnlyUrl('realtor', '80202'))
   })
 })
 
 describe('Zillow', () => {
-  it('opens the ZIP alone even with filters, because filtered URLs lose the ZIP', () => {
-    const url = buildListingUrl('zillow', { zip: '80202', homeType: 'house', minBeds: 3, minBaths: 2, maxPrice: 500_000 })
-    expect(url).toBe('https://www.zillow.com/homes/80202_rb/')
+  it('opens the ZIP alone when no filter is set', () => {
+    expect(buildListingUrl('zillow', base)).toBe('https://www.zillow.com/homes/80202_rb/')
+  })
+
+  it('carries filters in searchQueryState keyed on the ZIP search term, never mapBounds', () => {
+    const url = buildListingUrl('zillow', with_({ homeTypes: ['house'], minBeds: 2, minBaths: 1, maxPrice: 410_000 }))
+    expect(url.startsWith('https://www.zillow.com/homes/for_sale/80202_rb/?searchQueryState=%7B')).toBe(true)
+    expect(zillowState(url)).toEqual({
+      pagination: {},
+      usersSearchTerm: '80202',
+      filterState: {
+        price: { max: 410_000 },
+        beds: { min: 2 },
+        baths: { min: 1 },
+        sf: { value: true },
+        tow: { value: false },
+        con: { value: false },
+        mf: { value: false },
+        land: { value: false },
+        manu: { value: false },
+        apa: { value: false },
+      },
+      isListVisible: true,
+    })
+    expect(url).not.toContain('mapBounds')
+    expect(url).not.toContain('regionSelection')
+  })
+
+  it('selects several types, writes ranges and sets no type keys for any type', () => {
+    const state = zillowState(
+      buildListingUrl('zillow', with_({ homeTypes: ['townhome', 'manufactured'], minBeds: 2, maxBeds: 4, minPrice: 100_000, maxPrice: 410_000 })),
+    )
+    expect(state.filterState).toMatchObject({
+      price: { min: 100_000, max: 410_000 },
+      beds: { min: 2, max: 4 },
+      tow: { value: true },
+      manu: { value: true },
+      sf: { value: false },
+    })
+    const anyType = zillowState(buildListingUrl('zillow', with_({ minBeds: 3 })))
+    expect(Object.keys(anyType.filterState)).toEqual(['beds'])
+  })
+
+  it('ignores the More filters', () => {
+    const more = with_({ minSqft: 1500, minLotSqft: 10890, minGarage: 2, minStories: 2, minYearBuilt: 1990, maxHoa: 200 })
+    expect(buildListingUrl('zillow', more)).toBe(buildZipOnlyUrl('zillow', '80202'))
   })
 })
+
 describe('filter cleaning', () => {
   it('rounds the price to the nearest thousand and ignores junk numbers', () => {
-    expect(buildListingUrl('realtor', { ...base, maxPrice: 487_320 })).toContain('price-na-487000')
-    expect(buildListingUrl('realtor', { ...base, maxPrice: -5 })).toBe(buildZipOnlyUrl('realtor', '80202'))
-    expect(buildListingUrl('realtor', { ...base, maxPrice: Number.NaN })).toBe(buildZipOnlyUrl('realtor', '80202'))
-    expect(buildListingUrl('realtor', { ...base, minBeds: 0, minBaths: 0 })).toBe(buildZipOnlyUrl('realtor', '80202'))
+    expect(buildListingUrl('realtor', with_({ maxPrice: 487_320 }))).toContain('price-na-487000')
+    expect(buildListingUrl('realtor', with_({ maxPrice: -5 }))).toBe(buildZipOnlyUrl('realtor', '80202'))
+    expect(buildListingUrl('realtor', with_({ maxPrice: Number.NaN }))).toBe(buildZipOnlyUrl('realtor', '80202'))
+    expect(buildListingUrl('realtor', with_({ minBeds: 0, minBaths: 0 }))).toBe(buildZipOnlyUrl('realtor', '80202'))
   })
 
   it('caps counts and price', () => {
-    expect(buildListingUrl('redfin', { ...base, minBeds: 99, minBaths: 99 })).toContain('min-beds=5,min-baths=4')
-    expect(buildListingUrl('realtor', { ...base, maxPrice: 9e12 })).toContain('price-na-100000000')
+    expect(buildListingUrl('redfin', with_({ minBeds: 99, minBaths: 99 }))).toContain('min-beds=5,min-baths=4')
+    expect(buildListingUrl('realtor', with_({ maxPrice: 9e12 }))).toContain('price-na-100000000')
+  })
+
+  it('drops a max that is below its min on every site', () => {
+    const inverted = with_({ minBeds: 4, maxBeds: 2, minPrice: 500_000, maxPrice: 300_000, minSqft: 3000, maxSqft: 1000 })
+    expect(buildListingUrl('redfin', inverted)).toBe('https://www.redfin.com/zipcode/80202/filter/min-price=500k,min-beds=4,min-sqft=3k-sqft')
+    expect(buildListingUrl('realtor', inverted)).toBe('https://www.realtor.com/realestateandhomes-search/80202/beds-4/price-500000-na')
+    expect(zillowState(buildListingUrl('zillow', inverted)).filterState).toEqual({ price: { min: 500_000 }, beds: { min: 4 } })
+  })
+
+  it('detects inverted ranges', () => {
+    expect(isRangeInverted(4, 2)).toBe(true)
+    expect(isRangeInverted(2, 2)).toBe(false)
+    expect(isRangeInverted(null, 2)).toBe(false)
+    expect(isRangeInverted(3, 0)).toBe(false)
   })
 })
 

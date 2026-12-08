@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import Chevron from '../Chevron'
 import type { AffordabilityInputs, WorkLocation } from '../../types'
 import type { HousingBudget } from '../../services/budget'
 import type { LocalCosts } from '../../services/localCosts'
@@ -119,7 +120,7 @@ export function TakeHomeCard({ budget }: { budget: HousingBudget | null }) {
         className="touch-target mt-1 inline-flex items-center gap-1 rounded text-xs font-medium text-blue-700 hover:text-blue-900"
       >
         {open ? 'Hide' : 'Show'} tax breakdown
-        <span aria-hidden="true">{open ? '▲' : '▼'}</span>
+        <Chevron direction={open ? 'up' : 'down'} />
       </button>
       {open && (
         <dl className="mt-1 space-y-0.5 text-xs text-gray-700">
@@ -232,7 +233,7 @@ export default function YouPanel(props: YouPanelProps) {
           className="touch-target inline-flex items-center gap-1 rounded text-sm font-medium text-blue-700 hover:text-blue-900"
         >
           {advanced ? 'Hide' : 'Show'} Advanced Settings
-          <span aria-hidden="true">{advanced ? '▲' : '▼'}</span>
+          <Chevron direction={advanced ? 'up' : 'down'} />
         </button>
         {advanced && (
           <div className="mt-2">

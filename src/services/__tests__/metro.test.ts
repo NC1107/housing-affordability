@@ -3,7 +3,7 @@ import { getHousingBudget } from '../budget'
 import { calculateFullMonthlyPayment, getAffordabilityTier } from '../mortgage'
 import { incomeNeeded, makeMetroInputs, median, nearestMetros, summarizeMetro, type MetroZip, type TierSide } from '../metro'
 import { computeMetroInsights } from '../metroInsights'
-import { describeLocalCosts, describeLowest, describeOwnership, describeSpread, describeTierSide, formatShare } from '../metroCopy'
+import { describeLocalCosts, describeLowest, describeOwnership, describeSpread, describeCoverage, describeTierSide, formatShare, propertyTaxLabel } from '../metroCopy'
 
 const zips: MetroZip[] = [
   { zip: '80001', name: 'Alpha, TX', medianHomeValue: 120_000, medianRent: 900 },
@@ -68,6 +68,13 @@ describe('summarizeMetro', () => {
     expect(summary.medianHomeValue).toBe(300_000)
     expect(summary.medianRent).toBe(1300)
     expect(summary.zipCount).toBe(6)
+  })
+
+  it('names how many of the ZIPs have a home value and how many have a rent, so every denominator on the page can be explained', () => {
+    expect(summary.buyZipCount).toBe(5)
+    expect(summary.rentZipCount).toBe(5)
+    expect(summary.incomes[0].buy.total).toBe(summary.buyZipCount)
+    expect(summary.incomes[0].rent.total).toBe(summary.rentZipCount)
   })
 })
 
@@ -145,6 +152,11 @@ describe('nearestMetros', () => {
 })
 
 describe('copy', () => {
+  it('describes the ZIP denominators in one sentence', () => {
+    expect(describeCoverage({ zipCount: 87, buyZipCount: 86, rentZipCount: 79 })).toBe('87 ZIPs have housing data: 86 with a home value and 79 with a rent. Buying tables count the 86, renting tables the 79.')
+    expect(describeCoverage({ zipCount: 40, buyZipCount: 40, rentZipCount: 40 })).toBe('All 40 ZIPs have both a home value and a rent.')
+  })
+
   const cheapest = { zip: '80001', name: 'Alpha, TX', value: 120_000 }
   const side = (over: Partial<TierSide>): TierSide => ({
     total: 10,
@@ -238,6 +250,17 @@ describe('metro data quality and local costs', () => {
     }
   })
 
+  it('never names a 55+ community as the cheapest ZIP, as with Crestwood Village in the New York metro', () => {
+    const withRetirement: MetroZip[] = [
+      { zip: '8', name: 'Crestwood Village, NJ', medianHomeValue: 90_000, medianRent: 900, quality: 128, propertyTaxRate: 1.5, annualInsurance: 2864 },
+      ...mixed,
+    ]
+    const result = summarizeMetro(withRetirement, 'TX')
+    expect(result.cheapestZips.map((z) => z.zip)).toEqual(['3', '4'])
+    expect(result.finding.cheapest?.zip).toBe('3')
+    expect(result.incomes[0].buy.total).toBe(5)
+  })
+
   it('still counts flagged ZIPs in the tier totals', () => {
     expect(summary.incomes[0].buy.total).toBe(4)
   })
@@ -312,6 +335,20 @@ describe('metro pages and bounded or implausible figures', () => {
     const insights = computeMetroInsights(lower, 'FL')
     expect(insights.tax.medianIsLowerBound).toBe(true)
     expect(describeLocalCosts('Test metro', insights, null, [])).toContain('at least 1.65%')
+  })
+
+  it('says estimated where a published county rate replaced the floor, and never writes "at at least"', () => {
+    const estimated = set.map((z) => ({ ...z, quality: (z.quality ?? 0) | 64 }))
+    const insights = computeMetroInsights(estimated, 'FL')
+    expect(insights.tax.estimatedZips).toBe(set.length)
+    expect(insights.tax.medianIsLowerBound).toBe(false)
+    const text = describeLocalCosts('Test metro', insights, null, [])
+    expect(text).toContain('about 1.65%')
+    expect(text).toContain('estimated from published county tax data')
+    expect(propertyTaxLabel(1.89, true)).toBe('Property tax, at least 1.89%')
+    expect(propertyTaxLabel(1.1, false)).toBe('Property tax at 1.10%')
+    expect(propertyTaxLabel(2.23, false, true)).toBe('Property tax at about 2.23%')
+    expect(propertyTaxLabel(1.89, true)).not.toContain('at at')
   })
 
   it('notes that rents include utilities and prices a married couple separately', () => {

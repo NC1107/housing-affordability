@@ -23,6 +23,10 @@ export interface DataSource {
  * MAX_MARGIN_SHARE of the estimate, or the figure is implausibly far below its county's median;
  * the top-coded bits mean the survey only reports "or more". TAX_RATE_LOWER_BOUND means the
  * county's median real estate tax is top-coded at TOP_CODED_TAX, so the rate shown is a floor.
+ * TAX_RATE_ESTIMATED means that floor was replaced by an estimate from published county rates.
+ * RETIREMENT_AGE means the ZIP's median age is high enough that it is a retirement or 55+ community,
+ * whose prices say little about the housing a typical buyer would find there.
+ * LOCAL_INCOME_TAX means the ZIP's county levies an income tax of its own that the take-home figure leaves out.
  */
 export const QUALITY = {
   LOW_VALUE_PRECISION: 1,
@@ -31,10 +35,22 @@ export const QUALITY = {
   VALUE_TOP_CODED: 8,
   RENT_TOP_CODED: 16,
   TAX_RATE_LOWER_BOUND: 32,
+  TAX_RATE_ESTIMATED: 64,
+  RETIREMENT_AGE: 128,
+  LOCAL_INCOME_TAX: 256,
 } as const
 
 export const MAX_MARGIN_SHARE = 0.3
 export const MIN_POPULATION = 500
+
+/**
+ * A median home value that rests on fewer owner-occupied homes than this is too thin to trust: the
+ * 5-year survey samples a handful of homes (20006 in Washington, DC has 43 owner-occupied homes).
+ */
+export const MIN_OWNER_OCCUPIED_HOMES = 100
+
+/** Median age at which a ZIP is a retirement or 55+ community; Sun City AZ is 72, The Villages FL 75, Crestwood NJ 68. */
+export const RETIREMENT_MEDIAN_AGE = 65
 
 /** ACS reports home values at or above this as "$2,000,000+" and rents at or above this as "$3,500+". */
 export const TOP_CODED_HOME_VALUE = 2_000_001
@@ -66,6 +82,19 @@ export function isReliable(quality: number | undefined, kind: QualityKind): bool
 
 export function isTaxRateLowerBound(quality: number | undefined): boolean {
   return ((quality ?? 0) & QUALITY.TAX_RATE_LOWER_BOUND) !== 0
+}
+
+export function isTaxRateEstimated(quality: number | undefined): boolean {
+  return ((quality ?? 0) & QUALITY.TAX_RATE_ESTIMATED) !== 0
+}
+
+export function isLocalIncomeTaxZip(quality: number | undefined): boolean {
+  return ((quality ?? 0) & QUALITY.LOCAL_INCOME_TAX) !== 0
+}
+
+/** True for ZIPs that must not be named as the cheapest or best pick because their housing is mostly age-restricted. */
+export function isRetirementCommunity(quality: number | undefined): boolean {
+  return ((quality ?? 0) & QUALITY.RETIREMENT_AGE) !== 0
 }
 
 export function isTopCoded(quality: number | undefined, kind: QualityKind): boolean {

@@ -1,6 +1,11 @@
-import type { StateCode } from './tax'
+import { STATE_CODES, type StateCode } from './tax'
 
 export type TaxStateSource = 'chosen' | 'current-zip' | 'viewing' | 'work-zip'
+
+/** Narrows a free-form two-letter code from the data to a state the tax tables cover. */
+export function toStateCode(code: string | null | undefined): StateCode | null {
+  return (STATE_CODES as readonly string[]).includes(code ?? '') ? (code as StateCode) : null
+}
 
 export interface TaxStateChoice {
   state: StateCode

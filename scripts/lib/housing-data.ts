@@ -3,7 +3,9 @@ import {
   APPRECIATION_YEARS,
   HPI_LEVELS,
   MAX_MARGIN_SHARE,
+  MIN_OWNER_OCCUPIED_HOMES,
   MIN_POPULATION,
+  RETIREMENT_MEDIAN_AGE,
   QUALITY,
   TOP_CODED_HOME_VALUE,
   TOP_CODED_HOME_VALUE_SHOWN,
@@ -19,8 +21,9 @@ import {
   type HpiLevel,
   type RentAdjustment,
 } from '../../src/shared/dataContract'
+import { hasLocalIncomeTax } from '../../src/services/tax/localTax'
 import { rentFactorForState } from './cpi'
-import { NEW_BUYER_COUNTY_RULES, NEW_BUYER_STATE_RULES, newBuyerRate, topCodedEstimate } from './newBuyerTax'
+import { NEW_BUYER_COUNTY_RULES, NEW_BUYER_PLACE_RULES, NEW_BUYER_STATE_RULES, newBuyerRate, topCodedEstimate, type RateTrend } from './newBuyerTax'
 import { STATE_BY_FIPS } from './stateFips'
 
 export const ACS_VARIABLES = {
@@ -30,6 +33,8 @@ export const ACS_VARIABLES = {
   rentMoe: 'B25064_001M',
   medianHouseholdIncome: 'B19013_001E',
   population: 'B01003_001E',
+  ownerOccupiedHomes: 'B25003_E002',
+  medianAge: 'B01002_E001',
 } as const
 
 /** Plausible effective property tax rates in percent; anything outside is a data artifact of tiny samples. */
@@ -38,7 +43,9 @@ const MAX_TAX_RATE = 4
 
 export type AcsField = keyof typeof ACS_VARIABLES
 
-export type AcsRecord = Record<AcsField, number | null>
+type OptionalAcsField = 'ownerOccupiedHomes' | 'medianAge'
+
+export type AcsRecord = Record<Exclude<AcsField, OptionalAcsField>, number | null> & Partial<Record<OptionalAcsField, number | null>>
 
 export interface HpiSeries {
   [year: number]: number
@@ -48,6 +55,8 @@ export interface Placement {
   state: string
   countyFips: string
   name?: string
+  /** The incorporated place or CDP, or the county when the ZIP lies outside every place, so a ZIP is never listed by number alone. */
+  placeFips?: string
 }
 
 export type HpiIndex = Record<HpiLevel, Map<string, HpiSeries>>
@@ -105,14 +114,15 @@ export const GEO_PREFIX = {
  * Parses an ACS table-based summary file ("GEO_ID|B25077_E001|B25077_M001") and keeps the
  * first estimate and its margin of error for rows whose GEO_ID starts with the prefix.
  */
-export function parseAcsBulkGeos(text: string, geoPrefix: string): Map<string, AcsEstimate> {
+export function parseAcsBulkGeos(text: string, geoPrefix: string, variable = 0): Map<string, AcsEstimate> {
+  const column = 1 + variable * 2
   const result = new Map<string, AcsEstimate>()
   const lines = text.split(/\r?\n/)
   for (let i = 1; i < lines.length; i++) {
     const line = lines[i]
     if (!line.startsWith(geoPrefix)) continue
-    const [geoId, estimate, moe] = line.split('|')
-    result.set(geoId.slice(geoPrefix.length), { estimate: parseAcsNumber(estimate), moe: parseAcsNumber(moe) })
+    const cells = line.split('|')
+    result.set(cells[0].slice(geoPrefix.length), { estimate: parseAcsNumber(cells[column]), moe: parseAcsNumber(cells[column + 1]) })
   }
   return result
 }
@@ -143,7 +153,30 @@ export interface TaxRates {
   state: Map<string, number>
   /** Counties whose median tax is top-coded, so the rate is a floor. */
   lowerBoundCounties: Set<string>
+  /** Top-coded counties where a published rate replaced the floor, so the rate is an estimate. */
+  estimatedCounties: Set<string>
+  /** Census place GEOID to rate, for cities that are their own taxing unit. */
+  place: Map<string, number>
   national: number
+}
+
+/** Brings a county's published rate forward with its FHFA price index; years and series come from the pipeline. */
+export interface TaxTrendInput {
+  latestYear: number
+  countyHpi: Map<string, HpiSeries>
+}
+
+function rateTrend(input: TaxTrendInput | undefined, fips: string): RateTrend | undefined {
+  const series = input?.countyHpi.get(fips)
+  if (!input || !series) return undefined
+  return {
+    latestYear: input.latestYear,
+    valueGrowthSince: (year) => {
+      const base = series[year]
+      const latest = series[input.latestYear]
+      return base && latest ? latest / base : undefined
+    },
+  }
 }
 
 function withNewBuyerFloor(rate: number | null, rule: Parameters<typeof newBuyerRate>[0] | undefined, medianValue: number | null | undefined): number | null {
@@ -153,9 +186,10 @@ function withNewBuyerFloor(rate: number | null, rule: Parameters<typeof newBuyer
 }
 
 /** County and state effective rates from B25103 (taxes) and B25077 (values) summary rows. */
-export function buildTaxRates(taxes: Map<string, AcsEstimate>, values: Map<string, AcsEstimate>, stateTaxes: Map<string, AcsEstimate>, stateValues: Map<string, AcsEstimate>, national: number): TaxRates {
+export function buildTaxRates(taxes: Map<string, AcsEstimate>, values: Map<string, AcsEstimate>, stateTaxes: Map<string, AcsEstimate>, stateValues: Map<string, AcsEstimate>, national: number, trend?: TaxTrendInput): TaxRates {
   const county = new Map<string, number>()
   const lowerBoundCounties = new Set<string>()
+  const estimatedCounties = new Set<string>()
   for (const fips of new Set([...taxes.keys(), ...Object.keys(NEW_BUYER_COUNTY_RULES)])) {
     const abbr = stateAbbrForFips(fips)
     if (!abbr) continue
@@ -163,9 +197,13 @@ export function buildTaxRates(taxes: Map<string, AcsEstimate>, values: Map<strin
     const medianValue = values.get(fips)?.estimate
     let rate = effectiveTaxRate(tax, medianValue)
     if (tax !== null && tax !== undefined && tax >= TOP_CODED_TAX) {
-      lowerBoundCounties.add(fips)
-      const estimate = topCodedEstimate(fips, medianValue)
-      if (estimate !== undefined) rate = Math.max(rate ?? 0, estimate)
+      const estimate = topCodedEstimate(fips, medianValue, rateTrend(trend, fips))
+      if (estimate !== undefined && estimate > (rate ?? 0)) {
+        rate = estimate
+        estimatedCounties.add(fips)
+      } else {
+        lowerBoundCounties.add(fips)
+      }
     }
     rate = withNewBuyerFloor(rate, NEW_BUYER_COUNTY_RULES[fips] ?? NEW_BUYER_STATE_RULES[abbr], medianValue)
     if (rate !== null) county.set(fips, rate)
@@ -177,7 +215,12 @@ export function buildTaxRates(taxes: Map<string, AcsEstimate>, values: Map<strin
     const rate = withNewBuyerFloor(effectiveTaxRate(stateTaxes.get(fips)?.estimate, stateValues.get(fips)?.estimate), NEW_BUYER_STATE_RULES[abbr], stateValues.get(fips)?.estimate)
     if (rate !== null) state.set(abbr, rate)
   }
-  return { county, state, lowerBoundCounties, national }
+  const place = new Map<string, number>()
+  for (const [placeFips, rule] of Object.entries(NEW_BUYER_PLACE_RULES)) {
+    const rate = newBuyerRate(rule, values.get(rule.county)?.estimate)
+    if (rate !== undefined) place.set(placeFips, rate)
+  }
+  return { county, state, lowerBoundCounties, estimatedCounties, place, national }
 }
 
 export function mergeAcsFields(
@@ -329,12 +372,14 @@ export function largestPartByZip(rows: RelationshipRow[]): Map<string, Relations
   return best
 }
 
-const PLACE_SUFFIX = /\s+(city|town|village|borough|municipality|CDP|zona urbana|comunidad|city and borough|urban county|metropolitan government.*|consolidated government.*|unified government.*|\(balance\))$/i
+const BALANCE_SUFFIX = /\s+\(balance\)$/
+const GOVERNMENT_SUFFIX = /\s+(?:(?:metropolitan|metro|consolidated|unified) government|urban county|city and borough)$/
+const PLACE_SUFFIX = /\s+(?:city|town|village|borough|municipality|CDP|zona urbana|comunidad)$/
 
+/** Removes the Census legal-status word once. Census writes it in lower case, so a name that is itself "... City" keeps it, as Carson City NV does with no suffix at all. */
 export function cleanPlaceName(namelsad: string): string {
-  let name = namelsad.trim()
-  for (let i = 0; i < 2; i++) name = name.replace(PLACE_SUFFIX, '')
-  return name
+  const name = namelsad.trim().replace(BALANCE_SUFFIX, '')
+  return GOVERNMENT_SUFFIX.test(name) ? name.replace(GOVERNMENT_SUFFIX, '') : name.replace(PLACE_SUFFIX, '')
 }
 
 /**
@@ -361,7 +406,8 @@ export function buildPlacements(countyText: string, placeText: string): Map<stri
     placements.set(zip, {
       state,
       countyFips: county.geoid,
-      ...(place && placeState ? { name: `${cleanPlaceName(place.name)}, ${placeState}` } : {}),
+      name: place && placeState ? `${cleanPlaceName(place.name)}, ${placeState}` : `${county.name}, ${state}`,
+      ...(place && placeState ? { placeFips: place.geoid } : {}),
     })
   }
   return placements
@@ -433,7 +479,7 @@ export function buildHousingRecords(input: BuildInput): HousingRecord[] {
     const quality = qualityBits(values, placement ? {
       value: countyMedians?.value.get(placement.countyFips),
       rent: countyMedians?.rent.get(placement.countyFips),
-    } : undefined) | (placement && taxRates?.lowerBoundCounties.has(placement.countyFips) ? QUALITY.TAX_RATE_LOWER_BOUND : 0)
+    } : undefined) | taxRateBits(taxRates, placement)
     let homeValue = values.medianHomeValue
     if (quality & QUALITY.VALUE_TOP_CODED) {
       homeValue = TOP_CODED_HOME_VALUE_SHOWN
@@ -447,9 +493,7 @@ export function buildHousingRecords(input: BuildInput): HousingRecord[] {
       : values.medianRent !== null && rentAdjustment
         ? Math.round(values.medianRent * rentFactorForState(rentAdjustment, placement?.state))
         : values.medianRent
-    const taxRate = placement
-      ? taxRates?.county.get(placement.countyFips) ?? taxRates?.state.get(placement.state)
-      : undefined
+    const taxRate = placement ? propertyTaxRate(taxRates, placement) : undefined
 
     records.push({
       ...base,
@@ -465,6 +509,20 @@ export function buildHousingRecords(input: BuildInput): HousingRecord[] {
   return records
 }
 
+function propertyTaxRate(taxRates: TaxRates | undefined, placement: Placement): number | undefined {
+  const base = taxRates?.county.get(placement.countyFips) ?? taxRates?.state.get(placement.state)
+  const city = placement.placeFips ? taxRates?.place.get(placement.placeFips) : undefined
+  return city === undefined ? base : Math.max(base ?? 0, city)
+}
+
+function taxRateBits(taxRates: TaxRates | undefined, placement: Placement | undefined): number {
+  if (!placement) return 0
+  const localTax = hasLocalIncomeTax(placement.countyFips) ? QUALITY.LOCAL_INCOME_TAX : 0
+  if (!taxRates) return localTax
+  if (taxRates.estimatedCounties.has(placement.countyFips)) return localTax | QUALITY.TAX_RATE_ESTIMATED
+  return localTax | (taxRates.lowerBoundCounties.has(placement.countyFips) ? QUALITY.TAX_RATE_LOWER_BOUND : 0)
+}
+
 function uncertain(estimate: number | null, moe: number | null): boolean {
   return estimate !== null && moe !== null && estimate > 0 && moe / estimate > MAX_MARGIN_SHARE
 }
@@ -477,12 +535,17 @@ export interface CountyBenchmark {
 /** Flags figures the survey cannot pin down: wide margins of error, tiny populations, top-coded values, and values far below the county. */
 export function qualityBits(values: AcsRecord, county?: CountyBenchmark): number {
   let bits = 0
-  if (uncertain(values.medianHomeValue, values.homeValueMoe) || topCodedAgainstIncome(values) || implausiblyLow(values.medianHomeValue, MIN_PLAUSIBLE_HOME_VALUE, MIN_SHARE_OF_COUNTY_VALUE, county?.value)) bits |= QUALITY.LOW_VALUE_PRECISION
+  if (uncertain(values.medianHomeValue, values.homeValueMoe) || thinOwnerBase(values) || topCodedAgainstIncome(values) || implausiblyLow(values.medianHomeValue, MIN_PLAUSIBLE_HOME_VALUE, MIN_SHARE_OF_COUNTY_VALUE, county?.value)) bits |= QUALITY.LOW_VALUE_PRECISION
   if (uncertain(values.medianRent, values.rentMoe) || implausiblyLow(values.medianRent, MIN_PLAUSIBLE_RENT, MIN_SHARE_OF_COUNTY_RENT, county?.rent)) bits |= QUALITY.LOW_RENT_PRECISION
   if (values.population !== null && values.population < MIN_POPULATION) bits |= QUALITY.TINY_POPULATION
+  if (values.medianAge != null && values.medianAge >= RETIREMENT_MEDIAN_AGE) bits |= QUALITY.RETIREMENT_AGE
   if (values.medianHomeValue !== null && values.medianHomeValue >= TOP_CODED_HOME_VALUE) bits |= QUALITY.VALUE_TOP_CODED
   if (values.medianRent !== null && values.medianRent >= TOP_CODED_RENT) bits |= QUALITY.RENT_TOP_CODED
   return bits
+}
+
+function thinOwnerBase(values: AcsRecord): boolean {
+  return values.medianHomeValue !== null && values.ownerOccupiedHomes != null && values.ownerOccupiedHomes < MIN_OWNER_OCCUPIED_HOMES
 }
 
 function topCodedAgainstIncome(values: AcsRecord): boolean {

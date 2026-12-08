@@ -1,7 +1,7 @@
 ---
 import PageLayout from '../layouts/PageLayout.astro'
 import { readDataMeta } from '../data/dataMeta'
-import { NEW_BUYER_COUNTY_RULES, NEW_BUYER_NO_ADJUSTMENT, NEW_BUYER_STATE_RULES, TOP_CODED_TAX_ESTIMATES } from '../../scripts/lib/newBuyerTax'
+import { NEW_BUYER_COUNTY_RULES, NEW_BUYER_NO_ADJUSTMENT, NEW_BUYER_PLACE_RULES, NEW_BUYER_STATE_RULES, TOP_CODED_TAX_ESTIMATES } from '../../scripts/lib/newBuyerTax'
 import { STATE_NAMES } from '../utils/stateNames'
 
 const meta = readDataMeta()
@@ -10,6 +10,10 @@ const insurance = meta.localCosts?.insuranceSource
 const newBuyerStates = Object.entries(NEW_BUYER_STATE_RULES)
 const miamiDade = NEW_BUYER_COUNTY_RULES['12086']
 const texasRule = NEW_BUYER_COUNTY_RULES['48201']
+const marylandRule = NEW_BUYER_COUNTY_RULES['24510']
+const michiganCities = Object.values(NEW_BUYER_PLACE_RULES).filter((rule) => rule.place.endsWith('MI'))
+const michiganCitySource = michiganCities[0].source
+const miamiCity = NEW_BUYER_PLACE_RULES['1245000']
 const topCodedSources = [...new Set(Object.values(TOP_CODED_TAX_ESTIMATES).map((estimate) => estimate.source))]
 const percent = (factor: number) => `${((factor - 1) * 100).toFixed(1)} percent`
 ---
@@ -93,7 +97,7 @@ const percent = (factor: number) => `${((factor - 1) * 100).toFixed(1)} percent`
   </p>
   <p>The estimate is deliberately simple. It does not model:</p>
   <ul>
-    <li>Local and city income taxes, such as New York City, Philadelphia, and many Ohio, Pennsylvania, Indiana, Maryland and Michigan localities.</li>
+    <li>Local and city income taxes, such as New York City, Philadelphia, and many Ohio, Pennsylvania, Indiana, Maryland and Michigan localities. Take-home pay leaves them out. ZIPs in Maryland and New York City are flagged because their county or city levies one (Maryland counties 2.25% to 3.3% of taxable income, New York City 3.1% to 3.9%), and the estimate for a county is available in the code as a note, not subtracted from take-home pay.</li>
     <li>Tax credits, including the child tax credit, the earned income credit and state personal exemption credits.</li>
     <li>Itemized deductions, and the new 2026 federal deductions for tips, overtime, seniors and car loan interest.</li>
     <li>Dependents, retirement contributions and health insurance premiums taken from your paycheck.</li>
@@ -182,7 +186,18 @@ const percent = (factor: number) => `${((factor - 1) * 100).toFixed(1)} percent`
       <strong>Miami-Dade County.</strong>
       {' '}{miamiDade.note}
       {' '}Source: {miamiDade.source}.
-      The rate is {miamiDade.mills} mills on the value above the $50,000 homestead exemption, about 1.6 percent for a typical Miami home, against under 1 percent in the survey.
+      The rate is {miamiDade.mills} mills on the value above the $50,000 homestead exemption, about 1.7 percent for a typical Miami-Dade home, against under 1 percent in the survey. The City of Miami levies {miamiCity.mills?.toFixed(2)} mills, which puts a Miami home near 1.8 percent.
+    </li>
+    <li>
+      <strong>Maryland.</strong>
+      {' '}{marylandRule.note}
+      {' '}The rule applies to every county and Baltimore City, where the county rate of 2.248 per $100 plus the State rate makes 2.36 percent.
+      {' '}Source: {marylandRule.source}.
+    </li>
+    <li>
+      <strong>Michigan cities with their own high millage.</strong>
+      {' '}{michiganCities.map((rule) => rule.place.replace(', MI', '')).join(', ')} levy their own city and school millage on top of the county's, so a homestead there pays 52 to 75 mills (3.4 percent of market value in Detroit) rather than the 35.18-mill state average.
+      {' '}Source: {michiganCitySource}.
     </li>
     <li>
       <strong>Large Texas counties.</strong>
@@ -199,9 +214,14 @@ const percent = (factor: number) => `${((factor - 1) * 100).toFixed(1)} percent`
   </ul>
   <p>
     The survey also stops its median tax at $10,000.
-    In the counties where it does, the rate is shown as "at least" and raised to an estimate from published county data: New Jersey counties use the 2024 average residential tax bill over the county median home value, and Westchester, Suffolk, Rockland and Putnam counties in New York use the state's overall full-value tax rate.
+    In the counties where it does, the survey rate is only a floor and reads "at least".
+    Where published county data gives a higher figure the rate is replaced by that estimate and reads "about":
+    New Jersey counties use the 2024 average residential tax bill over the county median home value (a mean bill over a median value, so slightly high),
+    and Westchester, Suffolk, Rockland and Putnam counties in New York use the State's overall full-value tax rate for 2021, the latest published.
+    Those New York counties tax all property classes at one rate, so the overall rate is what a homeowner pays.
+    The 2021 rate is brought to the present by letting the levy grow 2 percent a year, the most the tax cap allows, and dividing by the growth of the county's home prices.
     Sources: {topCodedSources.join('; ')}.
-    Nassau County, Manhattan, Marin and Santa Clara counties and Falls Church keep the survey floor, so their real tax is higher than shown.
+    Nassau County taxes homes as a separate class and the State says it cannot publish a class rate for the county, so Nassau, like Manhattan, Marin and Santa Clara counties and Falls Church, keeps the survey floor and its real tax is higher than shown.
   </p>
   <p>
     Insurance is the {insurance ? insurance.year : ''} NAIC statewide average and has not been brought forward, so current premiums are probably higher, most of all where they have risen fastest.

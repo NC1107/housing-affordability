@@ -56,4 +56,26 @@ test.describe('Metro pages', () => {
     const rail = await page.locator('aside[aria-label="Search homes"]').boundingBox()
     expect(rail!.x).toBeGreaterThan(main!.x + main!.width)
   })
+  test('place names keep City and the page explains its denominators', async ({ page }) => {
+    await page.goto('/metro/kansas-city-mo')
+    await expect(page.locator('main')).toContainText('Kansas City, MO')
+    await expect(page.locator('main')).not.toContainText(/Kansas, MO \d/)
+    await expect(page.getByText(/ZIPs have housing data: \d+ with a home value and \d+ with a rent|All \d+ ZIPs have both/)).toBeVisible()
+    await expect(page.locator('main')).not.toContainText('Prices run from')
+    await expect(page.locator('main')).not.toContainText(/at at least/)
+  })
+
+  test('map links keep the cash, debts, rent and work ZIP the visitor entered', async ({ page }) => {
+    await page.addInitScript(() => sessionStorage.setItem('affordzip:session-inputs', 'inc=78000&fst=OH&cash=25000&debt=350&rent=1400&work=43215&mins=30&cp=30&dp=20&cc=3&dti=43&rate=6.5&term=30'))
+    await page.goto('/metro/denver-co')
+    for (const link of await page.locator('a[data-tool-link]').all()) {
+      const params = new URLSearchParams(new URL((await link.getAttribute('href'))!, 'http://localhost').hash.slice(1))
+      expect(params.get('cash')).toBe('25000')
+      expect(params.get('debt')).toBe('350')
+      expect(params.get('rent')).toBe('1400')
+      expect(params.get('work')).toBe('43215')
+      expect(params.get('state')).toBe('CO')
+      expect(params.get('fst')).toBe('OH')
+    }
+  })
 })

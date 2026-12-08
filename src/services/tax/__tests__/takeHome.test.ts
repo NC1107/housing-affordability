@@ -209,6 +209,15 @@ describe('state income tax', () => {
     )
   })
 
+  it('DC head of household $165,000: taxable 142,500 = 400 + 1,800 + 1,300 + 7,012.50 = 10,512.50 (OTR notice for 2026: deduction 22,500, rates over 60,000 at 8.5%)', () => {
+    expect(estimate(165_000, 'head_of_household', 'DC').state).toBe(10_512.5)
+  })
+
+  it('DC single and joint use the District deductions of 15,000 and 30,000, not the federal ones', () => {
+    expect(estimate(100_000, 'single', 'DC').state).toBe(400 + 1_800 + 1_300 + (85_000 - 60_000) * 0.085)
+    expect(estimate(200_000, 'married_joint', 'DC').state).toBe(400 + 1_800 + 1_300 + (170_000 - 60_000) * 0.085)
+  })
+
   it('married_joint uses the joint schedule at the state level: Georgia $75,000 = (75,000 - 24,000) x 5.19% = 2,646.90', () => {
     expect(estimate(75_000, 'married_joint', 'GA').state).toBe(2_646.9)
   })

@@ -4,7 +4,7 @@ import { calculateFullMonthlyPayment, getAffordabilityTier, getRentTier } from '
 import { getHousingBudget } from './budget'
 import { DEFAULT_AFFORDABILITY } from './defaults'
 import { effectiveCosts, FALLBACK_LOCAL_COSTS, type LocalCosts } from './localCosts'
-import { isReliable, isTopCoded } from '../shared/dataContract'
+import { isReliable, isRetirementCommunity, isTopCoded } from '../shared/dataContract'
 import type { FilingStatus } from './tax'
 
 export const METRO_INCOMES = [50_000, 75_000, 100_000, 150_000] as const
@@ -93,7 +93,12 @@ export interface Finding {
 
 export interface MetroSummary {
   state: StateCode
+  /** ZIPs in the metro with a home value or a rent. */
   zipCount: number
+  /** ZIPs with a home value, the denominator of every buying figure. */
+  buyZipCount: number
+  /** ZIPs with a rent, the denominator of every renting figure. */
+  rentZipCount: number
   medianHomeValue: number | null
   medianRent: number | null
   incomes: IncomeSummary[]
@@ -177,7 +182,7 @@ function toPicks(zips: MetroZip[], field: 'medianHomeValue' | 'medianRent'): Can
         value,
         costs: { propertyTaxRate: zip.propertyTaxRate, annualInsurance: zip.annualInsurance, quality: zip.quality },
         topCoded: isTopCoded(zip.quality, kind),
-        reliable: isReliable(zip.quality, kind),
+        reliable: isReliable(zip.quality, kind) && !(kind === 'value' && isRetirementCommunity(zip.quality)),
       })
     }
   }
@@ -272,6 +277,8 @@ export function summarizeMetro(zips: MetroZip[], state: StateCode): MetroSummary
   return {
     state,
     zipCount: zips.length,
+    buyZipCount: buyPicks.length,
+    rentZipCount: rentPicks.length,
     medianHomeValue,
     medianRent,
     incomes,

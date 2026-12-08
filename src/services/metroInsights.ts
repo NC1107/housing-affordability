@@ -2,7 +2,7 @@ import type { StateCode } from './tax'
 import { calculateFullMonthlyPayment, type PaymentBreakdown } from './mortgage'
 import { FALLBACK_LOCAL_COSTS, type LocalCosts } from './localCosts'
 import { makeMetroInputs, median, type MetroZip, type ZipPick } from './metro'
-import { isReliable, isTaxRateLowerBound, isTopCoded } from '../shared/dataContract'
+import { isReliable, isTaxRateEstimated, isTaxRateLowerBound, isTopCoded } from '../shared/dataContract'
 
 /** Bands of ZIP home value as a share of the metro median, so every metro is read on the same scale. */
 const VALUE_BANDS = [
@@ -48,6 +48,10 @@ export interface MetroInsights {
     lowerBoundZips: number
     /** True when most ZIPs are such, so the metro's typical rate is itself a floor. */
     medianIsLowerBound: boolean
+    /** ZIPs whose rate is an estimate from published county data rather than the survey. */
+    estimatedZips: number
+    /** True when most ZIPs are such, so the metro's typical rate is an estimate. */
+    medianIsEstimated: boolean
   }
   insurance: { min: number; median: number; max: number }
   /** Ownership against rent at the metro median, with this metro's tax and insurance. */
@@ -141,6 +145,8 @@ export function computeMetroInsights(zips: MetroZip[], state: StateCode): MetroI
       annualOnMedianHome: medianValue === null ? null : (medianValue * typical.propertyTaxRate) / 100,
       lowerBoundZips: zips.filter((zip) => isTaxRateLowerBound(zip.quality)).length,
       medianIsLowerBound: zips.length > 0 && zips.filter((zip) => isTaxRateLowerBound(zip.quality)).length * 2 >= zips.length,
+      estimatedZips: zips.filter((zip) => isTaxRateEstimated(zip.quality)).length,
+      medianIsEstimated: zips.length > 0 && zips.filter((zip) => isTaxRateEstimated(zip.quality)).length * 2 >= zips.length,
     },
     insurance: { min: premiums[0] ?? typical.annualInsurance, median: typical.annualInsurance, max: premiums[premiums.length - 1] ?? typical.annualInsurance },
     ownership: {

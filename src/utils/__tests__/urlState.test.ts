@@ -100,6 +100,24 @@ describe('share URL state', () => {
     expect(text).not.toContain('83,210')
   })
 
+  it('only says a figure was rounded when rounding changed it', () => {
+    const exact = describeShareContents({ ...base, income: 78_000, cash: 25_000, currentRent: 1_400, monthlyDebts: 350 })
+    expect(exact).toContain('income $78,000,')
+    expect(exact).toContain('cash $25,000,')
+    expect(exact).not.toContain('rounded to $1,000')
+    expect(exact).toContain('debts $350 a month')
+    expect(describeShareContents({ ...base, income: 78_400 })).toContain('income $78,000 (rounded to $1,000)')
+  })
+
+  it('carries the ZIPs being compared, capped and validated, and mentions them in the confirmation', () => {
+    const state: ShareState = { ...base, compare: ['20006', '20745', 'abcde', '20006', '30301', '30302', '30303', '30304'] }
+    const decoded = decodeShareState(encodeShareState(state), defaults)
+    expect(decoded.compare).toEqual(['20006', '20745', '30301', '30302'])
+    expect(describeShareContents(state)).toContain('4 ZIPs to compare')
+    expect(new URLSearchParams(encodeShareState(base)).has('cmp')).toBe(false)
+    expect(decodeShareState(encodeShareState(base), defaults).compare).toBeUndefined()
+  })
+
   it('never contains the exact income', () => {
     expect(encodeShareState(base)).not.toContain('83210')
   })

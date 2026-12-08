@@ -34,7 +34,12 @@ export interface ShareState {
   view: ShareView | null
   state: string | null
   zip: string | null
+  /** ZIPs picked for the compare tab, in the order picked. */
+  compare?: string[]
 }
+
+/** The compare tab holds at most this many ZIPs, so a link cannot carry more. */
+export const MAX_COMPARED_ZIPS = 4
 
 export const INCOME_STEP = 1000
 export const CASH_STEP = 1000
@@ -92,6 +97,11 @@ function parseZip(raw: string | null): string | null {
   return raw && /^\d{5}$/.test(raw) ? raw : null
 }
 
+function parseZipList(raw: string | null): string[] {
+  const zips = (raw ?? '').split(',').flatMap((zip) => parseZip(zip) ?? [])
+  return [...new Set(zips)].slice(0, MAX_COMPARED_ZIPS)
+}
+
 /** Accepts the fragment form ("inc=1&...") and the older query form ("?inc=1&..."). */
 export function decodeShareState(search: string, defaults: AffordabilityInputs): ShareState {
   const params = new URLSearchParams(search)
@@ -114,6 +124,7 @@ export function decodeShareState(search: string, defaults: AffordabilityInputs):
   const maxPrice = parseNumber(params.get('max'))
   const spending = parseNumber(params.get('spend'))
 
+  const compare = parseZipList(params.get('cmp'))
   const view = params.get('view')
   const filing = params.get('fil')
 
@@ -144,6 +155,7 @@ export function decodeShareState(search: string, defaults: AffordabilityInputs):
     view: view === 'nationwide' || view === 'state' || view === 'zip' ? view : null,
     state: parseStateCode(params.get('state'), MAP_STATES),
     zip: parseZip(params.get('zip')),
+    ...(compare.length > 0 ? { compare } : {}),
   }
 }
 
@@ -188,6 +200,8 @@ export function encodeShareState(state: ShareState): string {
     if (stateCode) params.set('state', stateCode)
     if (state.view === 'zip' && zip) params.set('zip', zip)
   }
+  const compare = parseZipList((state.compare ?? []).join(','))
+  if (compare.length > 0) params.set('cmp', compare.join(','))
   return params.toString()
 }
 
@@ -220,10 +234,11 @@ export function applyShareState(base: AffordabilityInputs, shared: ShareState): 
 /** The sentence the copy confirmation shows, listing every field the link holds and how it was rounded. */
 export function describeShareContents(state: ShareState): string {
   const parts: string[] = []
-  if (state.income !== null && state.income > 0) parts.push(`income ${formatCurrency(roundTo(state.income, INCOME_STEP))} (rounded to $1,000)`)
-  if (state.cash !== null && state.cash > 0) parts.push(`cash ${formatCurrency(roundTo(state.cash, CASH_STEP))} (rounded to $1,000)`)
-  if (state.currentRent !== null && state.currentRent > 0) parts.push(`current rent ${formatCurrency(roundTo(state.currentRent, RENT_STEP))} (rounded to $50)`)
-  parts.push(`debts ${formatCurrency(roundTo(state.monthlyDebts, DEBT_STEP))} a month (rounded to $50)`)
+  const rounded = (value: number, step: number, unit = '') => `${formatCurrency(roundTo(value, step))}${unit}${roundTo(value, step) === value ? '' : ` (rounded to ${formatCurrency(step)})`}`
+  if (state.income !== null && state.income > 0) parts.push(`income ${rounded(state.income, INCOME_STEP)}`)
+  if (state.cash !== null && state.cash > 0) parts.push(`cash ${rounded(state.cash, CASH_STEP)}`)
+  if (state.currentRent !== null && state.currentRent > 0) parts.push(`current rent ${rounded(state.currentRent, RENT_STEP)}`)
+  parts.push(`debts ${rounded(state.monthlyDebts, DEBT_STEP, ' a month')}`)
   parts.push('loan, filing and state settings')
   if (state.propertyTaxRate !== null || state.annualInsurance !== null) parts.push('your property tax and insurance figures')
   if (state.hoaMonthly > 0) parts.push('HOA dues')
@@ -231,6 +246,8 @@ export function describeShareContents(state: ShareState): string {
   if (state.monthlySpending > 0 || state.includeSpending) parts.push('monthly spending')
   if (state.workZip) parts.push(`work ZIP ${state.workZip} with a ${clampCommuteMinutes(state.commuteMinutes)} minute drive filter`)
   if (state.currentZip) parts.push(`current ZIP ${state.currentZip}`)
+  const compared = parseZipList((state.compare ?? []).join(',')).length
+  if (compared > 0) parts.push(`${compared} ZIPs to compare`)
   parts.push('the map view')
   return `Link copied. It holds ${parts.join(', ')}. No address or name.`
 }

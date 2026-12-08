@@ -10,6 +10,7 @@ import {
   HPI_LEVELS,
   QUALITY,
   housingShardKey,
+  isLocalIncomeTaxZip,
   resolveDataFile,
 } from '../src/shared/dataContract'
 import { decodeNationalFile, decodeSearchFile, decodeStateFile, decodeTierFile, shardCodes } from '../src/shared/housingFile'
@@ -51,6 +52,20 @@ describe('shipped housing data', () => {
     expect(share((r) => r.medianHomeValue !== null)).toBeGreaterThan(0.85)
     expect(share((r) => r.state !== undefined)).toBeGreaterThan(0.99)
     expect(share((r) => r.name !== undefined)).toBeGreaterThan(0.8)
+    expect(records.filter((r) => r.state !== undefined && r.name === undefined).map((r) => r.zip)).toEqual([])
+    expect(records.find((r) => r.zip === '78661')!.name).toMatch(/, TX$/)
+  })
+
+  it('keeps City in the names of cities whose name ends with it', () => {
+    const name = (zip: string) => records.find((r) => r.zip === zip)!.name
+    expect(name('64105')).toBe('Kansas City, MO')
+    expect(name('73102')).toBe('Oklahoma City, OK')
+    expect(name('84101')).toBe('Salt Lake City, UT')
+    expect(name('07302')).toBe('Jersey City, NJ')
+    expect(name('11530')).toBe('Garden City, NY')
+    expect(name('89701')).toBe('Carson City, NV')
+    const truncated = records.filter((r) => /^(Oklahoma|Salt Lake|Daly|Sioux|New), [A-Z]{2}$/.test(r.name ?? ''))
+    expect(truncated.map((r) => `${r.zip} ${r.name}`)).toEqual([])
   })
 
   it('records the data vintages', () => {
@@ -93,12 +108,42 @@ describe('local costs and quality flags in the shipped data', () => {
     expect(rate('33131')).toBeGreaterThan(1.5)
     expect(rate('33131')).toBeLessThan(1.9)
     expect(rate('77002')).toBeGreaterThanOrEqual(1.8)
-    expect(rate('10583')).toBeGreaterThan(2.3)
+    expect(rate('10583')).toBeGreaterThan(2)
+  })
+
+  it('prices a new buyer in Detroit, Baltimore and Miami at the city and county millage that applies to them', () => {
+    const rate = (zip: string) => records.find((r) => r.zip === zip)!.propertyTaxRate!
+    expect(rate('48204')).toBeGreaterThan(3.3)
+    expect(rate('48204')).toBeLessThan(3.5)
+    expect(rate('21201')).toBeCloseTo(2.36, 2)
+    expect(rate('33130')).toBeGreaterThan(1.7)
+    expect(rate('48104')).toBeGreaterThanOrEqual(1.76)
+  })
+
+  it('shows estimates, not floors, where a published county rate replaced the survey figure', () => {
+    const quality = (zip: string) => records.find((r) => r.zip === zip)!.quality ?? 0
+    expect(quality('10583') & QUALITY.TAX_RATE_ESTIMATED).toBeTruthy()
+    expect(quality('10583') & QUALITY.TAX_RATE_LOWER_BOUND).toBe(0)
+    expect(records.find((r) => r.zip === '10583')!.propertyTaxRate).toBeLessThan(2.72)
+    expect(quality('11530') & QUALITY.TAX_RATE_LOWER_BOUND).toBeTruthy()
+  })
+
+  it('flags ZIPs in counties with a local income tax that take-home leaves out', () => {
+    const flagged = (zip: string) => isLocalIncomeTaxZip(records.find((r) => r.zip === zip)!.quality)
+    for (const zip of ['20878', '21201', '20745', '10001', '11201']) expect(flagged(zip), zip).toBe(true)
+    for (const zip of ['43207', '77002', '22201', '10583']) expect(flagged(zip), zip).toBe(false)
+  })
+
+  it('flags thin business-district ZIPs and retirement communities', () => {
+    const quality = (zip: string) => records.find((r) => r.zip === zip)!.quality ?? 0
+    expect(quality('20006') & QUALITY.LOW_VALUE_PRECISION).toBeTruthy()
+    for (const zip of ['08759', '85351', '32162', '92637']) expect(quality(zip) & QUALITY.RETIREMENT_AGE, zip).toBeTruthy()
+    expect(quality('10001') & QUALITY.RETIREMENT_AGE).toBe(0)
   })
 
   it('flags ZIPs in counties with a top-coded median tax as a lower bound', () => {
     const lowerBound = (zip: string) => (records.find((r) => r.zip === zip)!.quality ?? 0) & QUALITY.TAX_RATE_LOWER_BOUND
-    for (const zip of ['10583', '07450', '94301']) expect(lowerBound(zip), zip).toBeTruthy()
+    for (const zip of ['11530', '94301']) expect(lowerBound(zip), zip).toBeTruthy()
     expect(lowerBound('77002')).toBe(0)
   })
 

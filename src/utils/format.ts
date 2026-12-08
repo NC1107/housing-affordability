@@ -21,7 +21,8 @@ export function formatBounded(value: number | null, topCoded: boolean, nullDispl
   return value !== null && topCoded ? `${text}+` : text
 }
 
-/** A property tax rate in percent; a top-coded county's rate is only a floor, so it reads "at least". */
-export function formatTaxRate(rate: number, lowerBound: boolean): string {
-  return `${lowerBound ? 'at least ' : ''}${rate.toFixed(2)}%`
+/** A property tax rate in percent; a top-coded county's rate is only a floor, so it reads "at least", or "about" when estimated from county data. */
+export function formatTaxRate(rate: number, lowerBound: boolean, estimated = false): string {
+  const qualifier = lowerBound ? 'at least ' : estimated ? 'about ' : ''
+  return `${qualifier}${rate.toFixed(2)}%`
 }

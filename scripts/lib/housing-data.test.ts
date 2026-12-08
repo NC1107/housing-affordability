@@ -107,13 +107,42 @@ describe('buildPlacements', () => {
   ].join('\n')
 
   it('picks the state and place covering the most land', () => {
-    expect(buildPlacements(county, place).get('10001')).toEqual({ state: 'NY', countyFips: '36061', name: 'New York, NY' })
+    expect(buildPlacements(county, place).get('10001')).toEqual({ state: 'NY', countyFips: '36061', name: 'New York, NY', placeFips: '3651000' })
+  })
+
+  it('names a ZIP that lies outside every place after its county, so no ZIP is listed by number alone', () => {
+    const rural = [
+      `${zctaCols}|OID_COUNTY_20|GEOID_COUNTY_20|NAMELSAD_COUNTY_20|AREALAND_COUNTY_20|AREAWATER_COUNTY_20|MTFCC_COUNTY_20|CLASSFP_COUNTY_20|FUNCSTAT_COUNTY_20|AREALAND_PART|AREAWATER_PART`,
+      '1|78661|ZCTA5 78661|1|1|G|B5|S|2|48055|Caldwell County|1|1|G|H1|A|500|0',
+    ].join('\n')
+    const none = `${zctaCols}|OID_PLACE_20|GEOID_PLACE_20|NAMELSAD_PLACE_20|AREALAND_PLACE_20|AREAWATER_PLACE_20|MTFCC_PLACE_20|CLASSFP_PLACE_20|FUNCSTAT_PLACE_20|AREALAND_PART|AREAWATER_PART`
+    expect(buildPlacements(rural, none).get('78661')).toEqual({ state: 'TX', countyFips: '48055', name: 'Caldwell County, TX' })
   })
 
   it('strips legal suffixes from place names', () => {
     expect(cleanPlaceName('Austin city')).toBe('Austin')
     expect(cleanPlaceName('Hamden town')).toBe('Hamden')
     expect(cleanPlaceName('Beverly Hills CDP')).toBe('Beverly Hills')
+  })
+
+  it('removes exactly one legal suffix so names that end in City keep it', () => {
+    expect(cleanPlaceName('Kansas City city')).toBe('Kansas City')
+    expect(cleanPlaceName('Salt Lake City city')).toBe('Salt Lake City')
+    expect(cleanPlaceName('Garden City village')).toBe('Garden City')
+    expect(cleanPlaceName('Ellicott City CDP')).toBe('Ellicott City')
+    expect(cleanPlaceName('Oklahoma City city')).toBe('Oklahoma City')
+    expect(cleanPlaceName('Jersey City city')).toBe('Jersey City')
+    expect(cleanPlaceName('Carson City')).toBe('Carson City')
+  })
+
+  it('strips compound government suffixes whole', () => {
+    expect(cleanPlaceName('Nashville-Davidson metropolitan government (balance)')).toBe('Nashville-Davidson')
+    expect(cleanPlaceName('Louisville/Jefferson County metro government (balance)')).toBe('Louisville/Jefferson County')
+    expect(cleanPlaceName('Athens-Clarke County unified government (balance)')).toBe('Athens-Clarke County')
+    expect(cleanPlaceName('Lexington-Fayette urban county')).toBe('Lexington-Fayette')
+    expect(cleanPlaceName('Anaconda-Deer Lodge County consolidated government')).toBe('Anaconda-Deer Lodge County')
+    expect(cleanPlaceName('Juneau city and borough')).toBe('Juneau')
+    expect(cleanPlaceName('Boise City city')).toBe('Boise City')
   })
 })
 
@@ -181,6 +210,7 @@ describe('buildHousingRecords', () => {
       medianHouseholdIncome: 100000,
       appreciation5yr: 50,
       hpiLevel: 'zip5',
+      quality: QUALITY.LOCAL_INCOME_TAX,
     })
     expect(records['10002'].medianHomeValue).toBe(440000)
     expect(records['10002'].appreciation5yr).toBe(10)
@@ -344,9 +374,9 @@ describe('county and state property tax rates', () => {
       rows({ '12': 340000, '26': 210000, '48': 283800 }),
       0.94,
     )
-    expect(rates.county.get('12086')).toBe(1.63)
+    expect(rates.county.get('12086')).toBe(1.68)
     expect(rates.county.get('12031')).toBeGreaterThan(1.3)
-    expect(rates.county.get('26163')).toBe(1.6)
+    expect(rates.county.get('26163')).toBe(1.76)
     expect(rates.county.get('48201')).toBe(1.8)
     expect(rates.county.get('48041')).toBe(0.96)
     expect(rates.state.get('FL')).toBeGreaterThan(1.3)
@@ -357,17 +387,75 @@ describe('county and state property tax rates', () => {
     expect(rates.county.get('48201')).toBe(2.67)
   })
 
-  it('marks top-coded county taxes as a lower bound and lifts them with a published estimate', () => {
+  it('replaces a top-coded floor with a published estimate and marks the rate as estimated', () => {
     const rates = buildTaxRates(
-      rows({ '34003': 10001, '36119': 10001, '36061': 10001, '39049': 3000 }),
-      rows({ '34003': 623000, '36119': 900000, '36061': 1200000, '39049': 250000 }),
+      rows({ '34003': 10001, '36061': 10001, '39049': 3000 }),
+      rows({ '34003': 623000, '36061': 1200000, '39049': 250000 }),
       rows({}), rows({}), 0.94,
     )
-    expect([...rates.lowerBoundCounties].sort()).toEqual(['34003', '36061', '36119'])
+    expect([...rates.estimatedCounties]).toEqual(['34003'])
+    expect([...rates.lowerBoundCounties]).toEqual(['36061'])
     expect(rates.county.get('34003')).toBe(2.18)
-    expect(rates.county.get('36119')).toBe(2.72)
     expect(rates.county.get('36061')).toBe(0.83)
-    expect(rates.lowerBoundCounties.has('39049')).toBe(false)
+  })
+
+  it('brings a published New York rate forward by the 2 percent levy cap over the county price growth', () => {
+    const countyHpi = new Map([['36119', { 2021: 100, 2025: 135 }]])
+    const rates = buildTaxRates(rows({ '36119': 10001 }), rows({ '36119': 900000 }), rows({}), rows({}), 0.94, { latestYear: 2025, countyHpi })
+    expect(rates.county.get('36119')).toBe(2.18)
+    expect([...rates.estimatedCounties]).toEqual(['36119'])
+  })
+
+  it('keeps the lower bound where the price index needed to bring a rate forward is missing', () => {
+    const rates = buildTaxRates(rows({ '36119': 10001 }), rows({ '36119': 900000 }), rows({}), rows({}), 0.94)
+    expect([...rates.lowerBoundCounties]).toEqual(['36119'])
+    expect(rates.county.get('36119')).toBe(1.11)
+  })
+
+  it('prices Baltimore City and the Maryland counties at their published county plus State rates', () => {
+    const rates = buildTaxRates(rows({ '24510': 3300, '24031': 5400 }), rows({ '24510': 230000, '24031': 560000 }), rows({}), rows({}), 0.94)
+    expect(rates.county.get('24510')).toBe(2.36)
+    expect(rates.county.get('24031')).toBe(1.151)
+  })
+
+  it('prices a Detroit buyer at the city homestead millage on half the market value', () => {
+    const rates = buildTaxRates(rows({ '26163': 1900 }), rows({ '26163': 160000 }), rows({}), rows({}), 0.94)
+    expect(rates.place.get('2622000')).toBe(3.36)
+    expect(rates.county.get('26163')).toBe(1.76)
+    const records = buildHousingRecords({
+      acs: new Map([['48204', { medianHomeValue: 63600, homeValueMoe: 1000, medianRent: 1220, rentMoe: 50, medianHouseholdIncome: 34468, population: 20000 }]]),
+      taxRates: rates,
+      hpi: { zip5: new Map(), zip3: new Map(), county: new Map(), cbsa: new Map(), state: new Map() },
+      placements: new Map([['48204', { state: 'MI', countyFips: '26163', name: 'Detroit, MI', placeFips: '2622000' }]]),
+      centroids: new Map([['48204', { lat: 42.4, lon: -83.1 }]]),
+      cbsaByCounty: new Map(),
+      acsVintage: 2024,
+      hpiYear: 2025,
+    })
+    expect(records[0].propertyTaxRate).toBe(3.36)
+  })
+
+  it('flags ZIPs in a county with a local income tax, together with the tax rate flags', () => {
+    const records = buildHousingRecords({
+      acs: new Map([['20878', { medianHomeValue: 800000, homeValueMoe: 10000, medianRent: 2500, rentMoe: 100, medianHouseholdIncome: 140000, population: 20000 }]]),
+      hpi: { zip5: new Map(), zip3: new Map(), county: new Map(), cbsa: new Map(), state: new Map() },
+      placements: new Map([['20878', { state: 'MD', countyFips: '24031' }]]),
+      centroids: new Map([['20878', { lat: 39.1, lon: -77.2 }]]),
+      cbsaByCounty: new Map(),
+      acsVintage: 2024,
+      hpiYear: 2025,
+    })
+    expect(records[0].quality).toBe(QUALITY.LOCAL_INCOME_TAX)
+  })
+
+  it('prices the City of Miami at its own millage above the county median', () => {
+    const rates = buildTaxRates(rows({ '12086': 3100 }), rows({ '12086': 430000 }), rows({}), rows({}), 0.94)
+    expect(rates.place.get('1245000')).toBe(1.77)
+  })
+
+  it('reads a later variable of a table by its position', () => {
+    const text = ['GEO_ID|B25003_E001|B25003_M001|B25003_E002|B25003_M002', '860Z200US20006|729|180|43|47'].join('\n')
+    expect(parseAcsBulkGeos(text, '860Z200US', 1).get('20006')).toEqual({ estimate: 43, moe: 47 })
   })
 
   it('reads county rows by their GEO_ID prefix', () => {
@@ -392,7 +480,7 @@ describe('county and state property tax rates', () => {
       cbsaByCounty: new Map(),
       acsVintage: 2024,
       hpiYear: 2025,
-      taxRates: { county: new Map([['48201', 1.62]]), state: new Map([['TX', 1.49]]), lowerBoundCounties: new Set(), national: 0.94 },
+      taxRates: { county: new Map([['48201', 1.62]]), state: new Map([['TX', 1.49]]), estimatedCounties: new Set<string>(), place: new Map<string, number>(), lowerBoundCounties: new Set(), national: 0.94 },
     })
     expect(records.map((r) => r.propertyTaxRate)).toEqual([1.62, 1.49])
   })
@@ -411,6 +499,17 @@ describe('ACS quality flags', () => {
     expect(qualityBits(row({ homeValueMoe: 90001 }))).toBe(QUALITY.LOW_VALUE_PRECISION)
     expect(qualityBits(row({ homeValueMoe: 90000 }))).toBe(0)
     expect(qualityBits(row({ rentMoe: 451 }))).toBe(QUALITY.LOW_RENT_PRECISION)
+  })
+
+  it('flags a median value that rests on fewer than 100 owner-occupied homes, like 20006 with 43', () => {
+    expect(qualityBits(row({ medianHomeValue: 250000, homeValueMoe: 32000, ownerOccupiedHomes: 43 }))).toBe(QUALITY.LOW_VALUE_PRECISION)
+    expect(qualityBits(row({ ownerOccupiedHomes: 100 }))).toBe(0)
+    expect(qualityBits(row({ medianHomeValue: null, homeValueMoe: null, ownerOccupiedHomes: 0 }))).toBe(0)
+  })
+
+  it('flags retirement communities by median age so they never lead a cheapest list', () => {
+    expect(qualityBits(row({ medianAge: 68.3 }))).toBe(QUALITY.RETIREMENT_AGE)
+    expect(qualityBits(row({ medianAge: 64.9 }))).toBe(0)
   })
 
   it('flags tiny populations', () => {
@@ -459,7 +558,7 @@ describe('ACS quality flags', () => {
       cbsaByCounty: new Map(),
       acsVintage: 2024,
       hpiYear: 2025,
-      taxRates: { county: new Map([['36119', 2.72]]), state: new Map(), lowerBoundCounties: new Set(['36119']), national: 0.94 },
+      taxRates: { county: new Map([['36119', 2.72]]), state: new Map(), estimatedCounties: new Set<string>(), place: new Map<string, number>(), lowerBoundCounties: new Set(['36119']), national: 0.94 },
     })
     expect(record.quality! & QUALITY.TAX_RATE_LOWER_BOUND).toBe(QUALITY.TAX_RATE_LOWER_BOUND)
   })

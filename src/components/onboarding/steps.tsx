@@ -64,7 +64,6 @@ export function IncomeStep({ inputs, onPatch, incomeMissing, stateSkipped, state
             data-autofocus
             type="text"
             inputMode="numeric"
-            placeholder="100,000"
             aria-describedby={message ? `${id}-msg` : undefined}
             {...inputProps}
             aria-invalid={error !== null || incomeMissing}

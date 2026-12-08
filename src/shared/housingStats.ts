@@ -1,4 +1,4 @@
-import type { HpiLevel } from './dataContract'
+import { isReliable, type HpiLevel } from './dataContract'
 
 /** Levels whose price trend is local enough to show as the ZIP's own appreciation. */
 export function showsAppreciation(level: HpiLevel | undefined): boolean {
@@ -28,6 +28,7 @@ interface StatsEntry {
   medianRent: number | null
   appreciation5yr?: number | null
   hpiLevel?: HpiLevel
+  quality?: number
 }
 
 export function median(values: number[]): number | null {
@@ -47,8 +48,11 @@ export function computeAreaStats(entries: readonly StatsEntry[]): AreaStats {
   const rents = entries.map((e) => e.medianRent).filter((v): v is number => v !== null)
   const trended = entries.filter((e) => showsAppreciation(e.hpiLevel))
   const appreciationMedian = median(trended.map((e) => e.appreciation5yr).filter((v): v is number => v != null))
-  const [minHomeValue, maxHomeValue] = extent(homeValues)
-  const [minRent, maxRent] = extent(rents)
+  // The range names the cheapest and priciest places, so a low-confidence outlier must not set either end.
+  const reliableValues = entries.filter((e) => e.medianHomeValue !== null && isReliable(e.quality, 'value')).map((e) => e.medianHomeValue as number)
+  const reliableRents = entries.filter((e) => e.medianRent !== null && isReliable(e.quality, 'rent')).map((e) => e.medianRent as number)
+  const [minHomeValue, maxHomeValue] = extent(reliableValues.length ? reliableValues : homeValues)
+  const [minRent, maxRent] = extent(reliableRents.length ? reliableRents : rents)
   return {
     zipCount: entries.length,
     medianHomeValue: median(homeValues),

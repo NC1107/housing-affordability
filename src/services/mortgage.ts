@@ -7,6 +7,9 @@ import { effectiveCosts, type LocalCosts } from './localCosts'
 const PMI_RATE = 0.007
 const NO_PMI_DOWN_PCT = 20
 
+/** Search ceiling for the price solver; a large cash balance or a low rate can lift a price well past ten times income. */
+const MAX_PRICE_TO_INCOME = 40
+
 /** Smallest down payment a conventional lender accepts. */
 export const MIN_DOWN_PCT = 3
 
@@ -103,7 +106,7 @@ export function calculateFullMonthlyPayment(
 function priceForMonthlyBudget(monthlyBudget: number, inputs: AffordabilityInputs, local: Partial<LocalCosts> | undefined, cap: number): number {
   if (monthlyBudget <= 0) return 0
   let low = 0
-  let high = Math.min(cap, (inputs.annualIncome ?? 0) * 10)
+  let high = Math.min(cap, (inputs.annualIncome ?? 0) * MAX_PRICE_TO_INCOME)
   if (calculateFullMonthlyPayment(high, inputs, local).total <= monthlyBudget) return Math.round(high)
   for (let i = 0; i < 50; i++) {
     const mid = (low + high) / 2

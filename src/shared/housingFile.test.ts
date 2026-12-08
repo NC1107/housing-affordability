@@ -143,3 +143,17 @@ describe('split and join', () => {
     expect(() => joinHousingData(file, new Map())).toThrow(/missing/)
   })
 })
+
+describe('area stats ranges', () => {
+  it('leaves low-confidence outliers out of the cheapest and priciest ends but keeps them in the count', () => {
+    const stats = computeAreaStats([
+      { medianHomeValue: 11_600, medianRent: 114, quality: 3 },
+      { medianHomeValue: 150_000, medianRent: 900 },
+      { medianHomeValue: 400_000, medianRent: 1_800 },
+      { medianHomeValue: 2_000_000, medianRent: 3_500, quality: 24 },
+    ])
+    expect(stats.zipCount).toBe(4)
+    expect([stats.minHomeValue, stats.maxHomeValue]).toEqual([150_000, 2_000_000])
+    expect([stats.minRent, stats.maxRent]).toEqual([900, 3_500])
+  })
+})

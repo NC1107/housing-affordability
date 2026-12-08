@@ -110,7 +110,7 @@ const percent = (factor: number) => `${((factor - 1) * 100).toFixed(1)} percent`
   <p>
     Switch to rent and the same two budgets apply to the median rent in each ZIP.
     A rent at or under the comfortable budget is affordable, a rent above it but within the lender-style limit is a stretch, and anything higher is unaffordable.
-    Landlords do not use the DTI limits exactly, so the lender-style limit is a rough guide for rent.
+    Landlords do not use the DTI limits exactly: many ask for an income of about three times the rent, which is 33 percent of gross income, while the stretch limit here can reach 43 percent, so a stretch rent may not pass a landlord's screening.
   </p>
 
   <h2>Optional spending check</h2>
@@ -224,7 +224,7 @@ const percent = (factor: number) => `${((factor - 1) * 100).toFixed(1)} percent`
   <p>
     Rents are brought forward the same way with the Bureau of Labor Statistics Consumer Price Index for rent of primary residence, using the regional series for the ZIP's Census region.
     Survey rents are already stated in dollars of the survey's last year, so the all-items price change over that span is taken back out first.
-    {rent ? `The factors from ${rent.fromYear} to ${rent.toYear} are ${percent(rent.factorByRegion.Northeast)} in the Northeast, ${percent(rent.factorByRegion.Midwest)} in the Midwest, ${percent(rent.factorByRegion.South)} in the South and ${percent(rent.factorByRegion.West)} in the West.` : ''}
+    {rent ? `The factors from ${rent.fromYear} to ${rent.toYear} (the latest year is an average of the months published so far) are ${percent(rent.factorByRegion.Northeast)} in the Northeast, ${percent(rent.factorByRegion.Midwest)} in the Midwest, ${percent(rent.factorByRegion.South)} in the South and ${percent(rent.factorByRegion.West)} in the West.` : ''}
     An in-place median rent still sits below the asking rent of a unit listed today.
   </p>
   <p>

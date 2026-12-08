@@ -89,7 +89,7 @@ export function computeGuideFigures(records: readonly HousingRecord[], tables: L
   const ownMonthly = calculateFullMonthlyPayment(medianHomeValue, ownInputs, national).total
 
   return {
-    zipCount: records.length,
+    zipCount: records.filter((record) => record.medianHomeValue !== null || record.medianRent !== null).length,
     medianHomeValue,
     medianRent,
     example: {

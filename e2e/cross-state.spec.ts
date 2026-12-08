@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures'
 import type { Page } from 'playwright/test'
+import { openTakeHomeBreakdown } from './helpers'
 
 const DC_WORK_ZIP = { zip: '20024', lon: -77.0268, lat: 38.8705 }
 const map = (page: Page) => page.getByTestId('map')
@@ -45,7 +46,7 @@ async function clickDcWorkZip(page: Page) {
   await zoomInOn(page, DC_WORK_ZIP.lon, DC_WORK_ZIP.lat, 10)
   const { x, y } = await pointOf(page, DC_WORK_ZIP.lon, DC_WORK_ZIP.lat)
   await page.mouse.click(x, y)
-  await expect(page.getByRole('dialog')).toContainText(DC_WORK_ZIP.zip)
+  await expect(page.getByTestId('zip-detail')).toContainText(DC_WORK_ZIP.zip)
 }
 
 test.describe('Work ZIP in a neighboring state', () => {
@@ -60,7 +61,7 @@ test.describe('Work ZIP in a neighboring state', () => {
   test('a Maryland resident can pick a DC ZIP on the map as the work ZIP', async ({ page }) => {
     await openMarylandView(page)
     await clickDcWorkZip(page)
-    await page.getByRole('dialog').getByRole('button', { name: 'Use as my work location' }).click()
+    await page.getByTestId('zip-detail').getByRole('button', { name: 'Use as my work location' }).click()
 
     await expect(page.getByTestId('commute-count')).toContainText('7 ZIPs with data within a 45 minute drive', { timeout: 20000 })
     await expect(page.getByLabel(/Work ZIP code/)).toHaveValue(DC_WORK_ZIP.zip)
@@ -73,9 +74,10 @@ test.describe('Work ZIP in a neighboring state', () => {
     await page.getByLabel(/Work ZIP code/).fill(DC_WORK_ZIP.zip)
     await page.getByRole('button', { name: 'Set', exact: true }).click()
     await expect(page.getByTestId('commute-count')).toBeVisible({ timeout: 20000 })
-    await expect(page.getByText('Commute Zone Housing Data')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Commute zone', level: 2 })).toBeVisible()
+    await page.getByRole('tab', { name: 'ZIPs' }).click()
     for (const zip of ['20001', '22201', '20910']) {
-      await expect(page.locator('tbody tr', { hasText: zip })).toBeVisible()
+      await expect(page.locator(`[data-zip-row="${zip}"]`)).toBeVisible()
     }
   })
 
@@ -84,7 +86,8 @@ test.describe('Work ZIP in a neighboring state', () => {
     await page.getByLabel(/Work ZIP code/).fill(DC_WORK_ZIP.zip)
     await page.getByRole('button', { name: 'Set', exact: true }).click()
     await expect(page.getByTestId('commute-count')).toBeVisible({ timeout: 20000 })
-    await expect(page.getByLabel('State of residence')).toContainText('Auto (not set)')
+    await expect(page.getByLabel('State of residence')).toHaveValue('')
+    await openTakeHomeBreakdown(page)
     await expect(page.getByTestId('take-home')).toContainText('not included')
 
     await page.getByLabel('State of residence').selectOption('MD')
@@ -94,18 +97,22 @@ test.describe('Work ZIP in a neighboring state', () => {
 
   test('the use as work location link is quiet and disappears for the work ZIP itself', async ({ page }) => {
     await page.goto('/?inc=150000&view=zip&state=DC&zip=20001')
-    const dialog = page.getByRole('dialog')
+    const dialog = page.getByTestId('zip-detail')
     await expect(dialog).toContainText('20001', { timeout: 20000 })
     await expect(dialog.getByRole('button', { name: 'Set as work ZIP' })).toHaveCount(0)
     await page.getByLabel(/Work ZIP code/).fill(DC_WORK_ZIP.zip)
     await page.getByRole('button', { name: 'Set', exact: true }).click()
     await expect(page.getByTestId('commute-count')).toBeVisible({ timeout: 20000 })
 
-    await page.locator('tbody tr', { hasText: '20001' }).click()
+    await expect(dialog).toHaveCount(0)
+    await page.getByRole('tab', { name: 'ZIPs' }).click()
+    await page.locator('[data-zip-row="20001"]').click()
     await expect(dialog).toContainText('20001')
     await expect(dialog.getByRole('button', { name: 'Use as my work location' })).toBeVisible()
 
-    await page.locator('tbody tr', { hasText: DC_WORK_ZIP.zip }).click()
+    await page.getByRole('button', { name: /^Back to/ }).click()
+    await page.getByRole('tab', { name: 'ZIPs' }).click()
+    await page.locator(`[data-zip-row="${DC_WORK_ZIP.zip}"]`).click()
     await expect(dialog).toContainText(DC_WORK_ZIP.zip)
     await expect(dialog.getByRole('button', { name: 'Use as my work location' })).toHaveCount(0)
   })

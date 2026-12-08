@@ -33,7 +33,7 @@ interface BottomSheetProps {
 const BottomSheet = forwardRef<BottomSheetHandle, BottomSheetProps>(function BottomSheet({ snap, onSnap, peekLine, children, label }, ref) {
   const sheetRef = useRef<HTMLElement>(null)
   const handleRef = useRef<HTMLButtonElement>(null)
-  const drag = useRef<{ startY: number; startHeight: number; active: boolean } | null>(null)
+  const justDragged = useRef(false)
   const [liveHeight, setLiveHeight] = useState<number | null>(null)
   const peeking = snap === 'peek'
 
@@ -46,36 +46,41 @@ const BottomSheet = forwardRef<BottomSheetHandle, BottomSheetProps>(function Bot
     return { full, half: (parent?.clientHeight ?? 600) / 2, peek }
   }
 
+  // Listening on the window instead of capturing the pointer keeps the handle button's click working,
+  // and still follows a fast mouse drag that leaves the handle between two move events.
   function onPointerDown(event: PointerEvent) {
     if (event.button !== 0 || !sheetRef.current) return
-    drag.current = { startY: event.clientY, startHeight: sheetRef.current.offsetHeight, active: false }
-  }
+    const state = { startY: event.clientY, startHeight: sheetRef.current.offsetHeight, active: false, height: null as number | null }
 
-  function onPointerMove(event: PointerEvent) {
-    const state = drag.current
-    if (!state) return
-    const dy = event.clientY - state.startY
-    if (!state.active) {
-      if (Math.abs(dy) < DRAG_THRESHOLD_PX) return
+    const move = (e: globalThis.PointerEvent) => {
+      const dy = e.clientY - state.startY
+      if (!state.active && Math.abs(dy) < DRAG_THRESHOLD_PX) return
       state.active = true
-      event.currentTarget.setPointerCapture(event.pointerId)
+      const { full, peek } = bounds()
+      state.height = Math.min(full, Math.max(peek, state.startHeight - dy))
+      setLiveHeight(state.height)
     }
-    const { full, peek } = bounds()
-    setLiveHeight(Math.min(full, Math.max(peek, state.startHeight - dy)))
-  }
-
-  function onPointerEnd() {
-    const state = drag.current
-    drag.current = null
-    if (!state?.active || liveHeight === null) return
-    const { full, half, peek } = bounds()
-    const candidates: [Snap, number][] = [['peek', peek], ['half', half], ['full', full]]
-    const nearest = candidates.reduce((best, c) => (Math.abs(c[1] - liveHeight) < Math.abs(best[1] - liveHeight) ? c : best))
-    setLiveHeight(null)
-    onSnap(nearest[0])
+    const end = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', end)
+      window.removeEventListener('pointercancel', end)
+      if (!state.active || state.height === null) return
+      const { full, half, peek } = bounds()
+      const height = state.height
+      const candidates: [Snap, number][] = [['peek', peek], ['half', half], ['full', full]]
+      const nearest = candidates.reduce((best, c) => (Math.abs(c[1] - height) < Math.abs(best[1] - height) ? c : best))
+      setLiveHeight(null)
+      justDragged.current = true
+      setTimeout(() => { justDragged.current = false }, 0)
+      onSnap(nearest[0])
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', end)
+    window.addEventListener('pointercancel', end)
   }
 
   function cycle() {
+    if (justDragged.current) return
     onSnap(snap === 'peek' ? 'half' : snap === 'half' ? 'full' : 'half')
   }
 
@@ -111,9 +116,6 @@ const BottomSheet = forwardRef<BottomSheetHandle, BottomSheetProps>(function Bot
     >
       <div
         onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerEnd}
-        onPointerCancel={onPointerEnd}
         className="shrink-0 cursor-grab touch-none select-none"
       >
         <button

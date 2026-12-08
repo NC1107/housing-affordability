@@ -7,7 +7,7 @@ const MEDIUM = { width: 900, height: 900 }
 const PHONE = { width: 390, height: 800 }
 
 async function box(page: Page, name: string | RegExp) {
-  const b = await page.getByRole('region', { name }).first().boundingBox()
+  const b = await page.getByRole('region', { name, exact: true }).first().boundingBox()
   expect(b, String(name)).not.toBeNull()
   return b!
 }
@@ -17,7 +17,7 @@ test.describe('Desktop three columns', () => {
 
   test('shows a 320px You column, the map and a 360px Area column with tabs', async ({ page }) => {
     await page.goto('/?inc=85000')
-    const you = await page.getByRole('region', { name: 'You' }).boundingBox()
+    const you = await page.getByRole('region', { name: 'You', exact: true }).boundingBox()
     expect(Math.round(you!.width)).toBe(320)
     const area = await box(page, 'Area')
     expect(Math.round(area.width)).toBe(360)
@@ -38,16 +38,19 @@ test.describe('Desktop three columns', () => {
 
   test('selecting a ZIP fills the right column instead of a popup, and Back restores the list focus', async ({ page }) => {
     await page.goto('/?inc=150000&view=state&state=CO')
+    await expect(page.getByRole('heading', { name: 'Colorado', level: 2 })).toBeVisible({ timeout: 20000 })
     await page.getByRole('tab', { name: 'ZIPs' }).click()
-    const row = page.locator('[data-zip-row="80202"]')
+    await page.getByLabel('Sort by').selectOption({ label: 'ZIP code' })
+    const row = page.locator('[data-zip-row]').first()
+    const zip = (await row.getAttribute('data-zip-row'))!
     await row.click()
     const detail = page.getByTestId('zip-detail')
-    await expect(detail).toContainText('80202')
-    await expect(page.getByRole('heading', { name: '80202' })).toBeFocused()
+    await expect(detail).toContainText(zip)
+    await expect(page.getByRole('heading', { name: zip, exact: true })).toBeFocused()
     await expect(page.locator('.maplibregl-popup')).toHaveCount(0)
     await page.getByRole('button', { name: /Back to ZIPs/ }).click()
     await expect(detail).toHaveCount(0)
-    await expect(page.locator('[data-zip-row="80202"]')).toBeFocused()
+    await expect(page.locator(`[data-zip-row="${zip}"]`)).toBeFocused()
   })
 
   test('the legend is a collapsed chip at the bottom left of the map', async ({ page }) => {
@@ -201,12 +204,15 @@ test.describe('Phone sheet', () => {
     await expect(sheet(page)).toHaveAttribute('data-snap', 'peek')
     await expect(page.getByRole('navigation', { name: 'Map location' })).toContainText('Colorado', { timeout: 20000 })
     await handle(page).click()
-    await page.locator('[data-zip-row="80202"]').click()
+    await page.getByLabel('Sort by').selectOption({ label: 'ZIP code' })
+    const row = page.locator('[data-zip-row]').first()
+    const zip = (await row.getAttribute('data-zip-row'))!
+    await row.click()
     await expect(sheet(page)).toHaveAttribute('data-snap', 'half')
-    await expect(page.getByTestId('zip-detail')).toContainText('80202')
+    await expect(page.getByTestId('zip-detail')).toContainText(zip)
     await page.getByRole('button', { name: /Back to areas/ }).click()
     await expect(page.getByTestId('zip-detail')).toHaveCount(0)
-    await expect(page.locator('[data-zip-row="80202"]')).toBeFocused()
+    await expect(page.locator(`[data-zip-row="${zip}"]`)).toBeFocused()
   })
 
   test('the Options tab holds the About links and the legend is a corner icon', async ({ page }) => {
@@ -215,7 +221,7 @@ test.describe('Phone sheet', () => {
     await handle(page).click()
     await page.getByRole('tab', { name: 'Options' }).click()
     await expect(page.getByRole('navigation', { name: 'About' }).getByRole('link', { name: 'Methodology' })).toBeVisible()
-    await expect(page.getByRole('navigation', { name: 'About' }).getByRole('link', { name: 'Guide' })).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'About' }).getByRole('link', { name: 'Guide', exact: true })).toBeVisible()
   })
 })
 

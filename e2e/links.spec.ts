@@ -60,9 +60,9 @@ test.describe('Home search link-outs', () => {
     await expect(section.locator('a[data-site="zillow"]')).toHaveAttribute('href', `https://www.zillow.com/homes/${zip}_rb/`)
   })
 
-  test('the ZIP info box defaults the max price to the comfortable price', async ({ page }) => {
+  test('the ZIP detail defaults the max price to the comfortable price', async ({ page }) => {
     await page.goto(ZIP_PAGE)
-    const section = page.getByRole('dialog').getByTestId('search-homes')
+    const section = page.getByTestId('zip-detail').getByTestId('search-homes')
     await expect(section).toBeVisible({ timeout: 20000 })
     await expect(section.getByRole('heading')).toHaveText('Search homes in 80202')
     const price = Number((await section.getByLabel('Max price').inputValue()).replace(/\D/g, ''))
@@ -92,15 +92,15 @@ test.describe('Sponsored slot', () => {
     await expect(page.getByText('Sponsored', { exact: true })).toHaveCount(0)
   })
 
-  test('shows in the ZIP info box for a covered ZIP', async ({ page }) => {
+  test('shows in the ZIP detail for a covered ZIP', async ({ page }) => {
     await page.goto(ZIP_PAGE)
-    await expect(page.getByRole('dialog').getByTestId('sponsor-card')).toBeVisible({ timeout: 20000 })
+    await expect(page.getByTestId('zip-detail').getByTestId('sponsor-card')).toBeVisible({ timeout: 20000 })
   })
 })
 
 test.describe('InfoTip', () => {
-  const tip = (page: import('playwright/test').Page) => page.getByRole('dialog').getByRole('button', { name: 'About these tiers' })
-  const bubble = (page: import('playwright/test').Page) => page.getByRole('dialog').getByRole('tooltip')
+  const tip = (page: import('playwright/test').Page) => page.getByTestId('zip-detail').getByRole('button', { name: 'About these tiers' })
+  const bubble = (page: import('playwright/test').Page) => page.getByTestId('zip-detail').getByRole('tooltip')
 
   test('has an accessible name, a 24px target and a description link', async ({ page }) => {
     await page.goto(ZIP_PAGE)
@@ -126,7 +126,7 @@ test.describe('InfoTip', () => {
     await expect(bubble(page)).toBeHidden()
   })
 
-  test('opens on keyboard focus, closes on Esc without closing the dialog', async ({ page }) => {
+  test('opens on keyboard focus, closes on Esc without closing the detail', async ({ page }) => {
     await page.goto(ZIP_PAGE)
     await expect(tip(page)).toBeVisible({ timeout: 20000 })
     await tip(page).focus()
@@ -135,15 +135,15 @@ test.describe('InfoTip', () => {
     await expect(bubble(page)).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(bubble(page)).toBeHidden()
-    await expect(page.getByRole('dialog')).toBeVisible()
+    await expect(page.getByTestId('zip-detail')).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page.getByTestId('zip-detail')).toHaveCount(0)
   })
 
   test('the bubble links to the glossary entry', async ({ page, context }) => {
     await page.goto(ZIP_PAGE)
     await tip(page).click()
-    const link = page.getByRole('dialog').getByRole('link', { name: /Full definition in the glossary/ })
+    const link = page.getByTestId('zip-detail').getByRole('link', { name: /Full definition in the glossary/ })
     await expect(link).toHaveAttribute('href', '/glossary#comfortable-price')
     const [popup] = await Promise.all([context.waitForEvent('page'), link.click()])
     await popup.waitForLoadState('domcontentloaded')
@@ -163,7 +163,7 @@ test.describe('InfoTip', () => {
       await expect(bubble(page)).toBeHidden()
       await tip(page).tap()
       await expect(bubble(page)).toBeVisible()
-      await page.getByRole('dialog').getByRole('heading', { name: '80202', exact: true }).tap()
+      await page.getByTestId('zip-detail').getByRole('heading', { name: '80202', exact: true }).tap()
       await expect(bubble(page)).toBeHidden()
     })
 
@@ -189,8 +189,8 @@ test.describe('Glossary page', () => {
     await page.goto('/glossary')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Glossary')
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://affordzip.com/glossary')
-    await expect(page.getByTestId('glossary-entry')).toHaveCount(16)
-    for (const id of ['take-home', 'comfortable-price', 'lender-max', 'dti-front', 'dti-back', 'pmi', 'closing-costs', 'stretch', 'over-budget', 'property-tax-effective-rate', 'hpi', 'acs', 'margin-of-error', 'drive-time-estimate', 'price-to-income', 'rent-vs-buy']) {
+    await expect(page.getByTestId('glossary-entry')).toHaveCount(20)
+    for (const id of ['take-home', 'comfortable-price', 'lender-max', 'dti-front', 'dti-back', 'pmi', 'closing-costs', 'stretch', 'over-budget', 'property-tax-effective-rate', 'hpi', 'acs', 'margin-of-error', 'drive-time-estimate', 'price-to-income', 'rent-vs-buy', 'homeowners-insurance', 'hoa', 'data-coverage', 'appreciation']) {
       expect((await page.locator(`#${id}`).innerText()).length, id).toBeGreaterThan(150)
     }
     await expect(page.locator('footer a[href="/glossary"]')).toBeVisible()

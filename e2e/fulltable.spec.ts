@@ -1,12 +1,11 @@
 import fs from 'node:fs'
 import { test, expect } from './fixtures'
 import type { Page } from 'playwright/test'
+import { openFullTable } from './helpers'
 
 async function openFullView(page: Page, url: string) {
   await page.goto(url)
-  if (page.viewportSize()!.width < 768) await page.getByRole('button', { name: 'Open filters' }).click()
-  await page.getByRole('button', { name: 'Expand View' }).click({ timeout: 30000 })
-  const dialog = page.getByRole('dialog')
+  const dialog = await openFullTable(page)
   const table = dialog.getByRole('table', { name: /full view/ })
   await expect(table.locator('tbody tr').first()).toBeVisible()
   return { dialog, table, rows: table.locator('tbody tr') }
@@ -96,7 +95,7 @@ test.describe('Full table view', () => {
     const zip = (await rows.first().locator('td').first().innerText()).trim().slice(0, 5)
     await rows.first().click()
     await expect(dialog).toHaveCount(0)
-    await expect(page.getByRole('dialog', { name: zip })).toBeVisible()
+    await expect(page.getByTestId('zip-detail')).toContainText(zip)
   })
 
   test('works on a phone with the ZIP column pinned while scrolling sideways', async ({ page }) => {
@@ -110,11 +109,12 @@ test.describe('Full table view', () => {
     const after = await zipCell.boundingBox()
     expect(Math.abs(after!.x - before!.x)).toBeLessThan(2)
     expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
   })
 
   test('the national view lists states with counts', async ({ page }) => {
-    await page.goto('/')
-    await page.getByRole('button', { name: 'Expand View' }).click({ timeout: 30000 })
+    await page.goto('/?inc=85000')
+    await openFullTable(page)
     const table = page.getByRole('dialog').getByRole('table', { name: /States ranked.*full view/ })
     await expect(table.locator('tbody tr').first()).toBeVisible()
     const headers = await table.locator('thead th').allInnerTexts()

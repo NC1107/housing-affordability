@@ -530,7 +530,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   const selectedInCompare = selectedZip !== null && compareZips.includes(selectedZip)
 
   const areaProps = {
-    title: selectedStateName ?? (commuteActive ? 'Commute zone' : 'United States'),
+    title: commuteActive ? 'Commute zone' : (selectedStateName ?? 'United States'),
     verdict,
     hasIncome: settledHasIncome,
     loading: searching,

@@ -88,6 +88,8 @@ function safeLocalStorage(): Storage | null {
   }
 }
 
+const PUERTO_RICO_TAX_NOTE = 'Puerto Rico income tax is not modeled: take-home shows federal and payroll tax only.'
+
 function asStateCode(code: string | null | undefined): StateCode | null {
   return code && (STATE_CODES as readonly string[]).includes(code) ? (code as StateCode) : null
 }
@@ -141,6 +143,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     [userInputs.residenceState, currentZip, national, selection.stateIsWorkFallback, selectedState, workLocation],
   )
   const autoState = taxState?.state ?? null
+  const taxNote = !taxState && selectedState === 'PR' ? PUERTO_RICO_TAX_NOTE : null
 
   const formInputs = useMemo<AffordabilityInputs>(
     () => ({ ...userInputs, residenceState: userInputs.residenceState ?? autoState }),
@@ -427,7 +430,18 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   const handleShowUnaffordable = useCallback((value: boolean) => dispatch({ type: 'SET_SHOW_UNAFFORDABLE', value }), [])
 
   const restoreZip = useCallback((e: HousingDataEntry) => handleZipSelect(e.lat, e.lon, e.zip), [handleZipSelect])
-  const restoreWorkZip = useCallback((zip: string) => handleWorkZipSubmit(zip), [handleWorkZipSubmit])
+  const [droppedCommuteNotice, setDroppedCommuteNotice] = useState<string | null>(null)
+  // Without meta.json the work ZIP field is hidden, so a shared filter would be active with no way to clear it.
+  const restoreWorkZip = useCallback(
+    async (zip: string) => {
+      if (!(await loadCommuteMeta())) {
+        setDroppedCommuteNotice(`This link filtered by drive time to ${zip}, but drive-time data is not available right now, so that filter was left off.`)
+        return null
+      }
+      return handleWorkZipSubmit(zip)
+    },
+    [handleWorkZipSubmit],
+  )
 
   useShareRestore({
     share: initialShare,
@@ -694,6 +708,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       userInputs={userInputs}
       formInputs={formInputs}
       autoStateSource={taxState && userInputs.residenceState === null ? describeTaxStateSource(taxState) : null}
+      taxNote={taxNote}
       maxPrice={maxPrice}
       local={localView}
       budget={budget}
@@ -704,7 +719,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       commuteMinutes={work.minutes}
       onCommuteMinutes={handleCommuteMinutes}
       commuteLoading={work.commute.status === 'loading'}
-      commuteMessage={commuteMessage}
+      commuteMessage={commuteMessage ?? droppedCommuteNotice}
       reachableCount={reachable ? scopeCounts.inArea : null}
       commuteAvailable={commuteAvailable}
       currentZip={currentZip}

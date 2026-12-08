@@ -25,6 +25,8 @@ export interface YouPanelProps {
   /** Inputs with the state of residence resolved from the open state or work ZIP. */
   formInputs: AffordabilityInputs
   autoStateSource: string | null
+  /** Explains a state whose tax is not modeled, such as Puerto Rico. */
+  taxNote?: string | null
   maxPrice: number | null
   local: LocalCosts
   budget: HousingBudget | null
@@ -158,6 +160,8 @@ export default function YouPanel(props: YouPanelProps) {
         </div>
       </div>
 
+      {props.taxNote && <p data-testid="tax-note" className="text-xs text-gray-700">{props.taxNote}</p>}
+
       <Segmented
         label="Looking to"
         value={inputs.tenure}
@@ -195,6 +199,7 @@ export default function YouPanel(props: YouPanelProps) {
           )}
         </>
       )}
+      {!props.commuteAvailable && props.commuteMessage && <p role="status" data-testid="commute-dropped" className="text-xs text-gray-700">{props.commuteMessage}</p>}
 
       <ZipField id="current-zip" label="My current ZIP" value={props.currentZip} onCommit={props.onCurrentZip} />
 

@@ -40,3 +40,25 @@ describe('commute precompute helpers', () => {
     expect(() => parseMatrixTimes({}, 1)).toThrow('Unrecognized')
   })
 })
+
+describe('commute precompute helper edge cases', () => {
+  it('rejects chunk sizes that would never advance', () => {
+    expect(() => chunk([1, 2], 0)).toThrow(RangeError)
+    expect(() => chunk([1, 2], -1)).toThrow(RangeError)
+    expect(() => chunk([1, 2], 1.5)).toThrow(RangeError)
+  })
+
+  it('keeps a zero-second time as reachable in both shapes', () => {
+    expect(parseMatrixTimes({ sources_to_targets: [[{ time: 0 }]] }, 1)).toEqual([0])
+    expect(parseMatrixTimes({ sources_to_targets: { durations: [[0]] } }, 1)).toEqual([0])
+  })
+
+  it('pads missing rows with null when the matrix is shorter than the source count', () => {
+    expect(parseMatrixTimes({ sources_to_targets: [[{ time: 60 }]] }, 3)).toEqual([60, null, null])
+    expect(parseMatrixTimes({ sources_to_targets: { durations: [[60]] } }, 2)).toEqual([60, null])
+  })
+
+  it('ignores extra matrix rows beyond the source count', () => {
+    expect(parseMatrixTimes({ sources_to_targets: [[{ time: 60 }], [{ time: 120 }]] }, 1)).toEqual([60])
+  })
+})

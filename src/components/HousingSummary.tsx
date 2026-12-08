@@ -3,7 +3,8 @@ import { calculateComfortablePrice, getEffectiveMaxPrice } from '../services/mor
 import { getHousingBudget } from '../services/budget'
 import type { TierCounts } from '../services/tiers'
 import { appreciationLabel, showsAppreciation } from '../utils/hpiNote'
-import { formatCurrency, formatAttribution } from '../utils/format'
+import { formatCurrency } from '../utils/format'
+import { formatAttribution } from '../data/attribution'
 
 interface HousingSummaryProps {
   stats: HousingStats | null

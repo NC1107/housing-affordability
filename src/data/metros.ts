@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { readHousingData } from './housingFile'
 import { STATE_CODES, type StateCode } from '../services/tax'
 import { DEFAULT_COMMUTE_MINUTES } from '../services/commute'
 import { encodeShareState } from '../utils/urlState'
@@ -44,18 +45,8 @@ export interface MetroPage {
   neighbors: Array<{ slug: string; label: string }>
 }
 
-interface HousingRecord {
-  name?: string
-  medianHomeValue: number | null
-  medianRent: number | null
-}
-
-interface CentroidFile {
-  features: Array<{ properties: { ZCTA5CE20: string }; geometry: { coordinates: [number, number] } }>
-}
-
-function readPublicJson<T>(file: string): T {
-  return JSON.parse(readFileSync(join(process.cwd(), 'public', 'data', file), 'utf8')) as T
+function readBuildJson<T>(file: string): T {
+  return JSON.parse(readFileSync(join(process.cwd(), 'build-data', file), 'utf8')) as T
 }
 
 function asStateCode(code: string | undefined): StateCode {
@@ -69,24 +60,23 @@ let cache: MetroPage[] | null = null
 export function loadMetroPages(): MetroPage[] {
   if (cache) return cache
 
-  const metros = readPublicJson<MetroFileEntry[]>('metros.json')
-  const housing = readPublicJson<Record<string, HousingRecord>>('housing-data.json')
-  const centroids = new Map(
-    readPublicJson<CentroidFile>('zip-centroids.json').features.map((f) => [f.properties.ZCTA5CE20, f.geometry.coordinates] as const),
-  )
+  const metros = readBuildJson<MetroFileEntry[]>('metros.json')
+  const housing = new Map(readHousingData().records.map((record) => [record.zip, record]))
 
-  const located = TOP_METRO_CBSA_CODES.map((code) => {
+  const found = TOP_METRO_CBSA_CODES.map((code) => {
     const metro = metros.find((m) => m.cbsaCode === code)
     if (!metro) throw new Error(`CBSA ${code} is missing from metros.json; run npm run build-metros`)
-    const zips: MetroZip[] = metro.zips
-      .filter((zip) => housing[zip] && (housing[zip].medianHomeValue !== null || housing[zip].medianRent !== null))
-      .map((zip) => ({ zip, name: housing[zip].name, medianHomeValue: housing[zip].medianHomeValue, medianRent: housing[zip].medianRent }))
-    const lons = zips.map((z) => centroids.get(z.zip)?.[0]).filter((v): v is number => v !== undefined)
-    const lats = zips.map((z) => centroids.get(z.zip)?.[1]).filter((v): v is number => v !== undefined)
+    const withValues = metro.zips.flatMap((zip) => {
+      const record = housing.get(zip)
+      return record && (record.medianHomeValue !== null || record.medianRent !== null) ? [record] : []
+    })
+    const zips: MetroZip[] = withValues.map(({ zip, name, medianHomeValue, medianRent }) => ({ zip, name, medianHomeValue, medianRent }))
+    const lons = withValues.map((record) => record.lon)
+    const lats = withValues.map((record) => record.lat)
     return { metro, zips, lat: median(lats) ?? 0, lon: median(lons) ?? 0 }
   })
 
-  const pages = located.map(({ metro, zips }): MetroPage => {
+  const pages = found.map(({ metro, zips }): MetroPage => {
     const state = asStateCode(metro.states[0])
     return {
       cbsaCode: metro.cbsaCode,
@@ -101,7 +91,7 @@ export function loadMetroPages(): MetroPage[] {
     }
   })
 
-  const geo = located.map(({ metro, lat, lon }) => ({ slug: metro.slug, lat, lon }))
+  const geo = found.map(({ metro, lat, lon }) => ({ slug: metro.slug, lat, lon }))
   for (const page of pages) {
     page.neighbors = nearestMetros(geo, page.slug, NEIGHBOR_COUNT).map((near) => ({
       slug: near.slug,

@@ -1,0 +1,98 @@
+import { existsSync, readFileSync, readdirSync } from 'fs'
+import { join } from 'path'
+import { describe, expect, it } from 'vitest'
+import manifest from '../src/data/dataManifest.json'
+import { readHousingData } from '../src/data/housingFile'
+import { HPI_LEVELS, resolveDataFile } from '../src/shared/dataContract'
+import { PUBLIC_DATA_DIR } from './lib/dataFiles'
+
+const { meta, records } = readHousingData()
+
+describe('shipped housing data', () => {
+  it('has ZIP keys that are unique, sorted five-digit strings', () => {
+    const zips = records.map((r) => r.zip)
+    expect(zips.every((zip) => /^\d{5}$/.test(zip))).toBe(true)
+    expect(new Set(zips).size).toBe(zips.length)
+    expect(zips).toEqual([...zips].sort())
+    expect(zips.length).toBeGreaterThan(30000)
+  })
+
+  it('has coordinates on the globe, including Pacific territories and the Aleutians', () => {
+    for (const { zip, lat, lon } of records) {
+      expect(lat, zip).toBeGreaterThan(-20)
+      expect(lat, zip).toBeLessThan(72)
+      expect(Math.abs(lon), zip).toBeLessThanOrEqual(180)
+    }
+  })
+
+  it('keeps values in plausible ranges', () => {
+    for (const r of records) {
+      if (r.medianHomeValue !== null) expect(r.medianHomeValue, r.zip).toBeGreaterThan(0)
+      if (r.medianRent !== null) expect(r.medianRent, r.zip).toBeGreaterThan(0)
+      if (r.medianHouseholdIncome !== undefined) expect(r.medianHouseholdIncome, r.zip).toBeGreaterThan(0)
+      if (r.appreciation5yr !== undefined) expect(r.appreciation5yr, r.zip).toBeGreaterThan(-100)
+      if (r.hpiLevel !== undefined) expect(HPI_LEVELS).toContain(r.hpiLevel)
+      if (r.state !== undefined) expect(r.state, r.zip).toMatch(/^[A-Z]{2}$/)
+    }
+  })
+
+  it('covers most ZIPs with a home value, a state and a place name', () => {
+    const share = (predicate: (r: (typeof records)[number]) => boolean) => records.filter(predicate).length / records.length
+    expect(share((r) => r.medianHomeValue !== null)).toBeGreaterThan(0.85)
+    expect(share((r) => r.state !== undefined)).toBeGreaterThan(0.99)
+    expect(share((r) => r.name !== undefined)).toBeGreaterThan(0.8)
+  })
+
+  it('records the data vintages', () => {
+    expect(meta.acsVintage).toBeGreaterThan(2020)
+    expect(meta.hpiYear).toBeGreaterThanOrEqual(meta.acsVintage!)
+    expect(meta.fetchedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(meta.sources.length).toBeGreaterThan(0)
+  })
+})
+
+describe('data manifest', () => {
+  const files = Object.entries(manifest.files)
+
+  it('names fingerprinted files that exist and nothing else lingers', () => {
+    expect(files.length).toBeGreaterThan(50)
+    for (const [key, name] of files) {
+      expect(name, key).toMatch(new RegExp(`^${key}\\.[0-9a-f]{10}\\.json$`))
+      expect(existsSync(join(PUBLIC_DATA_DIR, name)), name).toBe(true)
+    }
+    const shipped = [PUBLIC_DATA_DIR, join(PUBLIC_DATA_DIR, 'zcta')]
+      .flatMap((dir) => readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(dir, e.name)))
+      .filter((path) => path.endsWith('.json'))
+    expect(shipped.length).toBe(files.length)
+  })
+
+  it('has a polygon file for every state that has ZIPs, with non-null geometries', () => {
+    const states = new Set(records.map((r) => r.state).filter(Boolean))
+    for (const state of states) expect(manifest.files, state).toHaveProperty(`zcta/${state}`)
+    const sample = JSON.parse(readFileSync(join(PUBLIC_DATA_DIR, resolveDataFile(manifest, 'zcta/CO')), 'utf8')) as GeoJSON.FeatureCollection
+    expect(sample.features.length).toBeGreaterThan(300)
+    expect(sample.features.every((f) => f.geometry !== null && /^\d{5}$/.test(f.properties?.zip))).toBe(true)
+  })
+
+  it('ships the US state boundaries', () => {
+    const states = JSON.parse(readFileSync(join(PUBLIC_DATA_DIR, resolveDataFile(manifest, 'us-states')), 'utf8')) as GeoJSON.FeatureCollection
+    expect(states.features.length).toBeGreaterThanOrEqual(51)
+  })
+})
+
+describe('commute data when present', () => {
+  const dir = join(PUBLIC_DATA_DIR, 'commute')
+  const shards = existsSync(dir) ? readdirSync(dir).filter((f) => /^\d{3}\.json$/.test(f)) : []
+
+  it.skipIf(shards.length === 0)('lists each work ZIP at zero minutes in its own shard', () => {
+    const known = new Set(records.map((r) => r.zip))
+    for (const file of shards.slice(0, 20)) {
+      const shard = JSON.parse(readFileSync(join(dir, file), 'utf8')) as Record<string, Record<string, number>>
+      for (const [work, times] of Object.entries(shard)) {
+        expect(known.has(work), work).toBe(true)
+        expect(times[work], work).toBe(0)
+        expect(Object.values(times).every((m) => Number.isInteger(m) && m >= 0 && m <= 60)).toBe(true)
+      }
+    }
+  })
+})

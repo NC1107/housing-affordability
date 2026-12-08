@@ -1,3 +1,12 @@
+import {
+  acsWindow,
+  APPRECIATION_YEARS,
+  HPI_LEVELS,
+  type HousingRecord,
+  type HpiLevel,
+} from '../../src/shared/dataContract'
+import { STATE_BY_FIPS } from './stateFips'
+
 export const ACS_VARIABLES = {
   medianHomeValue: 'B25077_001E',
   medianRent: 'B25064_001E',
@@ -18,26 +27,11 @@ export interface Placement {
   name?: string
 }
 
-export type HpiLevel = 'zip5' | 'zip3' | 'county' | 'cbsa' | 'state'
-
-export const HPI_LEVELS: readonly HpiLevel[] = ['zip5', 'zip3', 'county', 'cbsa', 'state']
-
 export type HpiIndex = Record<HpiLevel, Map<string, HpiSeries>>
 
-export const ACS_WINDOW_YEARS = 5
-export const APPRECIATION_YEARS = 5
-
-const STATE_FIPS_TO_ABBR: Record<string, string> = {
-  '01': 'AL', '02': 'AK', '04': 'AZ', '05': 'AR', '06': 'CA', '08': 'CO', '09': 'CT', '10': 'DE',
-  '11': 'DC', '12': 'FL', '13': 'GA', '15': 'HI', '16': 'ID', '17': 'IL', '18': 'IN', '19': 'IA',
-  '20': 'KS', '21': 'KY', '22': 'LA', '23': 'ME', '24': 'MD', '25': 'MA', '26': 'MI', '27': 'MN',
-  '28': 'MS', '29': 'MO', '30': 'MT', '31': 'NE', '32': 'NV', '33': 'NH', '34': 'NJ', '35': 'NM',
-  '36': 'NY', '37': 'NC', '38': 'ND', '39': 'OH', '40': 'OK', '41': 'OR', '42': 'PA', '44': 'RI',
-  '45': 'SC', '46': 'SD', '47': 'TN', '48': 'TX', '49': 'UT', '50': 'VT', '51': 'VA', '53': 'WA',
-  '54': 'WV', '55': 'WI', '56': 'WY', '72': 'PR',
+function stateAbbrForFips(geoid: string): string | undefined {
+  return STATE_BY_FIPS[geoid.slice(0, 2)]?.abbr
 }
-
-export const STATE_ABBR_BY_FIPS = STATE_FIPS_TO_ABBR
 
 /** The Census API reports suppressed estimates as large negative sentinels such as -666666666. */
 export function parseAcsNumber(raw: string | number | null | undefined): number | null {
@@ -70,12 +64,6 @@ export function normalizeCbsaCode(raw: string): string | null {
 export function normalizeStateAbbr(raw: string): string | null {
   const abbr = raw.trim().toUpperCase()
   return /^[A-Z]{2}$/.test(abbr) ? abbr : null
-}
-
-/** Years the 5-year ACS covers, e.g. vintage 2024 -> 2020-2024. */
-export function acsWindow(vintage: number): { start: number; end: number; midpoint: number } {
-  const start = vintage - ACS_WINDOW_YEARS + 1
-  return { start, end: vintage, midpoint: Math.round((start + vintage) / 2) }
 }
 
 /**
@@ -294,10 +282,10 @@ export function buildPlacements(countyText: string, placeText: string): Map<stri
 
   const placements = new Map<string, Placement>()
   for (const [zip, county] of counties) {
-    const state = STATE_ABBR_BY_FIPS[county.geoid.slice(0, 2)]
+    const state = stateAbbrForFips(county.geoid)
     if (!state) continue
     const place = places.get(zip)
-    const placeState = place ? STATE_ABBR_BY_FIPS[place.geoid.slice(0, 2)] : undefined
+    const placeState = place ? stateAbbrForFips(place.geoid) : undefined
     placements.set(zip, {
       state,
       countyFips: county.geoid,
@@ -307,37 +295,48 @@ export function buildPlacements(countyText: string, placeText: string): Map<stri
   return placements
 }
 
-export interface HousingRecord {
-  state?: string
-  name?: string
-  medianHomeValue: number | null
-  medianRent: number | null
-  medianHouseholdIncome?: number
-  appreciation5yr?: number
-  hpiLevel?: HpiLevel
+export interface Centroid {
+  lat: number
+  lon: number
 }
 
 export interface BuildInput {
   acs: Map<string, AcsRecord>
   hpi: HpiIndex
   placements: Map<string, Placement>
+  centroids: Map<string, Centroid>
   cbsaByCounty: Map<string, string>
   acsVintage: number
   hpiYear: number
 }
 
-/** Combines the sources into per-ZIP records with sorted keys so output is byte-stable. */
-export function buildHousingRecords(input: BuildInput): Record<string, HousingRecord> {
-  const { acs, hpi, placements, cbsaByCounty, acsVintage, hpiYear } = input
+/**
+ * Combines the sources into one record per ZIP that has a centroid, in ZIP order. ZIPs with a
+ * centroid but no ACS values stay in as empty records so they remain valid work locations.
+ */
+export function buildHousingRecords(input: BuildInput): HousingRecord[] {
+  const { acs, hpi, placements, centroids, cbsaByCounty, acsVintage, hpiYear } = input
   const { midpoint } = acsWindow(acsVintage)
   const requiredYears = [midpoint, hpiYear - APPRECIATION_YEARS, hpiYear]
-  const records: Record<string, HousingRecord> = {}
+  const records: HousingRecord[] = []
 
-  for (const zip of [...acs.keys()].sort()) {
-    const values = acs.get(zip)!
-    if (values.medianHomeValue === null && values.medianRent === null && values.medianHouseholdIncome === null) continue
-
+  for (const zip of [...centroids.keys()].sort()) {
+    const { lat, lon } = centroids.get(zip)!
+    const values = acs.get(zip)
     const placement = placements.get(zip)
+    const base = {
+      zip,
+      lat,
+      lon,
+      ...(placement ? { state: placement.state } : {}),
+      ...(placement?.name ? { name: placement.name } : {}),
+    }
+    const hasAnyValue = values && (values.medianHomeValue !== null || values.medianRent !== null || values.medianHouseholdIncome !== null)
+    if (!hasAnyValue) {
+      records.push({ ...base, medianHomeValue: null, medianRent: null })
+      continue
+    }
+
     const selected = selectHpi(
       hpi,
       {
@@ -357,15 +356,18 @@ export function buildHousingRecords(input: BuildInput): Record<string, HousingRe
     }
     const appreciation = selected ? appreciation5yr(selected.series, hpiYear) : null
 
-    records[zip] = {
-      ...(placement ? { state: placement.state } : {}),
-      ...(placement?.name ? { name: placement.name } : {}),
+    records.push({
+      ...base,
       medianHomeValue: homeValue,
       medianRent: values.medianRent,
       ...(values.medianHouseholdIncome !== null ? { medianHouseholdIncome: values.medianHouseholdIncome } : {}),
       ...(appreciation !== null ? { appreciation5yr: appreciation } : {}),
       ...(selected ? { hpiLevel: selected.level } : {}),
-    }
+    })
   }
   return records
+}
+
+export function hasAcsValues(record: HousingRecord): boolean {
+  return record.medianHomeValue !== null || record.medianRent !== null || record.medianHouseholdIncome !== undefined
 }

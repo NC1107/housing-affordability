@@ -425,7 +425,10 @@ export default function App() {
                 showUnaffordableToggle={!!selectedState || commuteActive}
                 showUnaffordable={showUnaffordable}
                 onShowUnaffordable={handleShowUnaffordable}
-                onExpand={() => setTableOpen(true)}
+                onExpand={() => {
+                  setSheetOpen(false)
+                  setTableOpen(true)
+                }}
               />
             </>
           )}

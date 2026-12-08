@@ -1,4 +1,7 @@
-import type { FilingStatus, StateCode } from '../services/tax'
+import type { FilingStatus, StateCode } from './tax'
+import type { CommuteMeta, CommuteShard, DataMeta, DataSource, HpiLevel } from '../shared/dataContract'
+
+export type { CommuteMeta, CommuteShard, DataMeta, DataSource, HpiLevel }
 
 export interface WorkLocation {
   zip: string
@@ -7,8 +10,6 @@ export interface WorkLocation {
   state: string | null
   name?: string
 }
-
-export type HpiLevel = 'zip5' | 'zip3' | 'county' | 'cbsa' | 'state'
 
 export interface HousingDataEntry {
   zip: string
@@ -21,20 +22,6 @@ export interface HousingDataEntry {
   medianHouseholdIncome?: number | null
   appreciation5yr?: number | null  // 5-year home value appreciation percentage
   hpiLevel?: HpiLevel  // finest FHFA HPI geography used to bring medianHomeValue forward; absent means unadjusted
-}
-
-export interface DataSource {
-  name: string
-  url: string
-  license: string
-}
-
-export interface DataMeta {
-  acsVintage: number | null  // last year of the ACS 5-year window, e.g. 2024 for 2020-2024
-  acsMidpointYear?: number | null
-  hpiYear: number | null
-  fetchedAt: string | null
-  sources: DataSource[]
 }
 
 export interface HousingStats {
@@ -50,17 +37,6 @@ export interface HousingStats {
 }
 
 export type Tenure = 'buy' | 'rent'
-
-/** Work ZIP -> (home ZIP -> free-flow driving minutes). */
-export type CommuteShard = Record<string, Record<string, number>>
-
-export interface CommuteMeta {
-  mode: 'drive'
-  model: 'free-flow'
-  maxMinutes: number
-  source: string
-  generatedAt: string
-}
 
 export interface AffordabilityInputs {
   annualIncome: number | null

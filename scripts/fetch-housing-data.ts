@@ -1,29 +1,30 @@
 /**
  * Builds the public-domain housing dataset and static map layers:
- *   public/data/housing-data.json  (Census ACS 5-year + FHFA ZIP5 HPI)
- *   public/data/metros.json        (CBSA -> ZIPs, from the Census delineation and ZCTA-county relationship)
- *   public/data/zip-centroids.json (Census ZCTA Gazetteer)
- *   public/data/us-states.json
+ *   public/data/housing-data.<hash>.json (columnar: Census ACS 5-year + FHFA HPI + Gazetteer centroids)
+ *   public/data/us-states.<hash>.json
+ *   src/data/dataManifest.json            (fingerprinted file names the app loads)
+ *   build-data/metros.json                (CBSA -> ZIPs, read at build time only)
  *
  * Usage: npm run fetch-data
- *        npm run build-metros   (rebuilds only metros.json from the existing housing-data.json)
+ *        npm run build-metros   (rebuilds only metros.json from the existing housing data)
  * Optional: CENSUS_API_KEY switches the ACS download from the keyless
  * table-based summary files to the Census Data API.
  */
-import { writeFileSync, mkdirSync, existsSync, readFileSync } from 'fs'
+import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'fs'
 import { join } from 'path'
-import AdmZip from 'adm-zip'
 import { feature } from 'topojson-client'
 import type { GeometryCollection, Topology } from 'topojson-specification'
 import * as XLSX from 'xlsx'
+import { acsWindow, HPI_LEVELS, type DataMeta, type HpiLevel } from '../src/shared/dataContract'
+import { encodeHousingFile } from '../src/shared/housingFile'
+import { readHousingData } from '../src/data/housingFile'
 import {
   ACS_VARIABLES,
-  acsWindow,
   buildHousingRecords,
   buildCountyByZip,
   buildHpiSeries,
   buildPlacements,
-  HPI_LEVELS,
+  hasAcsValues,
   mergeAcsFields,
   normalizeCbsaCode,
   normalizeCountyFips,
@@ -34,12 +35,14 @@ import {
   parseAcsBulkTable,
   parseCbsaCrosswalk,
   type AcsField,
+  type Centroid,
   type HpiIndex,
-  type HpiLevel,
 } from './lib/housing-data'
 import { buildMetros, parseCbsaTitles } from './lib/metros'
-
-const OUT_DIR = join(import.meta.dirname, '..', 'public', 'data')
+import { BUILD_DATA_DIR, PUBLIC_DATA_DIR, updateManifest, writeFingerprinted } from './lib/dataFiles'
+import { downloadBuffer, downloadJson, downloadText, MB, type DownloadOptions } from './lib/download'
+import { readZipText } from './lib/safeZip'
+import { STATE_BY_FIPS } from './lib/stateFips'
 
 const CENSUS_API_KEY = process.env.CENSUS_API_KEY
 const ACS_API_URL = (vintage: number) => `https://api.census.gov/data/${vintage}/acs/acs5`
@@ -63,56 +66,25 @@ const CBSA_DELINEATION_URL = 'https://www2.census.gov/programs-surveys/metro-mic
 const GAZETTEER_URL = 'https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2023_Gazetteer/2023_Gaz_zcta_national.zip'
 const GAZETTEER_FALLBACK = 'https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2020_Gazetteer/2020_Gaz_zcta_national.zip'
 
-// US state boundaries GeoJSON (20m resolution - lightweight, ~1.2 MB)
-const US_STATES_URL = 'https://cdn.jsdelivr.net/npm/us-atlas@3/states-10m.json'
+// US state boundaries, pinned to an exact us-atlas release so the output is reproducible
+const US_STATES_URL = 'https://cdn.jsdelivr.net/npm/us-atlas@3.0.1/states-10m.json'
 
-const MAX_ATTEMPTS = 4
 const MIN_ZCTA_COUNT = 30000
-const USER_AGENT = 'affordzip-data-pipeline'
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+const SMALL: Omit<DownloadOptions, 'label'> = { maxBytes: 20 * MB, timeoutMs: 60_000 }
+const LARGE: Omit<DownloadOptions, 'label'> = { maxBytes: 300 * MB, timeoutMs: 600_000 }
 
-class NonRetryableError extends Error {}
-
-async function fetchWithRetry(url: string, label: string, init: RequestInit = {}): Promise<Response> {
-  let lastError: Error | undefined
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-    try {
-      const res = await fetch(url, {
-        ...init,
-        redirect: 'follow',
-        headers: { 'User-Agent': USER_AGENT, ...init.headers },
-      })
-      if (res.ok) return res
-      lastError = new Error(`${label}: HTTP ${res.status} ${res.statusText} (${url})`)
-      const retryable = res.status === 429 || res.status >= 500
-      if (!retryable) throw new NonRetryableError(lastError.message)
-    } catch (err) {
-      if (err instanceof NonRetryableError) throw err
-      lastError = err as Error
-    }
-    if (attempt < MAX_ATTEMPTS) {
-      const delay = 1000 * 2 ** (attempt - 1)
-      console.warn(`  ${label} failed (${lastError?.message}); retry ${attempt}/${MAX_ATTEMPTS - 1} in ${delay} ms`)
-      await sleep(delay)
-    }
-  }
-  throw new Error(`Giving up on ${label} after ${MAX_ATTEMPTS} attempts: ${lastError?.message}`)
-}
-
-async function fetchText(url: string, label: string): Promise<string> {
+const fetchText = (url: string, label: string, limits = LARGE) => {
   console.log(`Downloading ${label}...`)
-  return (await fetchWithRetry(url, label)).text()
+  return downloadText(url, { ...limits, label })
 }
-
-async function fetchJson(url: string, label: string): Promise<unknown> {
+const fetchJson = (url: string, label: string, limits = SMALL) => {
   console.log(`Downloading ${label}...`)
-  return (await fetchWithRetry(url, label)).json()
+  return downloadJson(url, { ...limits, label })
 }
-
-async function fetchBuffer(url: string, label: string): Promise<Buffer> {
+const fetchBuffer = (url: string, label: string, limits = LARGE) => {
   console.log(`Downloading ${label}...`)
-  return Buffer.from(await (await fetchWithRetry(url, label)).arrayBuffer())
+  return downloadBuffer(url, { ...limits, label })
 }
 
 function censusApiUrl(vintage: number, query: string): string {
@@ -122,13 +94,15 @@ function censusApiUrl(vintage: number, query: string): string {
 async function acsVintageExists(vintage: number): Promise<boolean> {
   try {
     if (CENSUS_API_KEY) {
-      await fetchWithRetry(censusApiUrl(vintage, 'get=B25077_001E&for=state:01'), `ACS ${vintage} probe`)
+      await downloadBuffer(censusApiUrl(vintage, 'get=B25077_001E&for=state:01'), { ...SMALL, label: `ACS ${vintage} probe` })
     } else {
-      const res = await fetchWithRetry(ACS_BULK_URL(vintage, ACS_TABLES.medianHomeValue), `ACS ${vintage} probe`, {
+      const head = await downloadBuffer(ACS_BULK_URL(vintage, ACS_TABLES.medianHomeValue), {
+        ...SMALL,
+        label: `ACS ${vintage} probe`,
         headers: { Range: 'bytes=0-63' },
       })
       // The Census CDN answers unknown paths with an HTML 200 page, so check the file header too
-      return (await res.text()).startsWith('GEO_ID')
+      return head.toString('utf8').startsWith('GEO_ID')
     }
     return true
   } catch {
@@ -150,6 +124,7 @@ async function fetchAcs(vintage: number) {
     const rows = await fetchJson(
       censusApiUrl(vintage, `get=${variables}&for=zip%20code%20tabulation%20area:*`),
       `ACS ${vintage} 5-year via Census API`,
+      LARGE,
     )
     return mergeAcsFields(parseAcsApiResponse(rows))
   }
@@ -210,60 +185,33 @@ async function fetchHpi(): Promise<{ index: HpiIndex; latestYear: number }> {
   return { index: loaded, latestYear }
 }
 
-function parseGazetteerText(text: string) {
-  const lines = text.split('\n').filter((l) => l.trim())
-  const features: Array<{
-    type: 'Feature'
-    properties: { ZCTA5CE20: string }
-    geometry: { type: 'Point'; coordinates: [number, number] }
-  }> = []
-
+function parseGazetteerText(text: string): Map<string, Centroid> {
+  const centroids = new Map<string, Centroid>()
+  const lines = text.split('\n').filter((line) => line.trim())
   for (let i = 1; i < lines.length; i++) {
     const cols = lines[i].split('\t')
     if (cols.length < 7) continue
-    const geoid = cols[0].trim()
+    const zip = normalizeZip(cols[0])
     const lat = parseFloat(cols[cols.length - 2]?.trim())
     const lon = parseFloat(cols[cols.length - 1]?.trim())
-
-    if (geoid && !isNaN(lat) && !isNaN(lon)) {
-      features.push({
-        type: 'Feature',
-        properties: { ZCTA5CE20: geoid.padStart(5, '0') },
-        geometry: { type: 'Point', coordinates: [lon, lat] },
-      })
-    }
+    if (zip && Number.isFinite(lat) && Number.isFinite(lon)) centroids.set(zip, { lat, lon })
   }
-  return features
+  return centroids
 }
 
-// FIPS code → state abbreviation + name mapping
-const STATE_FIPS: Record<string, { abbr: string; name: string }> = {
-  '01': { abbr: 'AL', name: 'Alabama' }, '02': { abbr: 'AK', name: 'Alaska' },
-  '04': { abbr: 'AZ', name: 'Arizona' }, '05': { abbr: 'AR', name: 'Arkansas' },
-  '06': { abbr: 'CA', name: 'California' }, '08': { abbr: 'CO', name: 'Colorado' },
-  '09': { abbr: 'CT', name: 'Connecticut' }, '10': { abbr: 'DE', name: 'Delaware' },
-  '11': { abbr: 'DC', name: 'District of Columbia' }, '12': { abbr: 'FL', name: 'Florida' },
-  '13': { abbr: 'GA', name: 'Georgia' }, '15': { abbr: 'HI', name: 'Hawaii' },
-  '16': { abbr: 'ID', name: 'Idaho' }, '17': { abbr: 'IL', name: 'Illinois' },
-  '18': { abbr: 'IN', name: 'Indiana' }, '19': { abbr: 'IA', name: 'Iowa' },
-  '20': { abbr: 'KS', name: 'Kansas' }, '21': { abbr: 'KY', name: 'Kentucky' },
-  '22': { abbr: 'LA', name: 'Louisiana' }, '23': { abbr: 'ME', name: 'Maine' },
-  '24': { abbr: 'MD', name: 'Maryland' }, '25': { abbr: 'MA', name: 'Massachusetts' },
-  '26': { abbr: 'MI', name: 'Michigan' }, '27': { abbr: 'MN', name: 'Minnesota' },
-  '28': { abbr: 'MS', name: 'Mississippi' }, '29': { abbr: 'MO', name: 'Missouri' },
-  '30': { abbr: 'MT', name: 'Montana' }, '31': { abbr: 'NE', name: 'Nebraska' },
-  '32': { abbr: 'NV', name: 'Nevada' }, '33': { abbr: 'NH', name: 'New Hampshire' },
-  '34': { abbr: 'NJ', name: 'New Jersey' }, '35': { abbr: 'NM', name: 'New Mexico' },
-  '36': { abbr: 'NY', name: 'New York' }, '37': { abbr: 'NC', name: 'North Carolina' },
-  '38': { abbr: 'ND', name: 'North Dakota' }, '39': { abbr: 'OH', name: 'Ohio' },
-  '40': { abbr: 'OK', name: 'Oklahoma' }, '41': { abbr: 'OR', name: 'Oregon' },
-  '42': { abbr: 'PA', name: 'Pennsylvania' }, '44': { abbr: 'RI', name: 'Rhode Island' },
-  '45': { abbr: 'SC', name: 'South Carolina' }, '46': { abbr: 'SD', name: 'South Dakota' },
-  '47': { abbr: 'TN', name: 'Tennessee' }, '48': { abbr: 'TX', name: 'Texas' },
-  '49': { abbr: 'UT', name: 'Utah' }, '50': { abbr: 'VT', name: 'Vermont' },
-  '51': { abbr: 'VA', name: 'Virginia' }, '53': { abbr: 'WA', name: 'Washington' },
-  '54': { abbr: 'WV', name: 'West Virginia' }, '55': { abbr: 'WI', name: 'Wisconsin' },
-  '56': { abbr: 'WY', name: 'Wyoming' }, '72': { abbr: 'PR', name: 'Puerto Rico' },
+async function fetchCentroids(): Promise<Map<string, Centroid>> {
+  for (const url of [GAZETTEER_URL, GAZETTEER_FALLBACK]) {
+    try {
+      const archive = await fetchBuffer(url, 'Census ZCTA Gazetteer', SMALL)
+      const entryName = `${url.split('/').pop()!.replace(/\.zip$/, '')}.txt`
+      const centroids = parseGazetteerText(readZipText(archive, entryName, { maxEntryBytes: 50 * MB }))
+      if (centroids.size >= MIN_ZCTA_COUNT) return centroids
+      console.warn(`  Gazetteer ${url} has only ${centroids.size} ZCTAs`)
+    } catch (err) {
+      console.warn(`  Warning: Could not fetch from ${url}:`, (err as Error).message)
+    }
+  }
+  throw new Error('Could not fetch Gazetteer ZCTA centroids from any source')
 }
 
 function logCoverage(label: string, count: number, total: number) {
@@ -271,15 +219,15 @@ function logCoverage(label: string, count: number, total: number) {
 }
 
 function writeMetros(metros: ReturnType<typeof buildMetros>) {
-  const path = join(OUT_DIR, 'metros.json')
+  mkdirSync(BUILD_DATA_DIR, { recursive: true })
+  const path = join(BUILD_DATA_DIR, 'metros.json')
   const serialized = JSON.stringify(metros)
   writeFileSync(path, serialized)
   console.log(`Wrote ${metros.length} metro areas to ${path} (~${(Buffer.byteLength(serialized) / 1024).toFixed(0)} KB)`)
 }
 
 async function buildMetrosFromExistingData() {
-  const raw = JSON.parse(readFileSync(join(OUT_DIR, 'housing-data.json'), 'utf8')) as Record<string, unknown>
-  const zips = Object.keys(raw).filter((key) => key !== '_meta')
+  const zips = readHousingData().records.filter(hasAcsValues).map((record) => record.zip)
   const countyByZip = buildCountyByZip(await fetchText(REL_COUNTY_URL, 'Census ZCTA-county relationship file'))
   const delineation = await fetchWorkbookRows(CBSA_DELINEATION_URL, 'Census CBSA delineation file')
   writeMetros(buildMetros({
@@ -291,9 +239,7 @@ async function buildMetrosFromExistingData() {
 }
 
 async function main() {
-  if (!existsSync(OUT_DIR)) {
-    mkdirSync(OUT_DIR, { recursive: true })
-  }
+  mkdirSync(PUBLIC_DATA_DIR, { recursive: true })
   if (process.argv.includes('--metros-only')) {
     await buildMetrosFromExistingData()
     return
@@ -319,124 +265,83 @@ async function main() {
   const cbsaByCounty = parseCbsaCrosswalk(delineation)
   console.log(`  Mapped ${cbsaByCounty.size} counties to CBSAs`)
 
-  // --- 4. Merge into housing-data.json ---
-  const records = buildHousingRecords({ acs, hpi, placements, cbsaByCounty, acsVintage, hpiYear })
-  const zips = Object.keys(records)
-  const values = Object.values(records)
+  // --- 4. Gazetteer centroids ---
+  const centroids = await fetchCentroids()
+  console.log(`  Parsed ${centroids.size} ZCTA centroids`)
+
+  // --- 5. Merge into the columnar housing data ---
+  const records = buildHousingRecords({ acs, hpi, placements, centroids, cbsaByCounty, acsVintage, hpiYear })
+  const withAcs = records.filter(hasAcsValues)
   console.log('\nCoverage')
-  logCoverage('ZIPs written', zips.length, acs.size)
-  logCoverage('with home value', values.filter((r) => r.medianHomeValue !== null).length, zips.length)
-  logCoverage('with rent', values.filter((r) => r.medianRent !== null).length, zips.length)
-  logCoverage('with household income', values.filter((r) => r.medianHouseholdIncome !== undefined).length, zips.length)
-  const withValue = values.filter((r) => r.medianHomeValue !== null)
+  logCoverage('ZIPs written', records.length, centroids.size)
+  logCoverage('ACS ZIPs without a centroid (dropped)', [...acs.keys()].filter((zip) => !centroids.has(zip)).length, acs.size)
+  logCoverage('with home value', records.filter((r) => r.medianHomeValue !== null).length, records.length)
+  logCoverage('with rent', records.filter((r) => r.medianRent !== null).length, records.length)
+  logCoverage('with household income', records.filter((r) => r.medianHouseholdIncome !== undefined).length, records.length)
+  const withValue = records.filter((r) => r.medianHomeValue !== null)
   for (const level of HPI_LEVELS) {
     logCoverage(`home value adjusted at ${level}`, withValue.filter((r) => r.hpiLevel === level).length, withValue.length)
   }
   logCoverage('home value unadjusted', withValue.filter((r) => r.hpiLevel === undefined).length, withValue.length)
-  logCoverage('with 5-year appreciation', values.filter((r) => r.appreciation5yr !== undefined).length, zips.length)
-  logCoverage('with state', values.filter((r) => r.state).length, zips.length)
-  logCoverage('with place name', values.filter((r) => r.name).length, zips.length)
+  logCoverage('with 5-year appreciation', records.filter((r) => r.appreciation5yr !== undefined).length, records.length)
+  logCoverage('with state', records.filter((r) => r.state).length, records.length)
+  logCoverage('with place name', records.filter((r) => r.name).length, records.length)
 
-  const housingData = {
-    _meta: {
-      acsVintage,
-      acsMidpointYear: window.midpoint,
-      hpiYear,
-      fetchedAt: new Date().toISOString().split('T')[0],
-      sources: [
-        {
-          name: `U.S. Census Bureau, American Community Survey 5-year estimates ${window.start}-${window.end}`,
-          url: 'https://www.census.gov/programs-surveys/acs',
-          license: 'Public domain (U.S. Government work)',
-        },
-        {
-          name: `FHFA House Price Index, annual ZIP5 with ZIP3, county, metro area and state fallbacks, through ${hpiYear}`,
-          url: 'https://www.fhfa.gov/data/hpi/datasets',
-          license: 'Public domain (U.S. Government work)',
-        },
-        {
-          name: 'U.S. Census Bureau, 2020 ZCTA relationship files, 2023 CBSA delineation and Gazetteer',
-          url: 'https://www.census.gov/geographies/reference-files.html',
-          license: 'Public domain (U.S. Government work)',
-        },
-      ],
-    },
-    ...records,
+  const meta: DataMeta = {
+    acsVintage,
+    acsMidpointYear: window.midpoint,
+    hpiYear,
+    fetchedAt: new Date().toISOString().split('T')[0],
+    sources: [
+      {
+        name: `U.S. Census Bureau, American Community Survey 5-year estimates ${window.start}-${window.end}`,
+        url: 'https://www.census.gov/programs-surveys/acs',
+        license: 'Public domain (U.S. Government work)',
+      },
+      {
+        name: `FHFA House Price Index, annual ZIP5 with ZIP3, county, metro area and state fallbacks, through ${hpiYear}`,
+        url: 'https://www.fhfa.gov/data/hpi/datasets',
+        license: 'Public domain (U.S. Government work)',
+      },
+      {
+        name: 'U.S. Census Bureau, 2020 ZCTA relationship files, 2023 CBSA delineation and Gazetteer',
+        url: 'https://www.census.gov/geographies/reference-files.html',
+        license: 'Public domain (U.S. Government work)',
+      },
+    ],
   }
 
-  const housingPath = join(OUT_DIR, 'housing-data.json')
-  const serialized = JSON.stringify(housingData)
-  writeFileSync(housingPath, serialized)
-  console.log(`\nWrote ${zips.length} ZIP codes to ${housingPath} (~${(Buffer.byteLength(serialized) / 1024 / 1024).toFixed(1)} MB)`)
+  const housingJson = JSON.stringify(encodeHousingFile(meta, records))
+  const housingName = writeFingerprinted('housing-data', housingJson)
+  console.log(`\nWrote ${records.length} ZIP codes to ${housingName} (~${(Buffer.byteLength(housingJson) / 1024 / 1024).toFixed(2)} MB)`)
 
   writeMetros(buildMetros({
     titles: parseCbsaTitles(delineation),
     cbsaByCounty,
     countyByZip: new Map([...placements].map(([zip, placement]) => [zip, placement.countyFips])),
-    zips,
+    zips: withAcs.map((record) => record.zip),
   }))
 
-  // --- 5. Fetch Census Gazetteer ZCTA centroids (ZIP archive) ---
-  let centroidFeatures: ReturnType<typeof parseGazetteerText> = []
-
-  for (const url of [GAZETTEER_URL, GAZETTEER_FALLBACK]) {
-    try {
-      const buf = await fetchBuffer(url, 'Census ZCTA Gazetteer')
-      const zip = new AdmZip(buf)
-      const entries = zip.getEntries()
-
-      // Find the text file inside the ZIP
-      const textEntry = entries.find((e) => e.entryName.endsWith('.txt'))
-      if (!textEntry) throw new Error('No .txt file found in ZIP archive')
-
-      const gazText = textEntry.getData().toString('utf-8')
-      centroidFeatures = parseGazetteerText(gazText)
-
-      if (centroidFeatures.length > 0) {
-        console.log(`  Parsed ${centroidFeatures.length} ZCTA centroids`)
-        break
-      }
-    } catch (err) {
-      console.warn(`  Warning: Could not fetch from ${url}:`, (err as Error).message)
-    }
+  // --- 6. US state boundaries (TopoJSON converted to GeoJSON) ---
+  const topology = await fetchJson(US_STATES_URL, 'US state boundaries (TopoJSON)') as Topology<{ states: GeometryCollection }>
+  const geoJson = feature(topology, topology.objects.states)
+  for (const feat of geoJson.features) {
+    const stateInfo = STATE_BY_FIPS[String(feat.id).padStart(2, '0')]
+    if (stateInfo) feat.properties = { ...feat.properties, STUSPS: stateInfo.abbr, NAME: stateInfo.name }
   }
+  const statesName = writeFingerprinted('us-states', JSON.stringify(geoJson))
+  console.log(`Wrote ${geoJson.features.length} state boundaries to ${statesName}`)
 
-  if (centroidFeatures.length === 0) {
-    console.error('Could not fetch Gazetteer data from any source.')
-    console.log('Download manually from: https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html')
-  } else {
-    const centroidGeoJson = { type: 'FeatureCollection' as const, features: centroidFeatures }
-    const centroidPath = join(OUT_DIR, 'zip-centroids.json')
-    writeFileSync(centroidPath, JSON.stringify(centroidGeoJson))
-    console.log(`Wrote ${centroidFeatures.length} ZIP centroids to ${centroidPath}`)
-    const centroidSize = (Buffer.byteLength(JSON.stringify(centroidGeoJson)) / 1024 / 1024).toFixed(1)
-    console.log(`  File size: ~${centroidSize} MB`)
-  }
-
-  // --- 6. Fetch US state boundaries (TopoJSON, converted to GeoJSON) ---
-  try {
-    const topology = await fetchJson(US_STATES_URL, 'US state boundaries (TopoJSON)') as Topology<{ states: GeometryCollection }>
-    const geoJson = feature(topology, topology.objects.states)
-    for (const feat of geoJson.features) {
-      const stateInfo = STATE_FIPS[String(feat.id).padStart(2, '0')]
-      if (stateInfo) {
-        const props = (feat.properties ?? {}) as Record<string, string>
-        props.STUSPS = stateInfo.abbr
-        props.NAME = stateInfo.name
-        feat.properties = props
-      }
-    }
-
-    const statesPath = join(OUT_DIR, 'us-states.json')
-    const statesJson = JSON.stringify(geoJson)
-    writeFileSync(statesPath, statesJson)
-    console.log(`Wrote ${geoJson.features.length} state boundaries to ${statesPath} (~${(Buffer.byteLength(statesJson) / 1024 / 1024).toFixed(1)} MB)`)
-  } catch (err) {
-    console.warn('  Warning: Could not fetch US state boundaries:', (err as Error).message)
-    console.warn('  Choropleth map will not be available.')
-  }
-
+  updateManifest({ 'housing-data': housingName, 'us-states': statesName })
+  removeLegacyFiles()
   console.log('\nDone! Housing data is ready in public/data/')
+}
+
+function removeLegacyFiles() {
+  for (const legacy of ['housing-data.json', 'zip-centroids.json', 'metros.json', 'us-states.json']) {
+    const path = join(PUBLIC_DATA_DIR, legacy)
+    if (existsSync(path)) unlinkSync(path)
+  }
 }
 
 main().catch((err) => {

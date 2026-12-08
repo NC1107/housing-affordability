@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { formatAttribution } from './format'
+import { formatAttribution } from './attribution'
 
 describe('formatAttribution', () => {
   it('names the ACS window and HPI year', () => {

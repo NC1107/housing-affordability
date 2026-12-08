@@ -21,7 +21,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `npm run build && npx astro preview --port ${port} --ignore-lock`,
+    command: `npx astro build --outDir dist-e2e && npx astro preview --outDir dist-e2e --port ${port} --ignore-lock`,
     port,
     reuseExistingServer: !!process.env.E2E_REUSE_SERVER,
     timeout: 240000,

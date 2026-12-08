@@ -1,130 +1,93 @@
 /**
- * Downloads Census 500k ZCTA cartographic boundary shapefile,
- * simplifies geometry with mapshaper, and outputs per-state
- * GeoJSON files to public/data/zcta/{STATE}.json
+ * Downloads the Census 500k ZCTA cartographic boundary shapefile, simplifies it with mapshaper
+ * and writes per-state GeoJSON to public/data/zcta/{STATE}.<hash>.json.
  *
  * Usage: npm run build-zcta
  */
-import { writeFileSync, mkdirSync, existsSync, readFileSync } from 'fs'
+import { existsSync, mkdirSync } from 'fs'
 import { join } from 'path'
-import AdmZip from 'adm-zip'
 import mapshaper from 'mapshaper'
+import { readHousingData } from '../src/data/housingFile'
+import { updateManifest, writeFingerprinted } from './lib/dataFiles'
+import { downloadBuffer, MB } from './lib/download'
+import { hasAcsValues } from './lib/housing-data'
+import { extractNamedEntries } from './lib/safeZip'
 
-const OUT_DIR = join(import.meta.dirname, '..', 'public', 'data', 'zcta')
-const CACHE_DIR = join(import.meta.dirname)
+const CACHE_DIR = join(import.meta.dirname, '.cache')
+const BASENAME = 'cb_2020_us_zcta520_500k'
+const SHAPEFILE_PARTS = ['shp', 'dbf', 'shx', 'prj', 'cpg'].map((extension) => `${BASENAME}.${extension}`)
 
-// Census 500k cartographic boundary shapefile (~64MB)
-const ZCTA_URL = 'https://www2.census.gov/geo/tiger/GENZ2020/shp/cb_2020_us_zcta520_500k.zip'
+const ZCTA_URL = `https://www2.census.gov/geo/tiger/GENZ2020/shp/${BASENAME}.zip`
+
+// keep-shapes stops mapshaper from deleting small ZCTAs outright; about 1.7k would otherwise lose their polygon.
+const SIMPLIFY = '15%'
+// Four decimals is about 11 m, far below what a state-level map can show.
+const COORDINATE_PRECISION = 0.0001
+
+async function ensureShapefile(): Promise<string> {
+  const shpPath = join(CACHE_DIR, `${BASENAME}.shp`)
+  if (SHAPEFILE_PARTS.every((name) => existsSync(join(CACHE_DIR, name)))) {
+    console.log('Using cached extracted shapefile...')
+    return shpPath
+  }
+  console.log('Downloading Census ZCTA shapefile (~64 MB)...')
+  const archive = await downloadBuffer(ZCTA_URL, { label: 'Census ZCTA shapefile', maxBytes: 200 * MB, timeoutMs: 900_000 })
+  extractNamedEntries(archive, SHAPEFILE_PARTS, CACHE_DIR, { maxEntryBytes: 500 * MB })
+  return shpPath
+}
 
 async function main() {
-  // Ensure output dirs exist
-  if (!existsSync(OUT_DIR)) {
-    mkdirSync(OUT_DIR, { recursive: true })
-  }
+  mkdirSync(CACHE_DIR, { recursive: true })
+  const shpPath = await ensureShapefile()
 
-  // --- 1. Download & extract shapefile ---
-  const zipPath = join(CACHE_DIR, 'cb_2020_us_zcta520_500k.zip')
-  const shpPath = join(CACHE_DIR, 'cb_2020_us_zcta520_500k.shp')
-
-  if (!existsSync(shpPath)) {
-    if (!existsSync(zipPath)) {
-      console.log('Downloading Census ZCTA shapefile (~64 MB)...')
-      const res = await fetch(ZCTA_URL)
-      if (!res.ok) throw new Error(`Failed: ${res.status} ${res.statusText}`)
-      const buf = Buffer.from(await res.arrayBuffer())
-      writeFileSync(zipPath, buf)
-      console.log(`  Cached to ${zipPath}`)
-    } else {
-      console.log('Using cached ZCTA shapefile ZIP...')
-    }
-
-    console.log('Extracting shapefile...')
-    const zip = new AdmZip(zipPath)
-    // Extract all shapefile components (.shp, .dbf, .shx, .prj, .cpg)
-    zip.extractAllTo(CACHE_DIR, true)
-    console.log('  Extracted shapefile components')
-  } else {
-    console.log('Using cached extracted shapefile...')
-  }
-
-  // --- 2. Load housing data for ZIP-to-state mapping ---
-  const housingPath = join(import.meta.dirname, '..', 'public', 'data', 'housing-data.json')
-  if (!existsSync(housingPath)) {
-    throw new Error('housing-data.json not found. Run "npm run fetch-data" first.')
-  }
-
-  const housingRaw = JSON.parse(readFileSync(housingPath, 'utf-8'))
   const zipToState = new Map<string, string>()
-  for (const [zip, data] of Object.entries(housingRaw)) {
-    if (zip === '_meta') continue
-    const rec = data as { state?: string }
-    if (rec.state) {
-      zipToState.set(zip, rec.state)
-    }
+  for (const record of readHousingData().records) {
+    if (record.state && hasAcsValues(record)) zipToState.set(record.zip, record.state)
   }
   console.log(`  Loaded state mapping for ${zipToState.size} ZIPs`)
 
-  // --- 3. Simplify with mapshaper ---
-  console.log('Simplifying shapefile with mapshaper (15% vertex retention)...')
-  const result = await mapshaper.applyCommands(
-    `-i "${shpPath}" -simplify 15% -o format=geojson`
-  )
-
-  // mapshaper returns output as object with file content
-  const outputKey = Object.keys(result).find(k => k.endsWith('.json'))
-  if (!outputKey || !result[outputKey]) {
-    throw new Error('mapshaper did not produce GeoJSON output')
-  }
+  console.log(`Simplifying shapefile with mapshaper (${SIMPLIFY} vertex retention)...`)
+  const result = await mapshaper.applyCommands(`-i "${shpPath}" -simplify ${SIMPLIFY} keep-shapes -o format=geojson precision=${COORDINATE_PRECISION}`)
+  const outputKey = Object.keys(result).find((key) => key.endsWith('.json'))
+  if (!outputKey || !result[outputKey]) throw new Error('mapshaper did not produce GeoJSON output')
 
   const geojson = JSON.parse(result[outputKey].toString()) as GeoJSON.FeatureCollection
   console.log(`  Simplified to ${geojson.features.length} ZCTA features`)
 
-  // --- 4. Group by state ---
   const stateFeatures = new Map<string, GeoJSON.Feature[]>()
-  let matched = 0
   let unmatched = 0
-
+  let emptyGeometry = 0
   for (const feature of geojson.features) {
     const props = feature.properties as Record<string, string>
-    // ZCTA property field names vary: ZCTA5CE20, GEOID20, ZCTA5CE10, AFFGEOID20
     const zip = props.ZCTA5CE20 || props.GEOID20 || props.ZCTA5CE10 || ''
     const state = zipToState.get(zip)
-
     if (!state) {
       unmatched++
       continue
     }
-    matched++
-
-    if (!stateFeatures.has(state)) {
-      stateFeatures.set(state, [])
+    if (!feature.geometry) {
+      emptyGeometry++
+      continue
     }
-    stateFeatures.get(state)!.push({
-      ...feature,
-      properties: { zip }, // slim down properties to just the ZIP
-    })
+    const list = stateFeatures.get(state) ?? []
+    list.push({ ...feature, properties: { zip } })
+    stateFeatures.set(state, list)
   }
+  console.log(`  ${unmatched} ZCTAs without housing data skipped, ${emptyGeometry} with empty geometry dropped`)
 
-  console.log(`  Matched ${matched} ZCTAs to states, ${unmatched} unmatched (no housing data)`)
-
-  // --- 5. Write per-state GeoJSON files ---
-  let totalSize = 0
-  for (const [state, features] of stateFeatures) {
-    const stateGeoJson: GeoJSON.FeatureCollection = {
-      type: 'FeatureCollection',
-      features,
-    }
-    const filePath = join(OUT_DIR, `${state}.json`)
-    const json = JSON.stringify(stateGeoJson)
-    writeFileSync(filePath, json)
-    const sizeMB = (Buffer.byteLength(json) / 1024 / 1024).toFixed(2)
-    totalSize += Buffer.byteLength(json)
-    console.log(`  ${state}: ${features.length} ZCTAs (${sizeMB} MB)`)
+  const files: Record<string, string> = {}
+  let totalBytes = 0
+  for (const [state, features] of [...stateFeatures].sort(([a], [b]) => a.localeCompare(b))) {
+    const json = JSON.stringify({ type: 'FeatureCollection', features })
+    files[`zcta/${state}`] = writeFingerprinted(`zcta/${state}`, json)
+    totalBytes += Buffer.byteLength(json)
   }
+  updateManifest(files, 'zcta/')
 
-  console.log(`\nWrote ${stateFeatures.size} state files to ${OUT_DIR}`)
-  console.log(`Total size: ${(totalSize / 1024 / 1024).toFixed(1)} MB`)
-  console.log('Done!')
+  console.log(`\nWrote ${stateFeatures.size} state files, total ${(totalBytes / MB).toFixed(1)} MB`)
 }
 
-main().catch(console.error)
+main().catch((err) => {
+  console.error(err)
+  process.exit(1)
+})

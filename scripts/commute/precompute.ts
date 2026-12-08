@@ -35,6 +35,11 @@ function loadCentroids(): Centroid[] {
     .filter((c) => !SKIPPED_PREFIXES.has(shardKey(c.zip)))
 }
 
+class UnconnectedError extends Error {}
+
+// Valhalla rejects the whole matrix with error 170 or 171 when any location sits on a road network island, so that is not worth retrying.
+const UNCONNECTED_CODES = new Set([170, 171])
+
 async function matrixToWork(homes: Centroid[], work: Centroid): Promise<(number | null)[]> {
   const body = {
     sources: homes.map((h) => ({ lat: h.lat, lon: h.lon })),
@@ -48,12 +53,29 @@ async function matrixToWork(homes: Centroid[], work: Centroid): Promise<(number 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       })
-      if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`)
+      if (!res.ok) {
+        const text = await res.text()
+        const code = (() => { try { return JSON.parse(text).error_code } catch { return null } })()
+        if (UNCONNECTED_CODES.has(code)) throw new UnconnectedError(text.slice(0, 200))
+        throw new Error(`HTTP ${res.status}: ${text.slice(0, 200)}`)
+      }
       return parseMatrixTimes(await res.json(), homes.length)
     } catch (err) {
-      if (attempt >= 4) throw err
+      if (err instanceof UnconnectedError || attempt >= 4) throw err
       await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt))
     }
+  }
+}
+
+// Halving isolates the islanded homes, which count as unreachable, without losing the rest of the batch.
+async function reachableTimes(homes: Centroid[], work: Centroid): Promise<(number | null)[]> {
+  try {
+    return await matrixToWork(homes, work)
+  } catch (err) {
+    if (!(err instanceof UnconnectedError)) throw err
+    if (homes.length === 1) return [null]
+    const mid = Math.ceil(homes.length / 2)
+    return [...(await reachableTimes(homes.slice(0, mid), work)), ...(await reachableTimes(homes.slice(mid), work))]
   }
 }
 
@@ -61,7 +83,7 @@ async function commuteForWorkZip(work: Centroid, all: Centroid[]): Promise<Recor
   const homes = candidateHomes(work, all, SEARCH_RADIUS_KM)
   const reachable: Record<string, number> = {}
   for (const batch of chunk(homes, MAX_PAIRS)) {
-    const seconds = await matrixToWork(batch, work)
+    const seconds = await reachableTimes(batch, work)
     batch.forEach((home, i) => {
       const s = seconds[i]
       if (s === null) return

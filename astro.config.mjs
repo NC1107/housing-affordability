@@ -8,7 +8,12 @@ export default defineConfig({
   output: 'static',
   trailingSlash: 'never',
   compressHTML: false,
-  security: { csp: true },
+  security: {
+    csp: {
+      // Cloudflare Pages injects its cookieless Web Analytics beacon into every page.
+      scriptDirective: { resources: ["'self'", 'https://static.cloudflareinsights.com'] },
+    },
+  },
   markdown: { syntaxHighlight: 'prism' },
   build: { format: 'file' },
   integrations: [react(), sitemap()],

@@ -108,7 +108,8 @@ test.describe('Home search link-outs', () => {
     await expect(redfin).toHaveAttribute('href', /min-year-built=1990,min-parking=2,min-lot-size=0\.25-acre,min-stories=2$/)
     await expect(realtor).toHaveAttribute('href', /\/lot-sqft-10890-na\//)
     await expect(section.getByTestId('ignored-zillow')).toHaveText('Zillow skips: stories.')
-    await expect(section.getByTestId('ignored-realtor')).toHaveText('Realtor.com skips: garage, stories, year built.')
+    await expect(section.getByTestId('ignored-realtor')).toHaveCount(0)
+    await expect(realtor).toHaveAttribute('href', /\/features-g2s2\//)
 
     await section.getByLabel('Stories').selectOption({ label: 'Single story' })
     await expect(redfin).toHaveAttribute('href', /,max-stories=1$/)

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import { NO_FILTERS, buildListingUrl, buildZipOnlyUrl, defaultMaxPrice, ignoredFilters, isRangeInverted, isValidZip, type HomeSearchFilters } from '../listingLinks'
 
 const base: HomeSearchFilters = { zip: '80202', ...NO_FILTERS }
@@ -86,9 +86,21 @@ describe('Realtor.com', () => {
     )
   })
 
-  it('writes square feet, lot and HOA, and leaves out garage, stories and year built', () => {
-    const more = with_({ minSqft: 500, maxSqft: 3250, minLotSqft: 10890, minGarage: 2, stories: 2, minYearBuilt: 1990, maxHoa: 300 })
-    expect(buildListingUrl('realtor', more)).toBe('https://www.realtor.com/realestateandhomes-search/80202/sqft-500-3250/lot-sqft-10890-na/hoa-300')
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('writes every More filter in the order a real Realtor.com search does, with year built as a home age', () => {
+    vi.useFakeTimers({ now: new Date('2026-12-08T12:00:00Z'), toFake: ['Date'] })
+    const more = with_({ minSqft: 500, maxSqft: 3250, minLotSqft: 10890, minGarage: 2, stories: 2, minYearBuilt: 1990, maxHoa: 300, maxPrice: 410_000 })
+    expect(buildListingUrl('realtor', more)).toBe(
+      'https://www.realtor.com/realestateandhomes-search/80202/sqft-500-3250/lot-sqft-10890-na/age-0+36/hoa-300/features-g2s2/price-na-410000',
+    )
+  })
+
+  it('asks for single story with ss and has no code for three or more stories', () => {
+    expect(buildListingUrl('realtor', with_({ stories: 1 }))).toBe('https://www.realtor.com/realestateandhomes-search/80202/features-ss')
+    expect(buildListingUrl('realtor', with_({ stories: 3 }))).toBe(buildZipOnlyUrl('realtor', '80202'))
   })
 })
 
@@ -186,9 +198,9 @@ describe('ignoredFilters', () => {
   it('names what each site leaves out, in the words the form uses', () => {
     expect(ignoredFilters(with_({ homeTypes: ['house', 'land'], minPrice: 100_000, maxBeds: 4, minGarage: 2, stories: 2, minYearBuilt: 1990, maxHoa: 200 }))).toEqual({
       zillow: ['stories'],
-      realtor: ['garage', 'stories', 'year built'],
     })
-    expect(ignoredFilters(with_({ stories: 1 }))).toEqual({ realtor: ['stories'] })
+    expect(ignoredFilters(with_({ stories: 1 }))).toEqual({})
+    expect(ignoredFilters(with_({ stories: 3 }))).toEqual({ zillow: ['stories'], realtor: ['stories'] })
   })
 })
 

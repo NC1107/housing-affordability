@@ -279,6 +279,13 @@ function redfinUrl(f: CleanFilters): string {
   return parts.length === 0 ? base : `${base}/filter/${parts.join(',')}`
 }
 
+const REALTOR_STORIES: Record<number, string> = { 1: 'ss', 2: 's2' }
+
+// Realtor.com runs its feature codes together in one segment; g1 to g3 and ss or s2 were read off searches the owner set up by hand.
+function realtorFeatures(f: CleanFilters): string {
+  return `${f.minGarage > 0 ? `g${f.minGarage}` : ''}${REALTOR_STORIES[f.stories] ?? ''}`
+}
+
 function realtorRange(name: string, min: number, max: number): string | null {
   if (min > 0 && max > 0) return `${name}-${min}-${max}`
   if (max > 0) return `${name}-na-${max}`
@@ -297,7 +304,10 @@ function realtorUrl(f: CleanFilters): string {
   if (sqft) segments.push(sqft)
   const lot = realtorRange('lot-sqft', f.minLotSqft, 0)
   if (lot) segments.push(lot)
+  if (f.minYearBuilt > 0) segments.push(`age-0+${Math.max(0, new Date().getFullYear() - f.minYearBuilt)}`)
   if (f.maxHoa > 0) segments.push(`hoa-${f.maxHoa}`)
+  const features = realtorFeatures(f)
+  if (features) segments.push(`features-${features}`)
   const price = realtorRange('price', f.minPrice, f.maxPrice)
   if (price) segments.push(price)
   const base = buildZipOnlyUrl('realtor', f.zip)
@@ -322,7 +332,7 @@ export function ignoredFilters(filters: HomeSearchFilters): Partial<Record<Listi
     [f.maxHoa > 0, 'HOA'],
   ] as const
   const setMore = (except: string[] = []) => more.filter(([set, label]) => set && !except.includes(label)).map(([, label]) => label)
-  const realtor = setMore(['square feet', 'lot size', 'HOA'])
+  const realtor = setMore(['square feet', 'lot size', 'garage', 'year built', 'HOA', ...(REALTOR_STORIES[f.stories] ? ['stories'] : [])])
   const zillow = setMore(['square feet', 'lot size', 'garage', 'year built', 'HOA', ...(f.stories === 1 ? ['stories'] : [])])
   const result: Partial<Record<ListingSite, string[]>> = {}
   if (zillow.length > 0) result.zillow = zillow

@@ -14,7 +14,7 @@ export const ONBOARDING_STORAGE_KEY = 'affordzip:onboarding-done'
 const SHARE_PARAMS = [
   'inc', 'fst', 'fil', 'ten', 'cp', 'cash', 'dp', 'cc', 'rent', 'fdti', 'dti',
   'cur', 'rate', 'term', 'debt', 'work', 'mins', 'view', 'state', 'zip',
-  'ptr', 'ins', 'hoa', 'max', 'spend', 'sp',
+  'ptr', 'ins', 'hoa', 'max', 'spend', 'sp', 'cmp',
 ] as const
 
 type ReadableStorage = Pick<Storage, 'getItem'>

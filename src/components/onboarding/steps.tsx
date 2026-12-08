@@ -234,7 +234,9 @@ export function StandingStep({ standing, inputs, workZip, minutes, loading, note
       {!loading && standing.areas.length > 0 && (
         <section aria-labelledby="onb-areas-title">
           <h3 id="onb-areas-title" className="mb-1 text-sm font-semibold text-gray-900">
-            {standing.areasBasis === 'commute' ? 'Closest affordable areas to work' : 'Most home within your comfortable budget'}
+            {standing.areasBasis === 'commute'
+              ? 'Closest affordable areas to work'
+              : `Most home within your comfortable budget${standing.areasState ? ` in ${stateName(standing.areasState)}` : ''}`}
           </h3>
           <ol className="grid gap-1 text-sm text-gray-900">
             {standing.areas.map((area) => (

@@ -40,6 +40,16 @@ export interface YouPanelProps {
   commuteAvailable: boolean
   currentZip: string | null
   onCurrentZip: (zip: string | null) => void
+  /** Reopens the guided setup; omitted where another control already offers it. */
+  onStartGuidedSetup?: () => void
+}
+
+export function GuidedSetupButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="ctl w-full rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-blue-700 hover:bg-gray-50">
+      Start guided setup
+    </button>
+  )
 }
 
 function Segmented<T extends string | number>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void }) {
@@ -123,6 +133,7 @@ export default function YouPanel(props: YouPanelProps) {
 
   return (
     <div className="space-y-4">
+      {props.onStartGuidedSetup && <GuidedSetupButton onClick={props.onStartGuidedSetup} />}
       <IncomeField value={inputs.annualIncome} onCommit={(annualIncome) => onChange({ annualIncome })} />
 
       <div className="grid grid-cols-2 gap-3">

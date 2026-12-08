@@ -1,28 +1,8 @@
 import type { ReactNode } from 'react'
-import type { AffordabilityInputs } from '../types'
+import type { OnboardingProps } from './onboarding/Onboarding'
 
-/** A plain summary of the area in view, so the onboarding dialog can show where the visitor stands. */
-export interface OnboardingScope {
-  hasIncome: boolean
-  /** "nationwide", "in Maryland" or "within a 45 min drive". */
-  scope: string
-  withData: number
-  affordable: number
-  stretch: number
-  /** Comfortable price when buying, comfortable monthly rent when renting. */
-  comfortable: number | null
-  lenderMax: number | null
-  takeHomeMonthly: number | null
-}
-
-export interface OnboardingHostProps {
-  inputs: AffordabilityInputs
-  /** Applies a partial change to the visitor's inputs, exactly like editing the You column. */
-  onChange: (patch: Partial<AffordabilityInputs>) => void
-  onFinish: () => void
-  onSkip: () => void
-  scope: OnboardingScope
-}
+/** What the tool hands the onboarding dialog; storage and commute loading stay the dialog's own business. */
+export type OnboardingHostProps = Omit<OnboardingProps, 'storage' | 'loadCommute'>
 
 /**
  * Mount point for the onboarding dialog. The tool renders whatever this returns beside the layout and passes

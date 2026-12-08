@@ -8,13 +8,16 @@ import ThemeButton from './ThemeButton'
 import CopyLinkButton from './CopyLinkButton'
 import ErrorBoundary from './ErrorBoundary'
 import AreaPanel, { type AreaTab } from './panels/AreaPanel'
-import YouPanel, { TakeHomeCard } from './panels/YouPanel'
+import YouPanel, { GuidedSetupButton, TakeHomeCard } from './panels/YouPanel'
 import ZipDetail from './panels/ZipDetail'
 import BottomSheet, { type BottomSheetHandle, type Snap } from './layout/BottomSheet'
 import { TabList, TabPanel, type TabDef } from './layout/Tabs'
 import TopBar, { ShareButton, Stepper, type StepId, type StepState } from './layout/TopBar'
 import ZipSearch from './layout/ZipSearch'
-import type { AppProps, OnboardingScope } from './onboardingSlot'
+import { defaultOnboardingSlot } from './onboarding/defaultSlot'
+import { computeStanding, shouldShowOnboarding } from '../services/onboarding'
+import type { OnboardingAction, OnboardingResult } from './onboarding/Onboarding'
+import type { AppProps } from './onboardingSlot'
 import { applyShareState, buildShareUrl, decodeShareState, describeShareContents, type ShareState } from '../utils/urlState'
 import { readCapturedSearch } from '../utils/capturedSearch'
 import { formatCurrency, formatNumber } from '../utils/format'
@@ -25,7 +28,7 @@ import { resolveLocalCosts } from '../services/localCosts'
 import { describeCommuteLookup, loadCommuteMeta, lookupCommuteTimes, reachableZips } from '../services/commute'
 import { DEFAULT_AFFORDABILITY } from '../services/defaults'
 import { getHousingBudget } from '../services/budget'
-import { calculateComfortablePrice, getEffectiveMaxPrice } from '../services/mortgage'
+import { getEffectiveMaxPrice } from '../services/mortgage'
 import { loadStateOutlines } from '../services/stateOutlines'
 import { classifyEntries, createTierClassifier, groupByState, selectScopeCounts, summarizeStates, type TierResult } from '../services/tiers'
 import { describeVerdict } from '../services/verdict'
@@ -61,6 +64,14 @@ const SHEET_TABS: readonly TabDef<SheetTab>[] = [
 ]
 const AREA_TAB_NAME: Record<AreaTab, string> = { summary: 'summary', zips: 'ZIPs', compare: 'compare' }
 
+function safeLocalStorage(): Storage | null {
+  try {
+    return window.localStorage
+  } catch {
+    return null
+  }
+}
+
 function asStateCode(code: string | null | undefined): StateCode | null {
   return code && (STATE_CODES as readonly string[]).includes(code) ? (code as StateCode) : null
 }
@@ -73,7 +84,7 @@ export default function App(props: AppProps) {
   )
 }
 
-function AppContent({ onboarding }: AppProps) {
+function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   const [state, dispatch] = useReducer(appReducer, initialAppState)
   const { allEntries, stateGeoJson, zcta, selection, work, showUnaffordable } = state
   const { state: selectedState, zip: selectedZip, highlightedZip, focusZip } = selection
@@ -92,7 +103,7 @@ function AppContent({ onboarding }: AppProps) {
   const [sheetTab, setSheetTab] = useState<SheetTab>('you')
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [compareZips, setCompareZips] = useState<string[]>([])
-  const [onboardingDone, setOnboardingDone] = useState(() => initialShare.income !== null)
+  const [onboardingOpen, setOnboardingOpen] = useState(() => shouldShowOnboarding({ search: readCapturedSearch() }, safeLocalStorage()))
   const sheetRef = useRef<BottomSheetHandle>(null)
   const areaHeadingRef = useRef<HTMLHeadingElement>(null)
   const narrow = mode === 'narrow'
@@ -574,6 +585,7 @@ function AppContent({ onboarding }: AppProps) {
       commuteAvailable={commuteAvailable}
       currentZip={currentZip}
       onCurrentZip={setCurrentZip}
+      onStartGuidedSetup={narrow ? undefined : () => setOnboardingOpen(true)}
     />
   )
 
@@ -677,26 +689,62 @@ function AppContent({ onboarding }: AppProps) {
     </div>
   )
 
-  const onboardingScope: OnboardingScope = {
-    hasIncome,
-    scope: scopeText,
-    withData: counts?.withData ?? 0,
-    affordable: counts?.affordable ?? 0,
-    stretch: counts?.stretch ?? 0,
-    comfortable: hasIncome && budget ? (userInputs.tenure === 'rent' ? budget.comfortableMonthly : calculateComfortablePrice(formInputs, localView)) : null,
-    lenderMax: hasIncome && budget ? (userInputs.tenure === 'rent' ? budget.lenderMaxMonthly : maxPrice) : null,
-    takeHomeMonthly: budget?.takeHome.takeHomeMonthly ?? null,
-  }
-  const onboardingNode =
-    onboarding && !onboardingDone
-      ? onboarding({
-          inputs: userInputs,
-          onChange: changeInputs,
-          onFinish: () => setOnboardingDone(true),
-          onSkip: () => setOnboardingDone(true),
-          scope: onboardingScope,
-        })
-      : null
+  const handleOnboardingWork = useCallback(
+    ({ zip, minutes }: { zip: string | null; minutes: number }) => {
+      handleCommuteMinutes(minutes)
+      if (zip) void handleWorkZipSubmit(zip)
+      else handleWorkZipClear()
+    },
+    [handleCommuteMinutes, handleWorkZipSubmit, handleWorkZipClear],
+  )
+
+  const showAreaTab = useCallback(
+    (tab: AreaTab) => {
+      setAreaTab(tab)
+      if (narrow) {
+        setSheetTab('areas')
+        setSnap('half')
+      } else revealArea(tab)
+    },
+    [narrow, revealArea],
+  )
+
+  const handleOnboardingFinish = useCallback(
+    async (action: OnboardingAction, result: OnboardingResult) => {
+      setOnboardingOpen(false)
+      if (action === 'map') {
+        setDrawerOpen(false)
+        if (narrow) setSnap('peek')
+        return
+      }
+      if (action === 'compare') {
+        showAreaTab('compare')
+        return
+      }
+      const lookup = result.workZip ? await lookupCommuteTimes(result.workZip) : null
+      const times = lookup?.status === 'ready' ? lookup.times : null
+      const top = computeStanding(result.inputs, allEntries, { commuteTimes: times, maxMinutes: result.commuteMinutes })?.areas[0]
+      const entry = top ? entryByZip.get(top.zip) : undefined
+      if (entry) handleSearchPick(entry)
+      else showAreaTab('zips')
+    },
+    [narrow, allEntries, entryByZip, handleSearchPick, showAreaTab],
+  )
+
+  const closeOnboarding = useCallback(() => setOnboardingOpen(false), [])
+
+  const onboardingNode = onboardingOpen
+    ? onboarding({
+        inputs: userInputs,
+        entries: allEntries,
+        workZip: workLocation?.zip ?? null,
+        commuteMinutes: work.minutes,
+        onApply: changeInputs,
+        onWorkChange: handleOnboardingWork,
+        onFinish: (action, result) => void handleOnboardingFinish(action, result),
+        onSkip: closeOnboarding,
+      })
+    : null
 
   const liveRegion = (
     <div role="status" aria-live="polite" className="sr-only" data-testid="live-results">
@@ -743,6 +791,7 @@ function AppContent({ onboarding }: AppProps) {
                   {snap === 'full' ? <div className="h-[calc(100dvh-14rem)] min-h-64">{fullTable}</div> : <AreaPanel {...areaProps} stacked />}
                 </TabPanel>
                 <TabPanel idPrefix="sheet" id="options" active={sheetTab === 'options'} className="space-y-4 p-4">
+                  <GuidedSetupButton onClick={() => setOnboardingOpen(true)} />
                   <CopyLinkButton getShare={getShare} />
                   <nav aria-label="About" className="rounded-xl border border-gray-200">
                     <h2 className="px-3 pt-3 text-sm font-semibold text-gray-900">About</h2>

@@ -279,7 +279,7 @@ export function summarizeMetro(zips: MetroZip[], state: StateCode): MetroSummary
   }
 }
 
-/** A flat-earth distance is accurate enough to rank which of 20 metros are closest. */
+/** A flat-earth distance is accurate enough to rank which of 50 metros are closest. */
 export function nearestMetros<T extends { slug: string; lat: number; lon: number }>(
   metros: T[],
   slug: string,

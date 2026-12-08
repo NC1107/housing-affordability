@@ -73,9 +73,6 @@ html {
 body.tool-page {
   margin: 0;
   background-color: var(--color-white);
-  position: fixed;
-  inset: 0;
-  overflow: hidden;
 }
 
 .page-prose {
@@ -220,4 +217,11 @@ body.tool-page {
 
 .dark .maplibregl-ctrl-attrib-button {
   filter: invert(1);
+}
+
+/* Wide metro pages keep running text at a readable measure while tables use the whole column. */
+.rail-prose p,
+.rail-prose ul:not(.wide-list),
+.rail-prose ol:not(.wide-list) {
+  max-width: 46rem;
 }

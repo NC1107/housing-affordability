@@ -1,9 +1,9 @@
 import { test, expect } from './fixtures'
 
 test.describe('Metro pages', () => {
-  test('index lists the 20 metros and links to a page', async ({ page }) => {
+  test('index lists the 50 metros and links to a page', async ({ page }) => {
     await page.goto('/metro')
-    await expect(page.getByTestId('metro-list').locator('li')).toHaveCount(20)
+    await expect(page.getByTestId('metro-list').locator('li')).toHaveCount(50)
     await expect(page.locator('footer a[href="/metro"]')).toBeVisible()
     await page.getByRole('link', { name: /Denver metro/ }).click()
     await expect(page).toHaveURL(/\/metro\/denver-co$/)

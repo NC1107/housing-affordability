@@ -1,0 +1,119 @@
+---
+import { readDataMeta } from '../data/dataMeta'
+import { readHousingData } from '../data/housingFile'
+import { DEFAULT_COMMUTE_MINUTES, MAX_COMMUTE_MINUTES, MIN_COMMUTE_MINUTES } from '../services/commute'
+import { DEFAULT_AFFORDABILITY } from '../services/defaults'
+import { computeGuideFigures } from '../services/guideFigures'
+import { TOP_METRO_CBSA_CODES } from '../data/metros'
+import { formatCurrency, formatNumber } from '../utils/format'
+import { STATE_NAMES } from '../utils/stateNames'
+
+const meta = readDataMeta()
+const { records } = readHousingData()
+if (!meta.localCosts) throw new Error('The home guide needs the local cost tables in the housing data')
+const f = computeGuideFigures(records, meta.localCosts)
+const { example, tax, insurance, rentVsBuy } = f
+
+const money = (value: number) => formatCurrency(Math.round(value))
+const pct = (share: number) => `${Math.round(share * 100)}%`
+const rate = (value: number) => `${value.toFixed(2)}%`
+const stateName = (code: string) => STATE_NAMES[code] ?? code
+const rateDropPct = Math.round((1 - example.comfortablePriceAtHigherRate / example.comfortablePrice) * 100)
+const SAMPLE_PRICE = 300_000
+const yearlyTax = (ratePct: number) => (SAMPLE_PRICE * ratePct) / 100
+---
+
+<section id="guide" aria-labelledby="guide-title" data-testid="home-guide" class="page-prose mx-auto max-w-3xl px-4 py-12">
+  <h2 id="guide-title" class="!mt-0">How AffordZip finds the ZIP codes you can afford</h2>
+  <p>
+    AffordZip compares your budget with the median home value and rent of {formatNumber(f.zipCount)} ZIP codes.
+    Every figure on this page comes from the same public Census and FHFA data and the same formulas the map uses.
+    Read the sections in order, or jump to the one that answers your question.
+  </p>
+
+  <h3>How the budget is set</h3>
+  <p>
+    Your income becomes a monthly take-home figure after federal income tax, your state's income tax and payroll tax.
+    A single filer earning {money(example.income)} in Texas takes home about {money(example.takeHomeMonthly)} a month.
+    The comfortable budget is {DEFAULT_AFFORDABILITY.comfortPct}% of that, {money(example.comfortableMonthly)} a month for all of housing: principal and interest, property tax, insurance and, under a 20% down payment, mortgage insurance.
+    You can change the share.
+  </p>
+  <p>
+    The lender maximum is a separate test that counts gross income and every monthly debt.
+    At the standard 43% debt-to-income limit, the same earner can qualify for housing costs up to {money(example.lenderMaxMonthly)} a month.
+    A {money(example.debts)} car payment lowers that to {money(example.lenderMaxWithDebts)}, because debts come out of the same 43%.
+    The comfortable budget never exceeds the lender maximum, and the gap between them is the stretch tier.
+  </p>
+  <p>
+    Cash is a third ceiling.
+    A {example.downPct}% down payment plus {example.closingCostPct}% closing costs on the {money(f.medianHomeValue)} median ZIP takes about {money(example.cashForMedianHome)} in hand, before moving costs and reserves.
+    When you enter your cash, AffordZip caps the price at what that cash can close, even if income would allow more.
+  </p>
+
+  <h3>How to read the map and the tiers</h3>
+  <p>
+    Each ZIP is colored by its median home value, or its median rent when you shop to rent, against your budget.
+    Affordable means the full monthly cost fits the comfortable budget.
+    Stretch means it is above that but within the lender maximum, so you can qualify and it will feel tight.
+    Out of reach is above both.
+    At {money(example.income)} with 20% down, {pct(example.shareAffordable)} of ZIPs with a home value are affordable, {pct(example.shareStretch)} are a stretch and {pct(example.shareOutOfReach)} are out of reach.
+  </p>
+  <p>
+    Pick a state, then a ZIP, to see the payment split into principal, tax, insurance and mortgage insurance.
+    ZIPs with a large margin of error or a tiny population are flagged and never named as top picks, because a survey median built on a few hundred households can swing widely.
+    Home values are Census ACS estimates brought forward to {meta.hpiYear ?? 'the latest year'} with the FHFA house price index, so they track the market but still lag it.
+    Terms such as <a href="/glossary#dti-back">DTI</a> and <a href="/glossary#pmi">PMI</a> are defined in the <a href="/glossary">glossary</a>.
+  </p>
+
+  <h3>What moves affordability</h3>
+  <ul>
+    <li>
+      <strong>Interest rate.</strong>
+      At {example.rate}% the comfortable price in the example is {money(example.comfortablePrice)}.
+      At {example.higherRate}% it is {money(example.comfortablePriceAtHigherRate)}, about {rateDropPct}% less on the same paycheck.
+    </li>
+    <li>
+      <strong>Cash and debts.</strong>
+      More cash lowers the loan and removes mortgage insurance at 20% down.
+      Debts do not change the comfortable budget but shrink the lender maximum, as the car payment above shows.
+    </li>
+    <li>
+      <strong>Property tax.</strong>
+      County effective rates run from {rate(tax.countyP10)} at the 10th percentile ZIP to {rate(tax.countyP90)} at the 90th, and by state from {rate(tax.lowestState.value)} in {stateName(tax.lowestState.state)} to {rate(tax.highestState.value)} in {stateName(tax.highestState.state)}.
+      On a {money(SAMPLE_PRICE)} home that is {money(yearlyTax(tax.countyP10))} against {money(yearlyTax(tax.countyP90))} a year.
+    </li>
+    <li>
+      <strong>Insurance.</strong>
+      Average homeowners premiums run from {money(insurance.lowest.value)} in {stateName(insurance.lowest.state)} to {money(insurance.highest.value)} in {stateName(insurance.highest.state)}, against a national average of {money(insurance.national)}.
+      Those averages leave out flood coverage, so coastal homes can cost more.
+    </li>
+  </ul>
+
+  <h3>Renting versus buying</h3>
+  <p>
+    At the national median ZIP, owning a {money(f.medianHomeValue)} home with {example.downPct}% down costs about {money(rentVsBuy.ownMonthly)} a month with typical taxes and insurance.
+    The median rent is {money(f.medianRent)}, so owning costs {rentVsBuy.ratio.toFixed(1)} times as much.
+    Owning costs no more than renting in {formatNumber(rentVsBuy.zipsOwningCostsNoMore)} of {formatNumber(rentVsBuy.zipsCompared)} ZIPs with both figures ({pct(rentVsBuy.zipsOwningCostsNoMore / rentVsBuy.zipsCompared)}).
+    The comparison leaves out equity, price growth, maintenance and the cost of selling, so a higher monthly cost is the price of ownership and not proof that buying is a mistake.
+    Switch the tool to renting to tier every ZIP against rents instead.
+    Renters get the same three tiers: affordable up to the comfortable budget, stretch up to the lender maximum, and out of reach above it.
+  </p>
+
+  <h3>What the numbers leave out</h3>
+  <p>
+    A median describes the typical home in a ZIP, not the homes listed today, and a ZIP with a {money(f.medianHomeValue)} median still has listings well above and below it.
+    Survey values lag the market by a year or more.
+    HOA dues, maintenance, utilities and local income taxes are not in the payment unless you add them.
+    Use the result to build a shortlist, then check live listings and get a quote from a lender before you decide anything.
+  </p>
+
+  <h3>Commute</h3>
+  <p>
+    A cheap ZIP an hour from work is not cheap.
+    Enter your work ZIP and a longest drive time, and the map keeps only ZIPs within that many minutes: {DEFAULT_COMMUTE_MINUTES} by default, from {MIN_COMMUTE_MINUTES} to {MAX_COMMUTE_MINUTES} in steps of five.
+    Drive times are estimated from OpenStreetMap roads without traffic, so rush hour runs longer.
+  </p>
+  <p>
+    To compare whole regions, read the <a href="/metro">metro guides</a> for the {TOP_METRO_CBSA_CODES.length} largest metros, or the <a href="/methodology">methodology</a> for every formula and its limits.
+  </p>
+</section>

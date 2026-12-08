@@ -1,9 +1,9 @@
 import { test, expect } from './fixtures'
 
 test.describe('Metro pages', () => {
-  test('index lists the 20 metros and links to a page', async ({ page }) => {
+  test('index lists the 50 metros and links to a page', async ({ page }) => {
     await page.goto('/metro')
-    await expect(page.getByTestId('metro-list').locator('li')).toHaveCount(20)
+    await expect(page.getByTestId('metro-list').locator('li')).toHaveCount(50)
     await expect(page.locator('footer a[href="/metro"]')).toBeVisible()
     await page.getByRole('link', { name: /Denver metro/ }).click()
     await expect(page).toHaveURL(/\/metro\/denver-co$/)
@@ -38,6 +38,22 @@ test.describe('Metro pages', () => {
 
   test('metro pages are in the sitemap', async ({ request }) => {
     const sitemap = await request.get('/sitemap-0.xml')
-    expect(await sitemap.text()).toContain('https://affordzip.com/metro/denver-co')
+    const xml = await sitemap.text()
+    expect(xml).toContain('https://affordzip.com/metro/denver-co')
+    expect(xml).toContain('https://affordzip.com/metro/buffalo-ny')
+    expect(xml).toContain('https://affordzip.com/glossary')
+    expect(xml.match(/\/metro\/[a-z-]+<\/loc>/g)).toHaveLength(50)
+  })
+
+  test('a metro page has computed local sections and a right rail on desktop', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/metro/buffalo-ny')
+    await expect(page.getByTestId('spread-table').locator('tbody tr')).toHaveCount(6)
+    await expect(page.getByTestId('ownership-table')).toBeVisible()
+    await expect(page.getByRole('heading', { name: /Tax and insurance assumptions/ })).toBeVisible()
+    await expect(page.getByText('Notable finding')).toHaveCount(0)
+    const main = await page.locator('article').boundingBox()
+    const rail = await page.locator('aside[aria-label="Search homes"]').boundingBox()
+    expect(rail!.x).toBeGreaterThan(main!.x + main!.width)
   })
 })

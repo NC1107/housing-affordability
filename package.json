@@ -31,6 +31,10 @@
   "devDependencies": {
     "@maplibre/maplibre-gl-style-spec": "^27.1.0",
     "@tailwindcss/vite": "^4.3.5",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.14",
     "@types/adm-zip": "^0.5.7",
     "@types/geojson": "^7946.0.16",
     "@types/react": "^18.3.12",
@@ -38,6 +42,7 @@
     "@types/topojson-client": "^3.1.5",
     "@vitest/coverage-v8": "^5.1.2",
     "adm-zip": "^0.5.16",
+    "jsdom": "^31.0.1",
     "mapshaper": "^0.6.113",
     "playwright": "^1.58.2",
     "tailwindcss": "^4.3.5",

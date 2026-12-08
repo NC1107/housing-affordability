@@ -5,9 +5,10 @@ interface Props {
   compact?: boolean
   dataNote?: string | null
   wide?: boolean
+  rail?: boolean
 }
 
-const { compact = false, dataNote = null, wide = false } = Astro.props
+const { compact = false, dataNote = null, wide = false, rail = false } = Astro.props
 ---
 
 <footer
@@ -20,7 +21,7 @@ const { compact = false, dataNote = null, wide = false } = Astro.props
     class:list={[
       compact
         ? 'flex flex-col gap-x-4 gap-y-0.5 md:flex-row md:items-center md:justify-between'
-        : ['mx-auto space-y-3', wide ? 'max-w-4xl' : 'max-w-3xl'],
+        : ['mx-auto space-y-3', rail ? 'max-w-[90rem]' : wide ? 'max-w-4xl' : 'max-w-3xl'],
     ]}
   >
     <div>

@@ -48,6 +48,6 @@ describe('glossary data', () => {
   })
 
   it('contains no em dash', () => {
-    expect(JSON.stringify(GLOSSARY)).not.toContain('—')
+    expect(JSON.stringify(GLOSSARY)).not.toContain('\u2014')
   })
 })

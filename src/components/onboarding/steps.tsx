@@ -1,0 +1,259 @@
+import { useId, type ReactNode } from 'react'
+import { useCommittedInput, type ParseResult } from '../../hooks/useCommittedInput'
+import { describeDebtImpact, getHousingBudget } from '../../services/budget'
+import { MAX_COMMUTE_MINUTES, MIN_COMMUTE_MINUTES, COMMUTE_STEP } from '../../services/commute'
+import { MAX_ANNUAL_INCOME } from '../../services/defaults'
+import { STATE_CODES, type FilingStatus, type StateCode } from '../../services/tax'
+import type { Standing } from '../../services/onboarding'
+import type { AffordabilityInputs, Tenure } from '../../types'
+import { formatCurrency } from '../../utils/format'
+import { stateName } from '../../utils/stateNames'
+import InfoTip from '../InfoTip'
+import ZipField from '../ZipField'
+import { AffixInput, FIELD_CLASS, MoneyField, NumberField, formatGrouped, parseDigits } from '../form/fields'
+import TierBar from './TierBar'
+
+/** Keeps touch targets at 44px and inputs at 16px on phones, which also stops iOS from zooming on focus. */
+export const FIELDS_CLASS = 'grid gap-4 pointer-coarse:[&_input:not([type=range])]:min-h-11 pointer-coarse:[&_select]:min-h-11 max-sm:[&_input]:text-base max-sm:[&_select]:text-base'
+
+const FILING_OPTIONS: { value: FilingStatus; label: string }[] = [
+  { value: 'single', label: 'Single' },
+  { value: 'married_joint', label: 'Married filing jointly' },
+  { value: 'head_of_household', label: 'Head of household' },
+]
+
+type Patch = (patch: Partial<AffordabilityInputs>) => void
+
+function parseIncome(text: string): ParseResult<number | null> {
+  const parsed = parseDigits(text)
+  if (parsed !== null && parsed > MAX_ANNUAL_INCOME) return { error: `Enter an income of ${formatCurrency(MAX_ANNUAL_INCOME)} or less.` }
+  return { value: parsed === 0 ? null : parsed }
+}
+
+interface IncomeStepProps {
+  inputs: AffordabilityInputs
+  onPatch: Patch
+  incomeMissing: boolean
+}
+
+export function IncomeStep({ inputs, onPatch, incomeMissing }: IncomeStepProps) {
+  const id = useId()
+  const { error, inputProps } = useCommittedInput({
+    value: inputs.annualIncome,
+    parse: parseIncome,
+    format: formatGrouped,
+    onCommit: (annualIncome) => onPatch({ annualIncome }),
+    delayMs: 250,
+  })
+  const budget = getHousingBudget(inputs)
+  const message = error ?? (incomeMissing ? 'Enter your income to continue.' : null)
+
+  return (
+    <div className={FIELDS_CLASS}>
+      <div>
+        <label htmlFor={`${id}-income`} className="mb-1 block text-sm font-medium text-gray-700">Annual income (before tax)</label>
+        <AffixInput prefix="$">
+          <input
+            id={`${id}-income`}
+            data-autofocus
+            type="text"
+            inputMode="numeric"
+            placeholder="100,000"
+            aria-describedby={message ? `${id}-msg` : undefined}
+            {...inputProps}
+            aria-invalid={error !== null || incomeMissing}
+            className={`${FIELD_CLASS} pl-7 ${message ? 'border-red-500' : ''}`}
+          />
+        </AffixInput>
+        {message && <p id={`${id}-msg`} role="alert" className="mt-1 text-xs text-red-700">{message}</p>}
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label htmlFor={`${id}-filing`} className="mb-1 block text-sm font-medium text-gray-700">Filing status</label>
+          <select id={`${id}-filing`} value={inputs.filingStatus} onChange={(e) => onPatch({ filingStatus: e.target.value as FilingStatus })} className={FIELD_CLASS}>
+            {FILING_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </div>
+        <div>
+          <label htmlFor={`${id}-state`} className="mb-1 block text-sm font-medium text-gray-700">State</label>
+          <select id={`${id}-state`} value={inputs.residenceState ?? ''} onChange={(e) => onPatch({ residenceState: (e.target.value || null) as StateCode | null })} className={FIELD_CLASS}>
+            <option value="">Not sure yet (no state tax)</option>
+            {STATE_CODES.map((code) => <option key={code} value={code}>{stateName(code)}</option>)}
+          </select>
+        </div>
+      </div>
+      <div aria-live="polite" className="rounded-lg border border-blue-300 bg-blue-50 p-3">
+        <div className="flex items-center gap-1 text-sm text-gray-700">
+          Estimated take-home <InfoTip term="take-home" />
+        </div>
+        <div className="text-2xl font-semibold text-gray-900" data-testid="take-home-live">
+          {budget ? `${formatCurrency(budget.takeHome.takeHomeMonthly)} / month` : 'Enter your income'}
+        </div>
+        {budget && <div className="text-xs text-gray-700">{budget.stateTaxIncluded ? 'After federal, state and payroll tax' : 'After federal and payroll tax, no state tax yet'}</div>}
+      </div>
+    </div>
+  )
+}
+
+interface HousingStepProps {
+  inputs: AffordabilityInputs
+  onPatch: Patch
+}
+
+function TenureChoice({ value, current, label, onPick }: { value: Tenure; current: Tenure; label: string; onPick: (t: Tenure) => void }) {
+  return (
+    <label className="relative flex-1">
+      <input type="radio" name="onboarding-tenure" value={value} checked={current === value} onChange={() => onPick(value)} data-autofocus={current === value ? '' : undefined} className="peer sr-only" />
+      <span className="flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-800 peer-checked:border-blue-600 peer-checked:bg-blue-600 peer-checked:text-on-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-600">
+        {label}
+      </span>
+    </label>
+  )
+}
+
+export function HousingStep({ inputs, onPatch }: HousingStepProps) {
+  const buying = inputs.tenure === 'buy'
+  const debtNote = inputs.monthlyDebts > 0 ? describeDebtImpact(inputs) : null
+  return (
+    <div className={FIELDS_CLASS}>
+      <fieldset>
+        <legend className="mb-1 block text-sm font-medium text-gray-700">I am looking to</legend>
+        <div className="flex gap-2">
+          <TenureChoice value="buy" current={inputs.tenure} label="Buy a home" onPick={(tenure) => onPatch({ tenure })} />
+          <TenureChoice value="rent" current={inputs.tenure} label="Rent" onPick={(tenure) => onPatch({ tenure })} />
+        </div>
+      </fieldset>
+      {buying && (
+        <>
+          <MoneyField
+            label="Cash for down payment and closing costs"
+            value={inputs.cashForDownPayment}
+            onCommit={(cashForDownPayment) => onPatch({ cashForDownPayment })}
+            placeholder="e.g. 40,000"
+            hint={`Leave empty to assume ${inputs.assumedDownPct}% down.`}
+          />
+          <NumberField label="Mortgage interest rate" value={inputs.interestRate} onCommit={(interestRate) => onPatch({ interestRate })} min={0} max={15} step={0.1} fallback={inputs.interestRate} suffix="%" />
+        </>
+      )}
+      <fieldset className="grid gap-4 rounded-lg border border-gray-200 p-3">
+        <legend className="px-1 text-xs font-medium text-gray-700">Optional</legend>
+        <div>
+          <MoneyField label="Monthly debt payments (car, loans, cards)" value={inputs.monthlyDebts > 0 ? inputs.monthlyDebts : null} onCommit={(debts) => onPatch({ monthlyDebts: debts ?? 0 })} placeholder="0" />
+          {debtNote && <p className="mt-1 text-xs text-gray-700">{debtNote.changesResult ? 'Your debts lower the lender maximum.' : 'Your debts do not change the lender maximum.'} <InfoTip label="About your debts">{debtNote.reason}</InfoTip></p>}
+        </div>
+        <MoneyField label="Rent you pay now" value={inputs.currentRent} onCommit={(currentRent) => onPatch({ currentRent })} placeholder="e.g. 1,800" />
+      </fieldset>
+    </div>
+  )
+}
+
+interface WorkStepProps {
+  workZip: string | null
+  minutes: number
+  onZip: (zip: string | null) => void
+  onMinutes: (minutes: number) => void
+  status: ReactNode
+}
+
+export function WorkStep({ workZip, minutes, onZip, onMinutes, status }: WorkStepProps) {
+  const id = useId()
+  return (
+    <div className={FIELDS_CLASS}>
+      <ZipField id={`${id}-zip`} label="Work ZIP" hint="We keep only the ZIPs within your drive." value={workZip} onCommit={onZip} />
+      <div>
+        <div className="mb-1 flex items-center justify-between text-sm font-medium text-gray-700">
+          <label htmlFor={`${id}-minutes`}>Longest drive</label>
+          <output htmlFor={`${id}-minutes`} className="font-semibold text-gray-900">{minutes} min</output>
+        </div>
+        <input
+          id={`${id}-minutes`}
+          type="range"
+          min={MIN_COMMUTE_MINUTES}
+          max={MAX_COMMUTE_MINUTES}
+          step={COMMUTE_STEP}
+          value={minutes}
+          disabled={!workZip}
+          aria-valuetext={`${minutes} minutes`}
+          onChange={(e) => onMinutes(Number(e.target.value))}
+          className="h-6 w-full accent-blue-600 disabled:opacity-50 pointer-coarse:h-11"
+        />
+      </div>
+      {status}
+    </div>
+  )
+}
+
+function Row({ label, tip, children }: { label: string; tip?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="rounded-lg border border-gray-200 p-3">
+      <dt className="flex items-center gap-1 text-xs text-gray-700">{label}{tip}</dt>
+      <dd className="text-lg font-semibold text-gray-900">{children}</dd>
+    </div>
+  )
+}
+
+interface StandingStepProps {
+  standing: Standing | null
+  inputs: AffordabilityInputs
+  workZip: string | null
+  minutes: number
+  loading: boolean
+  note: string | null
+}
+
+export function StandingStep({ standing, inputs, workZip, minutes, loading, note }: StandingStepProps) {
+  if (!standing) return <p className="text-sm text-gray-700">Enter your income to see where you stand.</p>
+  const renting = standing.tenure === 'rent'
+  const money = (value: number) => (renting ? `${formatCurrency(value)} / month` : formatCurrency(value))
+  const debtNote = inputs.monthlyDebts > 0 ? describeDebtImpact(inputs)?.reason : null
+  const scope = standing.scopedToCommute ? `within ${minutes} minutes of ${workZip}` : 'everywhere'
+
+  return (
+    <div className="grid gap-4" aria-busy={loading}>
+      <dl className="grid grid-cols-2 gap-2">
+        <Row label="Take-home per month" tip={<InfoTip term="take-home" />}>{formatCurrency(standing.takeHomeMonthly)}</Row>
+        <Row label={renting ? 'Comfortable rent' : 'Comfortable price'} tip={<InfoTip term="comfortable-price" />}>{money(standing.comfortable)}</Row>
+        <Row label={renting ? 'Lender max rent' : 'Lender max'} tip={debtNote ? <InfoTip label="About the lender max">{debtNote}</InfoTip> : <InfoTip term="lender-max" />}>{money(standing.lenderMax)}</Row>
+        {standing.cashNeeded !== null && (
+          <Row label="Cash needed" tip={<InfoTip term="closing-costs" />}>{formatCurrency(standing.cashNeeded)}</Row>
+        )}
+      </dl>
+
+      <section aria-labelledby="onb-bar-title">
+        <h3 id="onb-bar-title" className="mb-2 text-sm font-semibold text-gray-900">ZIPs {scope}</h3>
+        {loading ? (
+          <p role="status" className="text-sm text-gray-700">Finding ZIPs near your work.</p>
+        ) : standing.shares ? (
+          <TierBar shares={standing.shares} counts={standing.counts} />
+        ) : (
+          <p role="status" className="text-sm text-gray-700">ZIP data is still loading. You can continue to the map.</p>
+        )}
+        {note && <p className="mt-2 text-xs text-gray-700">{note}</p>}
+      </section>
+
+      {!loading && standing.areas.length > 0 && (
+        <section aria-labelledby="onb-areas-title">
+          <h3 id="onb-areas-title" className="mb-1 text-sm font-semibold text-gray-900">
+            {standing.areasBasis === 'commute' ? 'Closest affordable areas to work' : 'Most home within your comfortable budget'}
+          </h3>
+          <ol className="grid gap-1 text-sm text-gray-900">
+            {standing.areas.map((area) => (
+              <li key={area.zip} className="flex justify-between gap-3 rounded-lg border border-gray-200 px-3 py-2">
+                <span>{area.name === area.zip ? `ZIP ${area.zip}` : `${area.name}, ${area.state}`}{area.name !== area.zip && <span className="text-gray-700"> {area.zip}</span>}</span>
+                <span className="shrink-0 text-gray-700">
+                  {money(area.value)}{area.driveMinutes !== null && `, ${area.driveMinutes} min`}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
+      {!loading && standing.whatChanges && (
+        <p className="rounded-lg border border-blue-300 bg-blue-50 p-3 text-sm font-medium text-gray-900" data-testid="what-changes">
+          {standing.whatChanges.text}
+        </p>
+      )}
+    </div>
+  )
+}

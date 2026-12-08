@@ -1,0 +1,4 @@
+# Pages are emitted as flat files (metro.html), so a trailing slash has nothing to serve and 404s.
+# The canonical URLs have no trailing slash, so send the slashed form there.
+/:page/ /:page 301
+/metro/:slug/ /metro/:slug 301

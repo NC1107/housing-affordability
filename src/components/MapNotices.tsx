@@ -2,13 +2,15 @@ interface MapNoticesProps {
   stateName: string | null
   onBackToStates: () => void
   message: string | null
+  /** A phone puts the legend chip in the top-right corner, so the notices stop short of it. */
+  reserveLegend?: boolean
 }
 
 /** The breadcrumb and a toast under it. Neither sits where the area column or the sheet is. */
-export default function MapNotices({ stateName, onBackToStates, message }: MapNoticesProps) {
+export default function MapNotices({ stateName, onBackToStates, message, reserveLegend = false }: MapNoticesProps) {
   if (!stateName && !message) return null
   return (
-    <div className="pointer-events-none absolute left-3 right-14 top-3 z-10 flex flex-col items-start gap-2">
+    <div className={`pointer-events-none absolute left-3 top-3 z-10 flex flex-col items-start gap-2 ${reserveLegend ? 'right-32' : 'right-14'}`}>
       {stateName && (
         <nav
           aria-label="Map location"

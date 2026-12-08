@@ -96,6 +96,11 @@ html {
   outline: none;
 }
 
+/* The sheet handle takes focus from script after a pointer action; only keyboard users need the ring there. */
+html:not([data-input='keyboard']) [data-sheet-handle]:focus-visible {
+  outline: none;
+}
+
 .dark :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
   outline-color: var(--color-blue-400);
 }
@@ -204,17 +209,29 @@ body.tool-page {
   .maplibregl-ctrl-top-right {
     display: none;
   }
+}
 
-  /* The peeking sheet covers the bottom of the map, so the credit stays above it. */
-  .maplibregl-ctrl-bottom-right,
-  .maplibregl-ctrl-bottom-left {
-    margin-bottom: calc(var(--sheet-peek) + env(safe-area-inset-bottom));
-  }
+/* App sets these to the area a sheet or drawer covers, so map controls and the credit stay in view. */
+.maplibregl-ctrl-top-right,
+.maplibregl-ctrl-bottom-right {
+  margin-right: var(--map-inset-right, 0px);
+}
+
+.maplibregl-ctrl-bottom-right,
+.maplibregl-ctrl-bottom-left {
+  margin-bottom: var(--map-inset-bottom, 0px);
 }
 
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+
+  .maplibregl-ctrl button,
+  .maplibregl-canvas-container,
+  .maplibregl-ctrl-attrib {
+    transition: none !important;
+    animation: none !important;
   }
 }
 

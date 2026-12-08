@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { escapeOwnedElsewhere } from '../../utils/escapeOwner'
 
 export type Snap = 'peek' | 'half' | 'full'
@@ -6,13 +6,12 @@ export type Snap = 'peek' | 'half' | 'full'
 const ORDER: readonly Snap[] = ['peek', 'half', 'full']
 const PEEK_HEIGHT = 'calc(var(--sheet-peek) + env(safe-area-inset-bottom))'
 const SNAP_HEIGHT: Record<Snap, string> = { peek: PEEK_HEIGHT, half: '50%', full: 'calc(100% - 0.5rem)' }
+// A sideways phone has no room for a half-height panel, so the open states fill the docked column.
+const DOCKED_SNAP_HEIGHT: Record<Snap, string> = { peek: PEEK_HEIGHT, half: '100%', full: '100%' }
 const DRAG_THRESHOLD_PX = 6
-
-const HANDLE_LABEL: Record<Snap, string> = {
-  peek: 'Show results panel',
-  half: 'Expand results panel to full height',
-  full: 'Collapse results panel',
-}
+/** How far ahead of the finger a fling is projected before the nearest snap is chosen. */
+const FLING_PROJECTION_MS = 150
+const VELOCITY_WINDOW_MS = 100
 
 export interface BottomSheetHandle {
   focusHandle: () => void
@@ -23,28 +22,53 @@ interface BottomSheetProps {
   onSnap: (snap: Snap) => void
   /** The one-line verdict in the peek state. */
   peekLine: ReactNode
+  /** What activating the header does, spoken after the visible peek line. */
+  action: string
   children: ReactNode
   label: string
+  /** Docks the sheet to the right edge as a full-height column, for phones held sideways. */
+  docked?: boolean
+  /** The content scrolls back to the top whenever this changes, so a new view never opens mid-page. */
+  resetKey: string
+  /** A control that must stay in view while the content scrolls, such as the tab bar. */
+  stickyHeader?: ReactNode
+}
+
+interface PointerSample {
+  y: number
+  t: number
 }
 
 /**
  * A non-modal sheet over the map. Only the handle and header drag it, so panning the map and scrolling the
  * content never move it. Below the half state the content is inert so it cannot take focus unseen.
  */
-const BottomSheet = forwardRef<BottomSheetHandle, BottomSheetProps>(function BottomSheet({ snap, onSnap, peekLine, children, label }, ref) {
+const BottomSheet = forwardRef<BottomSheetHandle, BottomSheetProps>(function BottomSheet(
+  { snap, onSnap, peekLine, action, children, label, docked = false, resetKey, stickyHeader },
+  ref,
+) {
   const sheetRef = useRef<HTMLElement>(null)
   const handleRef = useRef<HTMLButtonElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
   const justDragged = useRef(false)
   const [liveHeight, setLiveHeight] = useState<number | null>(null)
   const peeking = snap === 'peek'
+  const peekId = useId()
+  const actionId = useId()
+  const heights = docked ? DOCKED_SNAP_HEIGHT : SNAP_HEIGHT
 
   useImperativeHandle(ref, () => ({ focusHandle: () => handleRef.current?.focus() }), [])
 
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 })
+  }, [resetKey])
+
   function bounds() {
     const parent = sheetRef.current?.parentElement
-    const full = (parent?.clientHeight ?? 600) - 8
+    const parentHeight = parent?.clientHeight ?? 600
+    const full = docked ? parentHeight : parentHeight - 8
     const peek = sheetRef.current ? parseFloat(getComputedStyle(sheetRef.current).minHeight) || 96 : 96
-    return { full, half: (parent?.clientHeight ?? 600) / 2, peek }
+    return { full, half: docked ? full : parentHeight / 2, peek }
   }
 
   // Listening on the window instead of capturing the pointer keeps the handle button's click working,
@@ -52,8 +76,10 @@ const BottomSheet = forwardRef<BottomSheetHandle, BottomSheetProps>(function Bot
   function onPointerDown(event: PointerEvent) {
     if (event.button !== 0 || !sheetRef.current) return
     const state = { startY: event.clientY, startHeight: sheetRef.current.offsetHeight, active: false, height: null as number | null }
+    const samples: PointerSample[] = [{ y: event.clientY, t: event.timeStamp }]
 
     const move = (e: globalThis.PointerEvent) => {
+      samples.push({ y: e.clientY, t: e.timeStamp })
       const dy = e.clientY - state.startY
       if (!state.active && Math.abs(dy) < DRAG_THRESHOLD_PX) return
       state.active = true
@@ -67,9 +93,13 @@ const BottomSheet = forwardRef<BottomSheetHandle, BottomSheetProps>(function Bot
       window.removeEventListener('pointercancel', end)
       if (!state.active || state.height === null) return
       const { full, half, peek } = bounds()
-      const height = state.height
+      const recent = samples.filter((s) => s.t >= samples[samples.length - 1].t - VELOCITY_WINDOW_MS)
+      const span = recent[recent.length - 1].t - recent[0].t
+      // Finger moving up grows the sheet, so the height velocity is the negative of the pointer's.
+      const heightVelocity = span > 0 ? -(recent[recent.length - 1].y - recent[0].y) / span : 0
+      const projected = Math.min(full, Math.max(peek, state.height + heightVelocity * FLING_PROJECTION_MS))
       const candidates: [Snap, number][] = [['peek', peek], ['half', half], ['full', full]]
-      const nearest = candidates.reduce((best, c) => (Math.abs(c[1] - height) < Math.abs(best[1] - height) ? c : best))
+      const nearest = candidates.reduce((best, c) => (Math.abs(c[1] - projected) < Math.abs(best[1] - projected) ? c : best))
       setLiveHeight(null)
       justDragged.current = true
       setTimeout(() => { justDragged.current = false }, 0)
@@ -82,7 +112,8 @@ const BottomSheet = forwardRef<BottomSheetHandle, BottomSheetProps>(function Bot
 
   function cycle() {
     if (justDragged.current) return
-    onSnap(snap === 'peek' ? 'half' : snap === 'half' ? 'full' : 'half')
+    if (docked) onSnap(peeking ? 'half' : 'peek')
+    else onSnap(snap === 'peek' ? 'half' : snap === 'half' ? 'full' : 'half')
   }
 
   function onHandleKey(event: KeyboardEvent) {
@@ -110,32 +141,41 @@ const BottomSheet = forwardRef<BottomSheetHandle, BottomSheetProps>(function Bot
   }, [peeking, onSnap])
 
   const inertProps = (peeking ? { inert: '' } : {}) as Record<string, string>
+  const position = docked ? 'bottom-0 right-0 w-[min(24rem,55vw)] rounded-tl-2xl border-l border-t' : 'inset-x-0 bottom-0 rounded-t-2xl border-t'
 
   return (
     <section
       ref={sheetRef}
       aria-label={label}
-      style={{ height: liveHeight ?? SNAP_HEIGHT[snap], minHeight: PEEK_HEIGHT }}
-      className={`absolute inset-x-0 bottom-0 z-30 flex flex-col rounded-t-2xl border-t border-gray-200 bg-white shadow-[0_-8px_24px_rgb(0_0_0/0.15)]
+      style={{ height: liveHeight ?? heights[snap], minHeight: PEEK_HEIGHT }}
+      className={`absolute z-30 flex flex-col border-gray-200 bg-white shadow-[0_-8px_24px_rgb(0_0_0/0.15)] ${position}
         ${liveHeight === null ? 'transition-[height] duration-300 ease-out motion-reduce:transition-none' : ''}`}
       data-snap={snap}
+      data-docked={docked}
     >
       <div onPointerDown={onPointerDown} className="relative shrink-0 cursor-grab touch-none select-none rounded-t-2xl">
         {/* The button covers the whole header, so the tap target is the grip and the verdict line together. */}
         <button
           ref={handleRef}
           type="button"
-          aria-label={HANDLE_LABEL[snap]}
+          aria-labelledby={`${peekId} ${actionId}`}
           aria-expanded={!peeking}
           onClick={cycle}
           onKeyDown={onHandleKey}
+          data-sheet-handle
           className="absolute inset-0 flex justify-center rounded-t-2xl pt-2 focus-visible:-outline-offset-2"
         >
           <span aria-hidden="true" className="h-1 w-10 rounded-full bg-gray-400" />
+          <span id={actionId} className="sr-only">{action}</span>
         </button>
-        <div className="pointer-events-none relative px-4 pb-3 pt-6 text-sm font-semibold leading-snug text-gray-900" data-testid="sheet-peek">{peekLine}</div>
+        <div id={peekId} className="pointer-events-none relative px-4 pb-3 pt-6 text-sm font-semibold leading-snug text-gray-900" data-testid="sheet-peek">{peekLine}</div>
       </div>
-      <div {...inertProps} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-gray-100 ${peeking ? 'invisible' : ''}`}>
+      <div
+        ref={scrollRef}
+        {...inertProps}
+        className={`min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-gray-100 pb-[env(safe-area-inset-bottom)] ${peeking ? 'invisible' : ''}`}
+      >
+        {stickyHeader && <div className="sticky top-0 z-10 bg-white">{stickyHeader}</div>}
         {children}
       </div>
     </section>

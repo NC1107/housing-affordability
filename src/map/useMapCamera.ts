@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { Map as MapLibreMap } from 'maplibre-gl'
 import type { FocusZip } from '../types'
 import { geometryBounds } from '../utils/geometry'
+import { CONTIGUOUS_US } from './constants'
 import type { FitTarget, MapInset } from './types'
 
 const FLY_DURATION_MS = 900
@@ -34,13 +35,38 @@ interface CameraTargets {
   inset?: MapInset
 }
 
+type Reframe = (inset: MapInset, animate: boolean) => void
+
 export function useMapCamera(map: MapLibreMap | null, targets: CameraTargets): void {
   const { focusZip, zctaGeoJson, stateGeoJson, selectedState, fitTarget } = targets
-  const insetRef = useRef(targets.inset ?? NO_INSET)
-  insetRef.current = targets.inset ?? NO_INSET
+  const inset = targets.inset ?? NO_INSET
+  const insetRef = useRef(inset)
+  insetRef.current = inset
   const lastFocus = useRef('')
   const lastState = useRef<string | null>(null)
   const lastFit = useRef('')
+  // The last framing the app chose, so a sheet or drawer that opens or closes can frame it again for the visible part.
+  const reframe = useRef<Reframe | null>(null)
+  const visitorMoved = useRef(false)
+
+  useEffect(() => {
+    if (!map) return
+    const markMoved = (event: { originalEvent?: unknown }) => {
+      if (event.originalEvent) visitorMoved.current = true
+    }
+    map.on('dragstart', markMoved)
+    map.on('zoomstart', markMoved)
+    return () => {
+      map.off('dragstart', markMoved)
+      map.off('zoomstart', markMoved)
+    }
+  }, [map])
+
+  function frame(action: Reframe) {
+    visitorMoved.current = false
+    reframe.current = action
+    action(insetRef.current, true)
+  }
 
   useEffect(() => {
     if (!map || !focusZip) return
@@ -49,8 +75,10 @@ export function useMapCamera(map: MapLibreMap | null, targets: CameraTargets): v
     lastFocus.current = key
 
     const bounds = geometryBounds(featureWithProperty(zctaGeoJson, 'zip', focusZip.zip)?.geometry)
-    if (bounds) map.fitBounds(bounds, { padding: fitPadding(map, 60, insetRef.current), maxZoom: 13, duration: duration() })
-    else map.flyTo({ center: [focusZip.lon, focusZip.lat], zoom: 10.5, duration: duration(), padding: fitPadding(map, 0, insetRef.current) })
+    frame((i) => {
+      if (bounds) map.fitBounds(bounds, { padding: fitPadding(map, 60, i), maxZoom: 13, duration: duration() })
+      else map.flyTo({ center: [focusZip.lon, focusZip.lat], zoom: 10.5, duration: duration(), padding: fitPadding(map, 0, i) })
+    })
   }, [map, focusZip, zctaGeoJson])
 
   useEffect(() => {
@@ -58,12 +86,32 @@ export function useMapCamera(map: MapLibreMap | null, targets: CameraTargets): v
     if (!map || !stateGeoJson || !selectedState || lastState.current === selectedState) return
     lastState.current = selectedState
     const bounds = geometryBounds(featureWithProperty(stateGeoJson, 'STUSPS', selectedState)?.geometry)
-    if (bounds) map.fitBounds(bounds, { padding: fitPadding(map, 40, insetRef.current), duration: duration() })
+    if (bounds) frame((i) => map.fitBounds(bounds, { padding: fitPadding(map, 40, i), duration: duration() }))
   }, [map, stateGeoJson, selectedState])
 
   useEffect(() => {
     if (!map || !fitTarget || fitTarget.key === lastFit.current) return
     lastFit.current = fitTarget.key
-    map.fitBounds(fitTarget.bounds, { padding: fitPadding(map, 50, insetRef.current), maxZoom: 11, duration: duration() })
+    frame((i) => map.fitBounds(fitTarget.bounds, { padding: fitPadding(map, 50, i), maxZoom: 11, duration: duration() }))
   }, [map, fitTarget])
+
+  const { bottom, right } = inset
+  const framedInset = useRef<string | null>(null)
+  useEffect(() => {
+    if (!map) return
+    const key = `${bottom}x${right}`
+    const first = framedInset.current === null
+    const unchanged = framedInset.current === key
+    framedInset.current = key
+    if (unchanged) return
+    if (!reframe.current) {
+      if ((bottom === 0 && right === 0) || visitorMoved.current) return
+      reframe.current = (i, animate) => map.fitBounds(CONTIGUOUS_US, { padding: fitPadding(map, 10, i), duration: animate ? duration() : 0 })
+      reframe.current(insetRef.current, false)
+      return
+    }
+    // A visitor who has panned or zoomed since the last framing keeps their view.
+    if (first || visitorMoved.current) return
+    reframe.current(insetRef.current, true)
+  }, [map, bottom, right])
 }

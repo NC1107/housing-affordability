@@ -117,6 +117,10 @@ function MapCanvas(props: MapViewProps) {
       return undefined
     }
     instance.touchZoomRotate.disableRotation()
+    const canvas = instance.getCanvas()
+    canvas.setAttribute('role', 'application')
+    canvas.setAttribute('aria-roledescription', 'map')
+    canvas.setAttribute('aria-label', 'Affordability map. The Area panel lists the same results as text.')
     instance.addControl(new AttributionControl(), 'bottom-right')
     // MapLibre opens the compact credit on first render, which wraps to two lines on a phone.
     if (container.clientWidth <= COMPACT_ATTRIBUTION_MAX_WIDTH) {
@@ -162,6 +166,9 @@ function MapCanvas(props: MapViewProps) {
 
   useEffect(() => {
     if (!map) return
+    // The basemap's dark country name would sit on the deepest fills, and the fills already say "United States".
+    const countryLabels = map.getStyle().layers.filter((layer) => layer.id.startsWith('label_country')).map((layer) => layer.id)
+    setVisible(map, countryLabels, !showChoropleth)
     setVisible(map, STATE_LAYERS, showChoropleth)
     setVisible(map, ZIP_LAYERS, showZipLayers)
     // Hiding a layer under the cursor never fires mouseleave, so clear the hover state here.

@@ -86,7 +86,7 @@ for (const theme of THEMES) {
 
     test.describe('phone sheet at 390px', () => {
       test.use({ viewport: { width: 390, height: 800 }, hasTouch: true })
-      const handle = (page: Page) => page.getByRole('region', { name: 'Results panel' }).getByRole('button', { name: /results panel/i })
+      const handle = (page: Page) => page.getByRole('region', { name: 'Results panel' }).getByRole('button', { name: /results panel|income field/i })
 
       test('peek, half and full', async ({ page }) => {
         await page.goto('/?inc=150000&view=state&state=CO')

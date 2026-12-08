@@ -165,7 +165,7 @@ test.describe('Phone', () => {
   })
 
   const sheet = (page: Page) => page.getByRole('region', { name: 'Results panel' })
-  const handle = (page: Page) => sheet(page).getByRole('button', { name: /results panel/i })
+  const handle = (page: Page) => sheet(page).getByRole('button', { name: /results panel|income field/i })
 
   test('primary controls are 44px on touch in every sheet tab', async ({ page }) => {
     await page.goto('/?inc=150000&view=state&state=CO')

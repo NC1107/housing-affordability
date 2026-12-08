@@ -6,7 +6,6 @@ export type StepId = 'you' | 'area' | 'results'
 export interface StepState {
   id: StepId
   label: string
-  done: boolean
 }
 
 interface StepperProps {
@@ -34,12 +33,11 @@ export function Stepper({ steps, current, onStep }: StepperProps) {
               >
                 <span
                   aria-hidden="true"
-                  className={`grid size-5 place-items-center rounded-full text-xs font-semibold ${step.done ? 'bg-blue-600 text-on-accent' : 'border border-gray-400 text-gray-700'}`}
+                  className={`grid size-5 place-items-center rounded-full text-xs font-semibold ${active ? 'bg-blue-600 text-on-accent' : 'border border-gray-500 text-gray-700'}`}
                 >
-                  {step.done ? '✓' : index + 1}
+                  {index + 1}
                 </span>
                 {step.label}
-                {step.done && <span className="sr-only"> (done)</span>}
               </button>
             </li>
           )
@@ -89,8 +87,8 @@ export function ShareButton({ getShare, compact = false }: ShareButtonProps) {
         </svg>
         {!compact && 'Share'}
       </button>
-      <div role="status" aria-live="polite" className={status.kind === 'idle' ? 'sr-only' : 'absolute right-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-1.5rem)] rounded-lg border border-gray-300 bg-white p-3 text-sm text-gray-800 shadow-lg'}>
-        {status.kind === 'copied' && `Link copied. ${status.summary}`}
+      <div role="status" aria-live="polite" className={status.kind === 'idle' ? 'sr-only' : 'fixed bottom-6 left-1/2 z-50 w-[min(28rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-lg border border-gray-500 bg-white p-3 text-sm text-gray-900 shadow-lg'}>
+        {status.kind === 'copied' && status.summary}
         {status.kind === 'failed' && 'Could not copy the link. Your browser blocked clipboard access.'}
       </div>
     </div>
@@ -107,7 +105,7 @@ interface TopBarProps {
 
 export default function TopBar({ steps, search, share, compact }: TopBarProps) {
   return (
-    <header className="flex h-[var(--topbar-height)] shrink-0 items-center gap-3 border-b border-gray-200 bg-white px-3">
+    <header className="relative z-40 flex h-[var(--topbar-height)] shrink-0 items-center gap-3 border-b border-gray-200 bg-white px-3">
       <h1 className="shrink-0 text-lg font-bold leading-none text-gray-900">
         <a href="/" className="rounded focus-visible:outline-offset-4">AffordZip</a>
       </h1>

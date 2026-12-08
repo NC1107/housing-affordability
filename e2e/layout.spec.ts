@@ -157,7 +157,7 @@ test.describe('Phone sheet', () => {
   })
 
   const sheet = (page: Page) => page.getByRole('region', { name: 'Results panel' })
-  const handle = (page: Page) => sheet(page).getByRole('button', { name: /results panel/i })
+  const handle = (page: Page) => sheet(page).getByRole('button', { name: /results panel|income field/i })
 
   test('starts at peek with a one-line verdict and inert content', async ({ page }) => {
     await page.goto('/?inc=85000')

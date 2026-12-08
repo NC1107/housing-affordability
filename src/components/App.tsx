@@ -22,6 +22,7 @@ import { applyShareState, buildShareUrl, decodeShareState, describeShareContents
 import { escapeOwnedElsewhere } from '../utils/escapeOwner'
 import { readCapturedSearch } from '../utils/capturedSearch'
 import { formatCurrency, formatNumber } from '../utils/format'
+import { isTextEntry, trackInputModality } from '../utils/dom'
 import { stateName } from '../utils/stateNames'
 import { boundsOfPositions, type LngLatBounds } from '../utils/geometry'
 import { buildStats, findWorkLocation, getLocalCostTables, loadAllEntries } from '../services/housingData'
@@ -37,7 +38,7 @@ import { STATE_CODES, type StateCode } from '../services/tax'
 import { appReducer, initialAppState } from '../state/appReducer'
 import { useShareRestore } from '../hooks/useShareRestore'
 import { useZctaBoundaries } from '../hooks/useZctaBoundaries'
-import { useLayoutMode } from '../hooks/useLayoutMode'
+import { useLayoutMode, useSideDockedSheet } from '../hooks/useLayoutMode'
 import { deriveMapView } from '../map/types'
 import { FOOTER_LINKS, SITE } from '../data/site'
 import { formatAttribution } from '../data/attribution'
@@ -50,6 +51,8 @@ const FIELD_RING_KM = 50
 const KM_PER_DEGREE = 111
 const PEEK_INSET_PX = 80
 const DRAWER_WIDTH_PX = 360
+const DOCKED_SHEET_WIDTH_PX = 384
+const DOCKED_SHEET_MAX_SHARE = 0.55
 const MAX_COMPARED = 4
 
 const NO_TIERS: TierResult = {
@@ -110,6 +113,8 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   const areaHeadingRef = useRef<HTMLHeadingElement>(null)
   const narrow = mode === 'narrow'
   const medium = mode === 'medium'
+  const docked = useSideDockedSheet() && narrow
+  const resultsButtonRef = useRef<HTMLButtonElement>(null)
 
   const changeInputs = useCallback((patch: Partial<AffordabilityInputs>) => setUserInputs((prev) => ({ ...prev, ...patch })), [])
 
@@ -255,6 +260,8 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     void ensureSearch()
   }, [ensureSearch])
 
+  useEffect(() => trackInputModality(), [])
+
   const workZipRef = useRef<string | null>(null)
 
   const applyWorkLocation = useCallback(
@@ -280,6 +287,16 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     [applyWorkLocation],
   )
 
+  // The commute zone is the result of setting a work ZIP, so the sheet steps aside to show it.
+  const handleWorkZipFromUi = useCallback(
+    async (zip: string): Promise<string | null> => {
+      const error = await handleWorkZipSubmit(zip)
+      if (!error && narrow) setSnap('peek')
+      return error
+    },
+    [handleWorkZipSubmit, narrow],
+  )
+
   const handleWorkZipClear = useCallback(() => {
     workZipRef.current = null
     dispatch({ type: 'CLEAR_WORK_LOCATION' })
@@ -300,8 +317,9 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       setSnap('peek')
       setAreaTab('summary')
       setSheetTab('areas')
+      if (mode === 'medium') setDrawerOpen(true)
     },
-    [],
+    [mode],
   )
   const handleBackToStates = useCallback(() => dispatch({ type: 'BACK_TO_STATES' }), [])
 
@@ -348,7 +366,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       if (escapeOwnedElsewhere()) return
       const focusWasInside = document.getElementById('area-drawer')?.contains(document.activeElement)
       setDrawerOpen(false)
-      if (focusWasInside) document.getElementById('step-area')?.focus()
+      if (focusWasInside) requestAnimationFrame(() => resultsButtonRef.current?.focus())
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
@@ -524,7 +542,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       }),
     [settledHasIncome, searching, state.search.status, settledInputs.tenure, counts, scopeText],
   )
-  const peekLine = settledHasIncome && searched ? `${formatCurrency(settledInputs.annualIncome ?? 0)}: ${verdict.short}` : verdict.short
+  const peekLine = settledHasIncome && searched ? `${formatCurrency(settledInputs.annualIncome ?? 0)}: ${verdict.compact}` : verdict.compact
 
   const boundaryStatus = commuteActive || selectedState ? (zcta.loading ? 'Loading ZIP boundaries...' : zcta.error) : null
   const legendMode = hasIncome ? deriveMapView(showChoropleth, zcta.geoJson, zipMarkers.length).legend : 'hidden'
@@ -568,6 +586,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       if (narrow) {
         setSheetTab('areas')
         setSnap('full')
+        requestAnimationFrame(() => document.getElementById('sheet-full-table')?.focus())
       } else setTableOpen(true)
     },
     boundaryStatus,
@@ -591,7 +610,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       budget={budget}
       onInputsChange={changeInputs}
       workLocation={workLocation}
-      onWorkZipSubmit={handleWorkZipSubmit}
+      onWorkZipSubmit={handleWorkZipFromUi}
       onWorkZipClear={handleWorkZipClear}
       commuteMinutes={work.minutes}
       onCommuteMinutes={handleCommuteMinutes}
@@ -612,7 +631,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       hasIncome={settledHasIncome}
       backLabel={narrow ? 'areas' : AREA_TAB_NAME[areaTab]}
       onBack={handleCloseZip}
-      onSetWorkZip={(zip) => void handleWorkZipSubmit(zip)}
+      onSetWorkZip={(zip) => void handleWorkZipFromUi(zip)}
       isWorkZip={selectedZipInfo.zip === workLocation?.zip}
       driveMinutes={commuteActive ? commuteTimes?.[selectedZipInfo.zip] ?? null : null}
       inCompare={selectedInCompare}
@@ -623,9 +642,9 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   const areaContent = zipDetail || <AreaPanel {...areaProps} />
 
   const steps: StepState[] = [
-    { id: 'you', label: 'You', done: hasIncome },
-    { id: 'area', label: 'Area', done: !!selectedState || commuteActive },
-    { id: 'results', label: 'Results', done: selectedZip !== null },
+    { id: 'you', label: 'You' },
+    { id: 'area', label: 'Area' },
+    { id: 'results', label: 'Results' },
   ]
   const currentStep: StepId = !hasIncome ? 'you' : selectedZip ? 'results' : 'area'
 
@@ -640,19 +659,64 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     requestAnimationFrame(() => areaHeadingRef.current?.focus({ preventScroll: true }))
   }
 
+  const phoneLegend = narrow && !docked
+  const openDrawer = useCallback(() => {
+    setDrawerOpen(true)
+    requestAnimationFrame(() => areaHeadingRef.current?.focus({ preventScroll: true }))
+  }, [])
+  const closeDrawer = useCallback(() => {
+    setDrawerOpen(false)
+    requestAnimationFrame(() => resultsButtonRef.current?.focus())
+  }, [])
+
   const stepper = narrow ? null : <Stepper steps={steps} current={currentStep} onStep={onStep} />
   const search = <ZipSearch entries={allEntries} onPick={handleSearchPick} />
 
-  const inset = useMemo(
-    () => ({
-      bottom: narrow ? (snap === 'half' ? Math.round((mainRef.current?.clientHeight ?? window.innerHeight) / 2) : PEEK_INSET_PX) : 0,
-      right: medium && drawerOpen ? DRAWER_WIDTH_PX : 0,
-    }),
-    [narrow, medium, snap, drawerOpen],
+  const dockedSheetWidth = Math.min(DOCKED_SHEET_WIDTH_PX, Math.round(window.innerWidth * DOCKED_SHEET_MAX_SHARE))
+  // The camera frames what the sheet leaves visible; the full snap frames like half because the map is hidden behind it.
+  const inset = useMemo(() => {
+    if (!narrow) return { bottom: 0, right: medium && drawerOpen ? DRAWER_WIDTH_PX : 0 }
+    if (docked) return { bottom: 0, right: snap === 'peek' ? 0 : dockedSheetWidth }
+    const mainHeight = mainRef.current?.clientHeight ?? window.innerHeight
+    return { bottom: snap === 'peek' ? PEEK_INSET_PX : Math.round(mainHeight / 2), right: 0 }
+  }, [narrow, medium, docked, dockedSheetWidth, snap, drawerOpen])
+
+  // The map's own controls sit under a sheet or drawer unless they step aside by the same inset the camera uses.
+  const mapInsetStyle = {
+    '--map-inset-right': `${inset.right}px`,
+    '--map-inset-bottom': narrow && snap === 'peek' ? 'calc(var(--sheet-peek) + env(safe-area-inset-bottom))' : '0px',
+  } as React.CSSProperties
+
+  const handleSnap = useCallback(
+    (next: Snap) => {
+      setSnap(next)
+      if (!hasIncome && next !== 'peek') {
+        setSheetTab('you')
+        requestAnimationFrame(() => {
+          const income = document.getElementById('annual-income')
+          income?.focus()
+          income?.scrollIntoView({ block: 'center' })
+        })
+      }
+    },
+    [hasIncome],
+  )
+
+  // A soft keyboard leaves a half-height sheet with almost no room, so typing takes the full height.
+  const expandForTyping = useCallback(
+    (event: React.FocusEvent) => {
+      if (snap === 'half' && isTextEntry(event.target) && window.matchMedia('(pointer: coarse)').matches) setSnap('full')
+    },
+    [snap],
   )
 
   const mapNode = (
-    <div role="region" aria-label="Interactive map" className="relative min-h-0 min-w-0 flex-1">
+    <div
+      role="region"
+      aria-label="Interactive map"
+      className="relative min-h-0 min-w-0 flex-1"
+      style={mapInsetStyle}
+    >
       <MapView
         stateGeoJson={stateGeoJson}
         stateData={stateData}
@@ -678,10 +742,29 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
         fieldScope={fieldScope}
         inset={inset}
       />
-      <MapNotices stateName={selectedStateName && !commuteActive ? selectedStateName : null} onBackToStates={handleBackToStates} message={mapMessage} />
-      <div className={narrow ? 'absolute right-3 top-3 z-10' : 'absolute bottom-3 left-3 z-10'}>
-        <MapLegend mode={legendMode} affordability={affordability} tenure={affordability.tenure} commuteActive={commuteActive} icon={narrow} />
+      <MapNotices
+        stateName={selectedStateName && !commuteActive ? selectedStateName : null}
+        onBackToStates={handleBackToStates}
+        message={narrow && !hasIncome ? null : mapMessage}
+        reserveLegend={phoneLegend}
+      />
+      <div className={phoneLegend ? 'absolute right-3 top-3 z-10' : 'absolute bottom-3 left-3 z-10'}>
+        <MapLegend mode={legendMode} affordability={affordability} tenure={affordability.tenure} commuteActive={commuteActive} placement={phoneLegend ? 'below' : 'above'} />
       </div>
+      {medium && !drawerOpen && (
+        <button
+          ref={resultsButtonRef}
+          type="button"
+          aria-expanded={false}
+          aria-controls="area-drawer"
+          onClick={openDrawer}
+          className="ctl absolute bottom-3 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-2 rounded-full border border-gray-500 bg-white px-4 text-sm font-semibold text-gray-900 shadow-md hover:bg-gray-50"
+        >
+          Results
+          {settledHasIncome && searched && <span className="font-normal text-gray-700">{formatNumber(verdict.fit)} fit</span>}
+          <svg className="size-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 5-5 5 5" /></svg>
+        </button>
+      )}
       {medium && (
         <div
           role="region"
@@ -690,9 +773,8 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
           {...(drawerOpen ? {} : ({ inert: '' } as Record<string, string>))}
           className={`absolute inset-y-0 right-0 z-20 flex w-[var(--column-right)] max-w-full flex-col border-l border-gray-200 bg-white transition-transform duration-300 motion-reduce:transition-none ${drawerOpen ? 'translate-x-0 shadow-2xl' : 'translate-x-full'}`}
         >
-          <div className="flex shrink-0 items-center justify-between border-b border-gray-200 px-4 py-1">
-            <span className="text-sm font-semibold text-gray-900">Area</span>
-            <button type="button" onClick={() => setDrawerOpen(false)} className="ctl rounded-lg px-3 text-sm font-medium text-blue-700 hover:bg-blue-50">Close</button>
+          <div className="flex shrink-0 items-center justify-end border-b border-gray-200 px-4 py-1">
+            <button type="button" onClick={closeDrawer} className="ctl rounded-lg px-3 text-sm font-medium text-blue-700 hover:bg-blue-50">Close</button>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-4">{areaContent}</div>
         </div>
@@ -720,12 +802,22 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     [narrow, revealArea],
   )
 
+  // With no opener to return to (the first visit), focus would fall to the page, so it goes to where the visitor works next.
+  const settleFocus = useCallback(() => {
+    requestAnimationFrame(() => {
+      if (document.activeElement && document.activeElement !== document.body) return
+      if (narrow) sheetRef.current?.focusHandle()
+      else document.getElementById('you-title')?.focus({ preventScroll: true })
+    })
+  }, [narrow])
+
   const handleOnboardingFinish = useCallback(
     async (action: OnboardingAction, result: OnboardingResult) => {
       setOnboardingOpen(false)
       if (action === 'map') {
         setDrawerOpen(false)
         if (narrow) setSnap('peek')
+        settleFocus()
         return
       }
       if (action === 'compare') {
@@ -739,10 +831,13 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       if (entry) handleSearchPick(entry)
       else showAreaTab('zips')
     },
-    [narrow, allEntries, entryByZip, handleSearchPick, showAreaTab],
+    [narrow, allEntries, entryByZip, handleSearchPick, showAreaTab, settleFocus],
   )
 
-  const closeOnboarding = useCallback(() => setOnboardingOpen(false), [])
+  const closeOnboarding = useCallback(() => {
+    setOnboardingOpen(false)
+    settleFocus()
+  }, [settleFocus])
 
   const onboardingNode = onboardingOpen
     ? onboarding({
@@ -780,7 +875,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   if (narrow) {
     const sourceLine = housingStats?.meta ? formatAttribution(housingStats.meta) : null
     return (
-      <div className="relative flex h-full flex-col overflow-hidden bg-white">
+      <div className="relative flex h-full flex-col overflow-clip bg-white">
         <header className="flex h-[var(--topbar-height)] shrink-0 items-center gap-2 border-b border-gray-200 bg-white px-3">
           <h1 className="shrink-0 text-lg font-bold leading-none text-gray-900"><a href="/" className="inline-flex min-h-6 items-center rounded pointer-coarse:min-h-11">AffordZip</a></h1>
           <div className="min-w-0 flex-1">{search}</div>
@@ -788,37 +883,52 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
         </header>
         <main ref={mainRef} className="relative flex min-h-0 flex-1 flex-col">
           {mapNode}
-          <BottomSheet ref={sheetRef} snap={snap} onSnap={setSnap} peekLine={peekLine} label="Results panel">
-            {selectedZipInfo ? (
-              <div className="p-4">{zipDetail}</div>
-            ) : (
-              <div className="flex min-h-full flex-col">
-                <TabList tabs={SHEET_TABS} selected={sheetTab} onSelect={setSheetTab} label="Panel sections" idPrefix="sheet" />
-                <TabPanel idPrefix="sheet" id="you" active={sheetTab === 'you'} className="space-y-4 p-4">
-                  {youPanel}
-                  <TakeHomeCard budget={budget} />
-                </TabPanel>
-                <TabPanel idPrefix="sheet" id="areas" active={sheetTab === 'areas'} className="p-4">
-                  {snap === 'full' ? <div className="h-[calc(100dvh-14rem)] min-h-64">{fullTable}</div> : <AreaPanel {...areaProps} stacked />}
-                </TabPanel>
-                <TabPanel idPrefix="sheet" id="options" active={sheetTab === 'options'} className="space-y-4 p-4">
-                  <GuidedSetupButton onClick={() => setOnboardingOpen(true)} />
-                  <CopyLinkButton getShare={getShare} />
-                  <nav aria-label="About" className="rounded-xl border border-gray-200">
-                    <h2 className="px-3 pt-3 text-sm font-semibold text-gray-900">About</h2>
-                    <ul className="divide-y divide-gray-100">
-                      {FOOTER_LINKS.map((link) => (
-                        <li key={link.href}>
-                          <a href={link.href} className="ctl flex items-center px-3 text-sm text-gray-900 hover:bg-gray-50">{link.label}</a>
-                        </li>
-                      ))}
-                    </ul>
-                  </nav>
-                  <p className="text-xs text-gray-700">{SITE.disclaimer}</p>
-                  {sourceLine && <p className="text-xs text-gray-700">{sourceLine}</p>}
-                </TabPanel>
-              </div>
-            )}
+          <BottomSheet
+            ref={sheetRef}
+            snap={snap}
+            onSnap={handleSnap}
+            peekLine={peekLine}
+            action={hasIncome ? 'Show results panel' : 'Opens the income field'}
+            label="Results panel"
+            docked={docked}
+            resetKey={`${selectedZip ?? ''}|${selectedState ?? ''}|${workLocation?.zip ?? ''}|${sheetTab}`}
+            stickyHeader={selectedZipInfo ? null : <TabList tabs={SHEET_TABS} selected={sheetTab} onSelect={setSheetTab} label="Panel sections" idPrefix="sheet" />}
+          >
+            <div onFocusCapture={expandForTyping}>
+              {selectedZipInfo ? (
+                <div className="p-4">{zipDetail}</div>
+              ) : (
+                <>
+                  <TabPanel idPrefix="sheet" id="you" active={sheetTab === 'you'} className="space-y-4 p-4">
+                    {youPanel}
+                    <TakeHomeCard budget={budget} />
+                  </TabPanel>
+                  <TabPanel idPrefix="sheet" id="areas" active={sheetTab === 'areas'} className="p-4">
+                    {snap === 'full' ? (
+                      <div id="sheet-full-table" tabIndex={-1} aria-label="Full table" role="region" className="h-[calc(100dvh-14rem)] min-h-64 outline-none">{fullTable}</div>
+                    ) : (
+                      <AreaPanel {...areaProps} stacked />
+                    )}
+                  </TabPanel>
+                  <TabPanel idPrefix="sheet" id="options" active={sheetTab === 'options'} className="space-y-4 p-4">
+                    <GuidedSetupButton onClick={() => setOnboardingOpen(true)} />
+                    <CopyLinkButton getShare={getShare} />
+                    <nav aria-label="About" className="rounded-xl border border-gray-200">
+                      <h2 className="px-3 pt-3 text-sm font-semibold text-gray-900">About</h2>
+                      <ul className="divide-y divide-gray-100">
+                        {FOOTER_LINKS.map((link) => (
+                          <li key={link.href}>
+                            <a href={link.href} className="ctl flex items-center px-3 text-sm text-gray-900 hover:bg-gray-50">{link.label}</a>
+                          </li>
+                        ))}
+                      </ul>
+                    </nav>
+                    <p className="text-xs text-gray-700">{SITE.disclaimer}</p>
+                    {sourceLine && <p className="text-xs text-gray-700">{sourceLine}</p>}
+                  </TabPanel>
+                </>
+              )}
+            </div>
           </BottomSheet>
         </main>
         {liveRegion}
@@ -829,7 +939,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   }
 
   return (
-    <div className="relative flex h-full flex-col overflow-hidden bg-white">
+    <div className="relative flex h-full flex-col overflow-clip bg-white">
       <TopBar
         steps={stepper}
         search={search}
@@ -839,7 +949,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       <main className="flex min-h-0 flex-1">
         <section aria-labelledby="you-title" className="flex w-[var(--column-left)] shrink-0 flex-col border-r border-gray-200 bg-white">
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4">
-            <h2 id="you-title" className="text-base font-bold text-gray-900">You</h2>
+            <h2 id="you-title" tabIndex={-1} className="text-base font-bold text-gray-900 outline-none">You</h2>
             {youPanel}
           </div>
           <div className="shrink-0 border-t border-gray-200 bg-white p-3">

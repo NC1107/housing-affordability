@@ -175,7 +175,7 @@ test.describe('Onboarding', () => {
       expect(box.x + box.width).toBeLessThanOrEqual(390)
       expect(box.y + box.height).toBeLessThanOrEqual(800)
       await dialogOf(page).getByRole('button', { name: 'Skip', exact: true }).click()
-      await page.getByRole('region', { name: 'Results panel' }).getByRole('button', { name: /results panel/i }).click()
+      await page.getByRole('region', { name: 'Results panel' }).getByRole('button', { name: /results panel|income field/i }).click()
       await page.getByRole('tab', { name: 'Options' }).click()
       await page.getByRole('button', { name: 'Start guided setup' }).click()
       await expect(dialogOf(page)).toBeVisible()

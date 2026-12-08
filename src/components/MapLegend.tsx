@@ -11,12 +11,12 @@ interface MapLegendProps {
   affordability?: AffordabilityInputs
   tenure?: Tenure
   commuteActive?: boolean
-  /** A chip with the word on larger screens, a corner icon on phones. */
-  icon?: boolean
+  /** Where the card opens: above a chip at the bottom of the map, or below one at the top edge. */
+  placement?: 'above' | 'below'
 }
 
-/** Collapsed to a chip so it never covers the data; it opens upward from the chip. */
-export default function MapLegend({ mode, affordability, tenure = 'buy', commuteActive = false, icon = false }: MapLegendProps) {
+/** Collapsed to a chip so it never covers the data; the card opens away from the nearest map edge. */
+export default function MapLegend({ mode, affordability, tenure = 'buy', commuteActive = false, placement = 'above' }: MapLegendProps) {
   const [expanded, setExpanded] = useState(false)
   const bodyId = useId()
   const rootRef = useRef<HTMLDivElement>(null)
@@ -50,7 +50,8 @@ export default function MapLegend({ mode, affordability, tenure = 'buy', commute
       <div
         id={bodyId}
         hidden={!expanded}
-        className={`absolute bottom-full mb-2 w-60 max-w-[calc(100vw-1.5rem)] space-y-1 rounded-xl border border-gray-300 bg-white p-3 text-gray-700 shadow-lg ${icon ? 'right-0' : 'left-0'}`}
+        className={`absolute w-60 max-w-[calc(100vw-1.5rem)] space-y-1 overflow-y-auto rounded-xl border border-gray-500 bg-white p-3 text-gray-700 shadow-lg
+          ${placement === 'below' ? 'right-0 top-full mt-2 max-h-[calc(100dvh-9rem)]' : 'bottom-full left-0 mb-2 max-h-[calc(100dvh-8rem)]'}`}
       >
         <p className="text-xs font-semibold text-gray-900">{title}</p>
         {mode === 'choropleth' ? <ChoroplethRows palette={palette} /> : <ZipRows palette={palette} affordability={affordability} tenure={tenure} commuteActive={commuteActive} />}
@@ -60,23 +61,14 @@ export default function MapLegend({ mode, affordability, tenure = 'buy', commute
         onClick={() => setExpanded((open) => !open)}
         aria-expanded={expanded}
         aria-controls={bodyId}
-        aria-label={icon ? 'Legend' : undefined}
-        className={`touch-target inline-flex items-center gap-2 rounded-full border border-gray-300 bg-white/95 px-3 text-xs font-semibold text-gray-900 shadow-md ${icon ? 'size-11 justify-center px-0' : 'h-9 pointer-coarse:h-11'}`}
+        className="touch-target inline-flex h-9 items-center gap-2 rounded-full border border-gray-500 bg-white/95 px-3 text-xs font-semibold text-gray-900 shadow-md pointer-coarse:h-11"
       >
-        {icon ? (
-          <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-            <path d="M4 7h4M4 12h4M4 17h4M12 7h8M12 12h8M12 17h8" />
-          </svg>
-        ) : (
-          <>
-            Legend
-            <span className="flex gap-0.5" aria-hidden="true">
-              {previewColors.map((color) => (
-                <span key={color} className="size-2.5 rounded-sm border border-black/25" style={{ backgroundColor: color }} />
-              ))}
-            </span>
-          </>
-        )}
+        Legend
+        <span className="flex gap-0.5" aria-hidden="true">
+          {previewColors.map((color) => (
+            <span key={color} className="size-2.5 rounded-sm border border-black/25" style={{ backgroundColor: color }} />
+          ))}
+        </span>
       </button>
     </div>
   )

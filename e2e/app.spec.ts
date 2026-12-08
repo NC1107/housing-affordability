@@ -191,7 +191,7 @@ test.describe('Mobile bottom sheet', () => {
   })
 
   const sheet = (page: Page) => page.getByRole('region', { name: 'Results panel' })
-  const handle = (page: Page) => sheet(page).getByRole('button', { name: /results panel/i })
+  const handle = (page: Page) => sheet(page).getByRole('button', { name: /results panel|income field/i })
 
   test('shows a title bar and opens and closes the bottom sheet', async ({ page }) => {
     await page.goto('/')

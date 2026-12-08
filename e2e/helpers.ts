@@ -47,7 +47,7 @@ export async function openFullTable(page: Page) {
     const sheet = page.getByRole('region', { name: 'Results panel' })
     // A shared view is restored once the data loads, and that drops the sheet back to peek.
     await expect(page.getByTestId('sheet-peek')).toContainText('ZIPs', { timeout: 30000 })
-    await sheet.getByRole('button', { name: /results panel/i }).click()
+    await sheet.getByRole('button', { name: /results panel|income field/i }).click()
     await page.getByRole('tab', { name: 'Areas' }).click()
     await page.getByRole('button', { name: 'Expand View' }).click({ timeout: 30000 })
     await expect(sheet).toHaveAttribute('data-snap', 'full')

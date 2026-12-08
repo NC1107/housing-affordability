@@ -14,13 +14,18 @@ export type CommuteLookup =
 const shardCache = new Map<string, Promise<CommuteShard | null>>()
 let metaPromise: Promise<CommuteMeta | null> | null = null
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 export function shardKey(zip: string): string {
   return zip.slice(0, 3)
 }
 
 async function fetchJson<T>(url: string): Promise<T | null> {
   const res = await fetch(url)
-  if (!res.ok) return null
+  if (res.status === 404) return null
+  if (!res.ok) throw new Error(`Unexpected ${res.status} for ${url}`)
   try {
     return (await res.json()) as T
   } catch {
@@ -53,9 +58,10 @@ export function clearCommuteCache(): void {
 export async function lookupCommuteTimes(workZip: string): Promise<CommuteLookup> {
   try {
     const shard = await loadCommuteShard(workZip)
-    if (!shard) return { status: 'unavailable' }
+    if (!isRecord(shard)) return { status: 'unavailable' }
     const times = shard[workZip]
     if (!times) return { status: 'no-work-zip' }
+    if (!isRecord(times)) return { status: 'unavailable' }
     return { status: 'ready', times: { ...times, [workZip]: 0 } }
   } catch {
     return { status: 'error' }
@@ -65,7 +71,7 @@ export async function lookupCommuteTimes(workZip: string): Promise<CommuteLookup
 export function reachableZips(times: Record<string, number>, maxMinutes: number): Set<string> {
   const reachable = new Set<string>()
   for (const [zip, minutes] of Object.entries(times)) {
-    if (minutes <= maxMinutes) reachable.add(zip)
+    if (Number.isFinite(minutes) && minutes <= maxMinutes) reachable.add(zip)
   }
   return reachable
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { classifyEntries, createTierClassifier, groupByState, selectScopeCounts, summarizeStates } from '../tiers'
+import { QUALITY } from '../../shared/dataContract'
 import { getEntryTier } from '../mortgage'
 import { makeInputs } from './makeInputs'
 import type { AffordabilityInputs, HousingDataEntry } from '../../types'
@@ -63,7 +64,18 @@ describe('classifyEntries', () => {
     const { counts } = classifyEntries([...entries, entry('99999', 'AK', null, null)], makeInputs({ annualIncome: 100000 }))
     expect(counts.total).toBe(4)
     expect(counts.withData).toBe(3)
-    expect(counts.affordable + counts.stretch + counts.unaffordable).toBe(counts.withData)
+    expect(counts.affordable + counts.stretch + counts.unaffordable + counts.thin).toBe(counts.withData)
+  })
+
+  it('keeps low-confidence ZIPs out of the tier counts and reports them as thin data', () => {
+    const thin = { ...entry('20006', 'DC', 150000, 1200), quality: QUALITY.LOW_VALUE_PRECISION }
+    const { counts, tierByZip } = classifyEntries([...entries, thin], makeInputs({ annualIncome: 100000 }))
+    expect(tierByZip.get('20006')).toBe('affordable')
+    expect(counts.withData).toBe(4)
+    expect(counts.thin).toBe(1)
+    expect(counts.thinFit).toBe(1)
+    expect(counts.affordable).toBe(2)
+    expect(counts.affordable + counts.stretch + counts.unaffordable + counts.thin).toBe(counts.withData)
   })
 
   it('has no tiers without an income', () => {

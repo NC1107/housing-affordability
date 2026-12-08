@@ -9,7 +9,13 @@ describe('describeVerdict', () => {
   })
   it('counts affordable plus stretch ZIPs against ZIPs with data', () => {
     const verdict = describeVerdict(base)
-    expect(verdict.short).toBe('46 of 428 ZIPs in Maryland fit your budget')
+    expect(verdict.short).toBe('46 of 428 ZIPs with home value data in Maryland fit your budget')
+    expect(verdict.fit).toBe(46)
+  })
+  it('names low-confidence ZIPs next to the count and never adds them to it', () => {
+    const verdict = describeVerdict({ ...base, thinFit: 2 })
+    expect(verdict.headline).toBe('46 of 428 ZIPs with home value data in Maryland fit your budget, plus 2 with thin data')
+    expect(verdict.compact).toBe('46 of 428 ZIPs in Maryland fit, plus 2 with thin data')
     expect(verdict.fit).toBe(46)
   })
   it('says so when the area has no data', () => {

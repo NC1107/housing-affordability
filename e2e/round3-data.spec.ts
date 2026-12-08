@@ -32,7 +32,7 @@ test.describe('Share links and failed loads', () => {
     await expect(page.getByText(/No ZIPs with home value data/)).toHaveCount(0)
     await page.unroute('**/data/housing/VA.*')
     await page.getByRole('button', { name: 'Try again' }).click()
-    await expect(page.getByTestId('verdict')).toContainText(/of [\d,]+ ZIPs in Virginia/, { timeout: 30000 })
+    await expect(page.getByTestId('verdict')).toContainText(/of [\d,]+ ZIPs with home value data in Virginia/, { timeout: 30000 })
   })
 
   test('a link whose drive-time filter is dropped still opens its state', async ({ page }) => {

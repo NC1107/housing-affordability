@@ -83,6 +83,11 @@ export function isReliable(quality: number | undefined, kind: QualityKind): bool
   return ((quality ?? 0) & bits) === 0
 }
 
+/** True for ZIPs flagged "Low confidence": either figure is too uncertain to be counted as a fit. */
+export function isLowConfidence(quality: number | undefined): boolean {
+  return !isReliable(quality, 'value') || !isReliable(quality, 'rent')
+}
+
 export function isTaxRateLowerBound(quality: number | undefined): boolean {
   return ((quality ?? 0) & QUALITY.TAX_RATE_LOWER_BOUND) !== 0
 }

@@ -67,12 +67,12 @@ describe('shouldShowOnboarding', () => {
 
 describe('toShares', () => {
   it('adds up to exactly 100', () => {
-    const shares = toShares({ withData: 3, affordable: 1, stretch: 1, unaffordable: 1 })!
+    const shares = toShares({ affordable: 1, stretch: 1, unaffordable: 1 })!
     expect(shares.affordable + shares.stretch + shares.unaffordable).toBe(100)
   })
 
   it('is null without data', () => {
-    expect(toShares({ withData: 0, affordable: 0, stretch: 0, unaffordable: 0 })).toBeNull()
+    expect(toShares({ affordable: 0, stretch: 0, unaffordable: 0 })).toBeNull()
   })
 })
 
@@ -211,7 +211,7 @@ describe('computeStanding', () => {
       const inputs = makeInputs({ annualIncome: 200_000, cashForDownPayment: 20_000 })
       const change = computeStanding(inputs, ENTRIES)!.whatChanges!
       expect(change.lever).toBe('cash')
-      expect(change.text).toMatch(/in cash adds \d+ comfortable ZIPs?$/)
+      expect(change.text).toMatch(/in cash adds \d+ affordable ZIPs?$/)
     })
 
     it('never offers cash when renting or when no cash was entered', () => {

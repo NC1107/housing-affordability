@@ -1,6 +1,6 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import type { AffordabilityInputs, HousingDataEntry } from '../../types'
-import { isAgeRestrictedZip, isOlderPopulationZip, isReliable, isTaxRateEstimated, isTaxRateLowerBound, isTopCoded } from '../../shared/dataContract'
+import { isAgeRestrictedZip, isLowConfidence, isOlderPopulationZip, isReliable, isTaxRateEstimated, isTaxRateLowerBound, isTopCoded } from '../../shared/dataContract'
 import { AGE_RESTRICTED_ZIPS } from '../../shared/ageRestricted'
 import { calculateComfortablePrice, getAffordabilityTier, getRentTier } from '../../services/mortgage'
 import { breakEvenLine, estimateBreakEven, type BreakEven } from '../../services/breakEven'
@@ -120,7 +120,7 @@ export default function ZipDetail({ entry, affordability, hasIncome, backLabel, 
   const rentTier = hasIncome ? getRentTier(entry.medianRent, affordability) : 'unknown'
   const note = hpiNote(entry.hpiLevel)
   const comfortablePrice = hasIncome && affordability.tenure !== 'rent' ? calculateComfortablePrice(affordability, entry) : null
-  const lowConfidence = !isReliable(entry.quality, 'value') || !isReliable(entry.quality, 'rent')
+  const lowConfidence = isLowConfidence(entry.quality)
 
   function onKeyDown(event: KeyboardEvent) {
     if (event.key !== 'Escape') return

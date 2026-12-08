@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { AffordabilityTier, HousingDataEntry, Tenure } from '../../types'
-import { isReliable, isTopCoded } from '../../shared/dataContract'
+import { isLowConfidence, isTopCoded } from '../../shared/dataContract'
 import { formatBounded } from '../../utils/format'
 import TierBadge from '../TierBadge'
 
@@ -40,7 +40,7 @@ const Row = memo(function Row({ entry, tier, hasIncome, tenure, highlighted, pin
   const rentFirst = tenure === 'rent'
   const value = formatBounded(entry.medianHomeValue, isTopCoded(entry.quality, 'value'), 'No value data')
   const rent = entry.medianRent === null ? 'No rent data' : `${formatBounded(entry.medianRent, isTopCoded(entry.quality, 'rent'))}/mo`
-  const lowConfidence = !isReliable(entry.quality, 'value') || !isReliable(entry.quality, 'rent')
+  const lowConfidence = isLowConfidence(entry.quality)
 
   return (
     <li>
@@ -80,12 +80,12 @@ export default function ZipList({ entries, tierByZip, hasIncome, tenure, onZipCl
   useEffect(() => setSortKey((key) => (key === 'price' || key === 'rent' ? (tenure === 'rent' ? 'rent' : 'price') : key)), [tenure])
   useEffect(() => setLimit(PAGE_SIZE), [entries, sortKey])
 
+  const ranksByValue = sortKey === 'price' || sortKey === 'rent'
   const sorted = useMemo(() => {
     const valueOf = (e: HousingDataEntry): number | string | null =>
       sortKey === 'drive' ? commuteTimes?.[e.zip] ?? null : sortKey === 'zip' ? e.zip : sortKey === 'rent' ? e.medianRent : e.medianHomeValue
     // A cheapest-first list must not lead with ZIPs whose survey figures are too uncertain, so they sort last but stay visible and flagged.
-    const ranksByValue = sortKey === 'price' || sortKey === 'rent'
-    const uncertain = (e: HousingDataEntry) => !isReliable(e.quality, 'value') || !isReliable(e.quality, 'rent')
+    const uncertain = (e: HousingDataEntry) => isLowConfidence(e.quality)
     return [...entries].sort((a, b) => {
       if ((a.zip === pinnedZip) !== (b.zip === pinnedZip)) return a.zip === pinnedZip ? -1 : 1
       if (ranksByValue && uncertain(a) !== uncertain(b)) return uncertain(a) ? 1 : -1
@@ -96,8 +96,9 @@ export default function ZipList({ entries, tierByZip, hasIncome, tenure, onZipCl
       if (bv === null) return -1
       return av < bv ? -1 : av > bv ? 1 : 0
     })
-  }, [entries, sortKey, commuteTimes, pinnedZip])
+  }, [entries, sortKey, ranksByValue, commuteTimes, pinnedZip])
 
+  const hasThin = useMemo(() => entries.some((e) => isLowConfidence(e.quality)), [entries])
   const highlightedIndex = highlightedZip ? sorted.findIndex((e) => e.zip === highlightedZip) : -1
   const visibleCount = Math.max(limit, highlightedIndex + 1)
 
@@ -119,6 +120,9 @@ export default function ZipList({ entries, tierByZip, hasIncome, tenure, onZipCl
           <option value="zip">ZIP code</option>
         </select>
       </div>
+      {ranksByValue && hasThin && (
+        <p className="mb-2 text-xs text-gray-700" data-testid="sort-thin-note">ZIPs with low confidence list last, flagged.</p>
+      )}
       <ul aria-label="ZIP codes" className="divide-y divide-gray-100 rounded-xl border border-gray-200">
         {sorted.slice(0, visibleCount).map((entry) => (
           <Row

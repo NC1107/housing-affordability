@@ -87,14 +87,27 @@ function TierBar({ counts }: { counts: TierCounts }) {
     { tier: 'unaffordable', count: counts.unaffordable },
   ]
   return (
-    <ul aria-label="ZIPs by tier" className="grid grid-cols-3 gap-2 text-sm text-gray-800">
-      {parts.map(({ tier, count }) => (
-        <li key={tier}>
-          <TierBadge tier={tier} />
-          <span className="block pl-4 font-semibold tabular-nums text-gray-900"><span className="sr-only"> </span>{formatNumber(count)}</span>
-        </li>
-      ))}
-    </ul>
+    <div className="space-y-1.5">
+      <ul aria-label="ZIPs by tier" className="grid grid-cols-3 gap-2 text-sm text-gray-800">
+        {parts.map(({ tier, count }) => (
+          <li key={tier}>
+            <TierBadge tier={tier} />
+            <span className="block pl-4 font-semibold tabular-nums text-gray-900"><span className="sr-only"> </span>{formatNumber(count)}</span>
+          </li>
+        ))}
+      </ul>
+      <ThinNote counts={counts} />
+    </div>
+  )
+}
+
+function ThinNote({ counts }: { counts: TierCounts }) {
+  if (counts.thin === 0) return null
+  const fitting = counts.thinFit > 0 ? `, ${formatNumber(counts.thinFit)} of which would fit` : ''
+  return (
+    <p className="text-xs text-gray-700" data-testid="thin-data-note">
+      Plus {formatNumber(counts.thin)} {counts.thin === 1 ? 'ZIP' : 'ZIPs'} with thin data{fitting}. They are not counted above and keep a low confidence flag in the list.
+    </p>
   )
 }
 
@@ -165,9 +178,13 @@ function SummaryTab(props: AreaPanelProps) {
 
 function ListTab(props: AreaPanelProps) {
   const { listing, showUnaffordableToggle, showUnaffordable, onShowUnaffordable, counts } = props
-  const shown = counts ? counts.affordable + counts.stretch : 0
+  const shown = counts ? counts.affordable + counts.stretch + counts.thinFit : 0
   const total = counts?.total ?? 0
   const count = listingCount(listing)
+  const withDataNote =
+    counts && listing.kind === 'zips' && showUnaffordable && counts.withData < counts.total
+      ? `${formatNumber(counts.withData)} have ${props.affordability.tenure === 'rent' ? 'rent' : 'home value'} data; the other ${formatNumber(counts.total - counts.withData)} have no tier.`
+      : null
   const pinnedExtra = listing.kind === 'zips' && listing.pinnedZip !== null && listing.entries.length > listing.count
   return (
     <div className="space-y-3">
@@ -175,7 +192,7 @@ function ListTab(props: AreaPanelProps) {
         <div className="flex items-center justify-between gap-2 text-sm">
           <label className="flex min-h-6 cursor-pointer items-center gap-2 pointer-coarse:min-h-11">
             <input type="checkbox" checked={showUnaffordable} onChange={(e) => onShowUnaffordable(e.target.checked)} className="size-4 accent-blue-600" />
-            <span className="text-gray-900">Show unaffordable ZIPs</span>
+            <span className="text-gray-900">Show over-budget ZIPs</span>
           </label>
           <span className="text-xs text-gray-700">
             {showUnaffordable ? `All ${formatNumber(total)} ZIPs shown` : `${formatNumber(shown)} shown, ${formatNumber(total - shown)} hidden`}
@@ -193,6 +210,7 @@ function ListTab(props: AreaPanelProps) {
               Expand view
             </button>
           </div>
+          {withDataNote && <p className="text-xs text-gray-700" data-testid="zip-data-note">{withDataNote}</p>}
           {pinnedExtra && <p className="text-xs text-gray-700">Your current ZIP is listed first for comparison and is not in the count.</p>}
           <ResultsTable listing={listing} />
         </>

@@ -65,7 +65,7 @@ export function describeTierSide(side: TierSide, income: number, tenure: Tenure,
   if (total === 0 || !side.cheapest) return `There is no ${tenure === 'buy' ? 'home value' : 'rent'} data for this metro.`
 
   const change = previous && previous.side.total === total
-    ? countChange(affordable, previous.side.affordable, `comfortably affordable than at ${formatCurrency(previous.income)}.`)
+    ? countChange(affordable, previous.side.affordable, `affordable than at ${formatCurrency(previous.income)}.`)
     : ''
   if (affordable === 0 && stretch === 0) {
     return `At ${incomeLabel}, none of the ${total} ZIPs is affordable or even a stretch to ${verb}.`
@@ -73,15 +73,15 @@ export function describeTierSide(side: TierSide, income: number, tenure: Tenure,
   if (affordable === 0) {
     const first = side.stretchPicks[0]
     const starting = first ? `, starting at ${placeLabel(first)} at ${valueLabel(first, tenure)}` : ''
-    return `At ${incomeLabel}, no ZIP is comfortably affordable to ${verb}, but ${stretch} of ${total} (${formatShare(stretch, total)}) ${be(stretch)} a stretch${starting}.`
+    return `At ${incomeLabel}, no ZIP is affordable to ${verb}, but ${stretch} of ${total} (${formatShare(stretch, total)}) ${be(stretch)} a stretch${starting}.`
   }
   if (affordable === total) {
-    return `At ${incomeLabel}, all ${total} ZIPs are comfortably affordable to ${verb}.${change}`
+    return `At ${incomeLabel}, all ${total} ZIPs are affordable to ${verb}.${change}`
   }
   if (affordable / total >= BROADLY_WITHIN_REACH) {
-    return `At ${incomeLabel}, ${tenure === 'buy' ? 'buying' : 'renting'} is broadly within reach: ${affordable} of ${total} ZIPs (${formatShare(affordable, total)}) ${be(affordable)} comfortably affordable and ${stretch} more ${be(stretch)} a stretch, leaving ${outOfReach} out of reach.${change}`
+    return `At ${incomeLabel}, ${tenure === 'buy' ? 'buying' : 'renting'} is broadly affordable: ${affordable} of ${total} ZIPs (${formatShare(affordable, total)}) ${be(affordable)} affordable and ${stretch} more ${be(stretch)} a stretch, leaving ${outOfReach} over budget.${change}`
   }
-  return `At ${incomeLabel}, ${affordable} of ${total} ZIPs (${formatShare(affordable, total)}) ${be(affordable)} comfortably affordable to ${verb}, ${stretch} more ${be(stretch)} a stretch and ${outOfReach} ${be(outOfReach)} out of reach.${change}`
+  return `At ${incomeLabel}, ${affordable} of ${total} ZIPs (${formatShare(affordable, total)}) ${be(affordable)} affordable to ${verb}, ${stretch} more ${be(stretch)} a stretch and ${outOfReach} ${be(outOfReach)} over budget.${change}`
 }
 
 export function describeIncome(summary: IncomeSummary, previous?: IncomeSummary): { buy: string; rent: string } {
@@ -93,9 +93,13 @@ export function describeIncome(summary: IncomeSummary, previous?: IncomeSummary)
 
 /** One sentence setting the joint filing counts against the single ones at the same household income. */
 export function describeMarried(single: IncomeSummary, married: IncomeSummary): string {
-  const part = (verb: string, from: TierSide, to: TierSide) => `${to.affordable} of ${to.total} ZIPs to ${verb} (${from.affordable} for a single filer)`
-  if (married.buy.total === 0 && married.rent.total === 0) return ''
-  return `Married filing jointly at the same ${formatCurrency(single.income)} household income, ${part('buy', single.buy, married.buy)} and ${part('rent', single.rent, married.rent)} are comfortably affordable.`
+  const part = (verb: string, from: TierSide, to: TierSide) => {
+    if (to.total === 0) return null
+    return `${to.affordable} of ${to.total} ZIPs are affordable to ${verb} (${from.affordable} for a single filer)`
+  }
+  const parts = [part('buy', single.buy, married.buy), part('rent', single.rent, married.rent)].filter((text) => text !== null)
+  if (parts.length === 0) return ''
+  return `Filing jointly at the same ${formatCurrency(single.income)} household income, ${parts.join(' and ')}.`
 }
 
 const moneyList = (picks: ZipPick[]) => picks.map((pick) => `${placeLabel(pick)} (${formatBounded(pick.value, pick.topCoded === true)})`).join(', ')

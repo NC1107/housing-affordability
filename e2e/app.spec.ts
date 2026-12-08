@@ -361,14 +361,14 @@ test.describe('Home value estimate notes', () => {
 test.describe('Show/hide unaffordable toggle', () => {
   test('unaffordable toggle not visible before search', async ({ page }) => {
     await page.goto('/')
-    await expect(page.getByText('Show unaffordable ZIPs')).not.toBeVisible()
+    await expect(page.getByText('Show over-budget ZIPs')).not.toBeVisible()
   })
 
   test('hiding unaffordable ZIPs shrinks the table', async ({ page }) => {
     await page.goto('/?inc=60000&view=state&state=CO')
     await page.getByRole('tab', { name: 'ZIPs' }).click()
-    await expect(page.getByText('Show unaffordable ZIPs')).toBeVisible({ timeout: 20000 })
-    await page.getByLabel('Show unaffordable ZIPs').uncheck()
+    await expect(page.getByText('Show over-budget ZIPs')).toBeVisible({ timeout: 20000 })
+    await page.getByLabel('Show over-budget ZIPs').uncheck()
     await expect(page.getByText(/shown, \d+ hidden/)).toBeVisible()
   })
 })

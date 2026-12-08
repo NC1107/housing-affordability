@@ -76,7 +76,7 @@ const NO_TIER_ENTRIES: readonly TierEntry[] = []
 
 const NO_TIERS: TierResult = {
   tierByZip: new Map(),
-  counts: { total: 0, withData: 0, affordable: 0, stretch: 0, unaffordable: 0 },
+  counts: { total: 0, withData: 0, affordable: 0, stretch: 0, unaffordable: 0, thin: 0, thinFit: 0 },
 }
 
 type SheetTab = 'you' | 'areas' | 'options'
@@ -748,6 +748,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
         withData: counts?.withData ?? 0,
         affordable: counts?.affordable ?? 0,
         stretch: counts?.stretch ?? 0,
+        thinFit: counts?.thinFit ?? 0,
         scope: scopeText,
       }),
     [dataFailed, settledHasIncome, searching, settledInputs.tenure, counts, scopeText],

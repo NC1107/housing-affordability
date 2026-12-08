@@ -1,5 +1,5 @@
 import type { AffordabilityInputs, AffordabilityTier, HousingDataEntry } from '../types'
-import { isReliable, isTopCoded } from '../shared/dataContract'
+import { isLowConfidence, isTopCoded } from '../shared/dataContract'
 import { showsAppreciation } from '../utils/hpiNote'
 import { getHousingBudget } from './budget'
 import { calculateFullMonthlyPayment } from './mortgage'
@@ -60,7 +60,7 @@ export function buildZipRows(
       medianHomeValue: value,
       homeValueTopCoded: isTopCoded(entry.quality, 'value'),
       rentTopCoded: isTopCoded(entry.quality, 'rent'),
-      lowConfidence: !isReliable(entry.quality, 'value') || !isReliable(entry.quality, 'rent'),
+      lowConfidence: isLowConfidence(entry.quality),
       pinned: entry.zip === pinnedZip,
       monthlyPayment: value === null ? null : calculateFullMonthlyPayment(value, inputs, entry).total,
       priceToIncome: value !== null && income ? value / income : null,

@@ -207,7 +207,7 @@ describe('copy', () => {
     const lower = side({ affordable: 2, stretch: 1, outOfReach: 7 })
     const higher = side({ affordable: 5, stretch: 2, outOfReach: 3 })
     const text = describeTierSide(higher, 100_000, 'buy', { income: 75_000, side: lower })
-    expect(text).toContain('That is 3 ZIPs more comfortably affordable than at $75,000.')
+    expect(text).toContain('That is 3 ZIPs more affordable than at $75,000.')
     expect(text).not.toContain('lowest')
     expect(describeTierSide(higher, 100_000, 'buy', { income: 75_000, side: higher })).not.toContain('That is')
   })
@@ -215,14 +215,14 @@ describe('copy', () => {
   it('names the first stretch ZIP when none is comfortable', () => {
     const stretchPick = { zip: '80002', name: 'Beta, TX', value: 260_000 }
     const text = describeTierSide(side({ stretch: 3, outOfReach: 7, stretchPicks: [stretchPick] }), 75_000, 'buy')
-    expect(text).toContain('no ZIP is comfortably affordable to buy')
+    expect(text).toContain('no ZIP is affordable to buy')
     expect(text).toContain('3 of 10 (30%) are a stretch')
     expect(text).toContain('Beta, TX 80002')
   })
 
   it('varies wording with the data and agrees in number', () => {
-    expect(describeTierSide(side({ affordable: 7, stretch: 2, outOfReach: 1 }), 100_000, 'rent')).toContain('broadly within reach')
-    expect(describeTierSide(side({ affordable: 1, stretch: 0, outOfReach: 9 }), 100_000, 'buy')).toContain('1 of 10 ZIPs (10%) is comfortably')
+    expect(describeTierSide(side({ affordable: 7, stretch: 2, outOfReach: 1 }), 100_000, 'rent')).toContain('broadly affordable')
+    expect(describeTierSide(side({ affordable: 1, stretch: 0, outOfReach: 9 }), 100_000, 'buy')).toContain('1 of 10 ZIPs (10%) is affordable')
     expect(describeTierSide(side({ affordable: 10, outOfReach: 0 }), 150_000, 'rent')).toContain('all 10 ZIPs')
   })
 
@@ -396,8 +396,9 @@ describe('describeMarried', () => {
     const single = summary.incomes[1]
     const married = summary.incomesMarried[1]
     const text = describeMarried(single, married)
-    expect(text).toContain(`${married.buy.affordable} of ${married.buy.total} ZIPs to buy (${single.buy.affordable} for a single filer)`)
-    expect(text).toContain(`${married.rent.affordable} of ${married.rent.total} ZIPs to rent (${single.rent.affordable} for a single filer)`)
+    expect(text).toContain(`${married.buy.affordable} of ${married.buy.total} ZIPs are affordable to buy (${single.buy.affordable} for a single filer)`)
+    expect(text).toContain(`${married.rent.affordable} of ${married.rent.total} ZIPs are affordable to rent (${single.rent.affordable} for a single filer)`)
+    expect(text).not.toContain('comfortably')
     expect(text).toContain('$75,000 household income')
   })
 

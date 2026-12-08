@@ -103,12 +103,17 @@ test.describe('Home search link-outs', () => {
     await section.getByLabel('Year built').selectOption('1990')
     const zillow = section.locator('a[data-site="zillow"]')
     await expect(zillow).toHaveAttribute('href', /%22lot%22%3A%7B%22min%22%3A10890%7D/)
-    await expect(zillow).toHaveAttribute('href', /%22parkingSpots%22%3A%7B%22min%22%3A2%7D/)
+    await expect(zillow).toHaveAttribute('href', /%22parks%22%3A%7B%22min%22%3A2%7D/)
     await expect(zillow).toHaveAttribute('href', /%22built%22%3A%7B%22min%22%3A1990%7D/)
     await expect(redfin).toHaveAttribute('href', /min-year-built=1990,min-parking=2,min-lot-size=0\.25-acre,min-stories=2$/)
     await expect(realtor).toHaveAttribute('href', /\/lot-sqft-10890-na\//)
     await expect(section.getByTestId('ignored-zillow')).toHaveText('Zillow skips: stories.')
     await expect(section.getByTestId('ignored-realtor')).toHaveText('Realtor.com skips: garage, stories, year built.')
+
+    await section.getByLabel('Stories').selectOption({ label: 'Single story' })
+    await expect(redfin).toHaveAttribute('href', /,max-stories=1$/)
+    await expect(section.locator('a[data-site="zillow"]')).toHaveAttribute('href', /%22sto%22%3A%7B%22value%22%3Atrue%7D/)
+    await expect(section.getByTestId('ignored-zillow')).toHaveCount(0)
     await expect(section.getByTestId('ignored-redfin')).toHaveCount(0)
 
     await section.getByRole('button', { name: 'Reset filters' }).click()

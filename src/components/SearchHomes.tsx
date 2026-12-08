@@ -213,7 +213,7 @@ export default function SearchHomes({ zip, comfortablePrice = null }: SearchHome
         <SelectField label="Max sq ft" value={criteria.maxSqft} onChange={set('maxSqft')} options={grouped(SQFT_OPTIONS, (n) => n.toLocaleString('en-US'))} invalid={sqftBad} describedBy={errorId} />
         <SelectField label="Min lot size" value={criteria.minLotSqft} onChange={set('minLotSqft')} options={LOT_OPTIONS.map((o) => ({ value: o.sqft, label: o.label }))} />
         <SelectField label="Garage spots" value={criteria.minGarage} onChange={set('minGarage')} options={plus(GARAGE_OPTIONS)} />
-        <SelectField label="Stories" value={criteria.minStories} onChange={set('minStories')} options={plus(STORY_OPTIONS)} />
+        <SelectField label="Stories" value={criteria.stories} onChange={set('stories')} options={STORY_OPTIONS} />
         <SelectField label="Year built" value={criteria.minYearBuilt} onChange={set('minYearBuilt')} options={grouped(YEAR_BUILT_OPTIONS, (n) => `${n} or newer`)} />
         <SelectField label="Max HOA per month" value={criteria.maxHoa} onChange={set('maxHoa')} options={grouped(HOA_OPTIONS, (n) => `$${n}`)} />
       </div>

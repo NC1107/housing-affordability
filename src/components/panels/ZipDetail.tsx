@@ -1,6 +1,6 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import type { AffordabilityInputs, HousingDataEntry } from '../../types'
-import { isAgeRestrictedZip, isOlderPopulationZip, isReliable, isTaxRateEstimated, isTaxRateLowerBound, isTopCoded } from '../../shared/dataContract'
+import { isAgeRestrictedZip, isLowConfidence, isOlderPopulationZip, isReliable, isTaxRateEstimated, isTaxRateLowerBound, isTopCoded } from '../../shared/dataContract'
 import { AGE_RESTRICTED_ZIPS } from '../../shared/ageRestricted'
 import { calculateComfortablePrice, getAffordabilityTier, getRentTier } from '../../services/mortgage'
 import { breakEvenLine, estimateBreakEven, type BreakEven } from '../../services/breakEven'
@@ -48,12 +48,12 @@ function DataRow({ label, value, suffix, info }: { label: string; value: string;
 }
 
 function breakEvenTip(result: BreakEven): string {
-  if (result.kind !== 'years' && result.kind !== 'not-within-horizon') return 'The ZIP median rent is the rent of a comparable home, so the comparison needs it, a home value and enough cash to close.'
+  if (result.kind !== 'months' && result.kind !== 'not-within-horizon') return 'The ZIP median rent is the rent of a comparable home, so the comparison needs it, a home value and enough cash to close.'
   const { used } = result
   const appreciation = used.appreciationIsDefault
     ? `${used.defaultAppreciationPct}% a year because this ZIP has no 5-year price change of its own`
     : `${used.appreciationPct.toFixed(1)}% a year from the ZIP's 5-year change${used.appreciationWasCapped ? `, held between ${used.minAppreciationPct}% and ${used.maxAppreciationPct}%` : ''}`
-  return `Rent at the ZIP median, growing ${used.rentGrowthPct}% a year, against buying and selling: down payment, closing costs, loan payments, tax, insurance, upkeep (${used.maintenancePct}% of value), ${used.sellingCostPct}% selling costs and ${used.opportunityRatePct}% a year the cash could have earned elsewhere. Home value grows ${appreciation}. Tax deductions are left out and years are rounded, so it is a rough guide.`
+  return `Rent at the ZIP median, growing ${used.rentGrowthPct}% a year, against buying and selling: down payment, closing costs, loan payments, tax, insurance, upkeep (${used.maintenancePct}% of value), ${used.sellingCostPct}% selling costs and ${used.opportunityRatePct}% a year the cash could have earned elsewhere. Home value grows ${appreciation}. Tax deductions are left out and years are rounded up. It compares the median rent of all rentals in the ZIP, not of homes like this one, with the median home value, and assumes the renter does not invest the monthly difference, so it is a rough guide.`
 }
 
 function RentVsBuyBlock({ entry, inputs }: { entry: HousingDataEntry; inputs: AffordabilityInputs }) {
@@ -74,31 +74,37 @@ function RentVsBuyBlock({ entry, inputs }: { entry: HousingDataEntry; inputs: Af
     appreciation5yrPct: showsAppreciation(entry.hpiLevel) ? entry.appreciation5yr ?? null : null,
   })
   return (
-    <section aria-labelledby="rvb-title" data-testid="rent-vs-buy" className="space-y-1 border-t border-gray-200 pt-3 text-xs text-gray-700">
+    <section aria-labelledby="rvb-title" data-testid="rent-vs-buy" className="space-y-3 border-t border-gray-200 pt-3 text-xs text-gray-700">
       <h3 id="rvb-title" className="flex items-center gap-1 text-sm font-semibold text-gray-900">
         Rent vs buy
         <InfoTip term="rent-vs-buy" />
       </h3>
-      <div className="flex justify-between text-sm">
-        <span className="text-gray-700">{result.priceIsLowerBound ? 'Monthly cost to buy, at least' : 'Monthly cost to buy'}</span>
-        <span className="font-semibold text-gray-900">{result.priceIsLowerBound ? 'At least ' : ''}{formatCurrency(buy.total)}/mo</span>
+      <div className="space-y-1">
+        <div className="flex justify-between text-sm">
+          <span className="text-gray-700">{result.priceIsLowerBound ? 'Monthly cost to buy, at least' : 'Monthly cost to buy'}</span>
+          <span className="font-semibold text-gray-900">{result.priceIsLowerBound ? 'At least ' : ''}{formatCurrency(buy.total)}/mo</span>
+        </div>
+        {rows.filter(([, amount]) => amount > 0).map(([label, amount]) => (
+          <div key={label} className="flex justify-between"><span>{label}</span><span>{formatCurrency(amount)}</span></div>
+        ))}
+        <p className="pt-1">
+          {buy.downPct.toFixed(1)}% down ({formatCurrency(buy.downPayment)}) and {formatCurrency(buy.closingCosts)} closing costs
+          <span className="ml-1 inline-flex align-middle">
+            <InfoTip label="About these assumptions">
+              Property tax {formatTaxRate(inputs.propertyTaxRate ?? entry.propertyTaxRate ?? 0, inputs.propertyTaxRate === null && isTaxRateLowerBound(entry.quality), isTaxRateEstimated(entry.quality))} and insurance {formatCurrency(inputs.annualInsurance ?? entry.annualInsurance ?? 0)} a year.
+              The ZIP median rent is gross rent and includes utilities; the cost to buy leaves out utilities and upkeep.
+              Equity and appreciation are not counted in the monthly figures.
+            </InfoTip>
+          </span>
+        </p>
       </div>
-      {rows.filter(([, amount]) => amount > 0).map(([label, amount]) => (
-        <div key={label} className="flex justify-between"><span>{label}</span><span>{formatCurrency(amount)}</span></div>
-      ))}
-      {result.vsCurrentRent && <div data-testid="vs-current-rent" className="pt-1 font-medium text-gray-900">{comparisonText('your current rent', result.vsCurrentRent)}</div>}
-      {result.vsZipRent && <div data-testid="vs-zip-rent" className="font-medium text-gray-900">{comparisonText('the ZIP median rent', result.vsZipRent)}</div>}
-      <div data-testid="break-even" className="flex items-center gap-1 font-medium text-gray-900">
-        {breakEvenLine(breakEven)}{result.priceIsLowerBound && (breakEven.kind === 'years' || breakEven.kind === 'not-within-horizon') ? ' (price is a floor)' : ''}
-        <InfoTip label="About the break-even estimate">{breakEvenTip(breakEven)}</InfoTip>
-      </div>
-      <div className="flex items-center gap-1 pt-1">
-        {buy.downPct.toFixed(1)}% down ({formatCurrency(buy.downPayment)}) and {formatCurrency(buy.closingCosts)} closing costs
-        <InfoTip label="About these assumptions">
-          Property tax {formatTaxRate(inputs.propertyTaxRate ?? entry.propertyTaxRate ?? 0, inputs.propertyTaxRate === null && isTaxRateLowerBound(entry.quality), isTaxRateEstimated(entry.quality))} and insurance {formatCurrency(inputs.annualInsurance ?? entry.annualInsurance ?? 0)} a year.
-          The ZIP median rent is gross rent and includes utilities; the cost to buy leaves out utilities and upkeep.
-          Equity and appreciation are not counted in the monthly figures.
-        </InfoTip>
+      <div className="space-y-1 font-medium text-gray-900">
+        {result.vsCurrentRent && <div data-testid="vs-current-rent">{comparisonText('your current rent', result.vsCurrentRent)}</div>}
+        {result.vsZipRent && <div data-testid="vs-zip-rent">{comparisonText('the ZIP median rent', result.vsZipRent)}</div>}
+        <div data-testid="break-even" className="flex items-center gap-1">
+          {breakEvenLine(breakEven)}{result.priceIsLowerBound && (breakEven.kind === 'months' || breakEven.kind === 'not-within-horizon') ? ' (price is a floor)' : ''}
+          <InfoTip label="About the break-even estimate">{breakEvenTip(breakEven)}</InfoTip>
+        </div>
       </div>
       {!result.withinCash && (
         <div data-testid="cash-short" className="text-amber-800">
@@ -120,7 +126,7 @@ export default function ZipDetail({ entry, affordability, hasIncome, backLabel, 
   const rentTier = hasIncome ? getRentTier(entry.medianRent, affordability) : 'unknown'
   const note = hpiNote(entry.hpiLevel)
   const comfortablePrice = hasIncome && affordability.tenure !== 'rent' ? calculateComfortablePrice(affordability, entry) : null
-  const lowConfidence = !isReliable(entry.quality, 'value') || !isReliable(entry.quality, 'rent')
+  const lowConfidence = isLowConfidence(entry.quality)
 
   function onKeyDown(event: KeyboardEvent) {
     if (event.key !== 'Escape') return
@@ -166,10 +172,12 @@ export default function ZipDetail({ entry, affordability, hasIncome, backLabel, 
       {hasIncome && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-900">
           <span className="whitespace-nowrap"><span className="text-gray-700">Buy: </span><TierBadge tier={buyTier} lowConfidence={!isReliable(entry.quality, 'value')} /></span>
-          <span className="whitespace-nowrap"><span className="text-gray-700">Rent: </span><TierBadge tier={rentTier} lowConfidence={!isReliable(entry.quality, 'rent')} /></span>
-          <InfoTip term="comfortable-price" label="About these tiers">
-            Based on {formatCurrency(affordability.annualIncome ?? 0)} annual income and {affordability.comfortPct}% of take-home pay.
-          </InfoTip>
+          <span className="inline-flex items-center whitespace-nowrap">
+            <span><span className="text-gray-700">Rent: </span><TierBadge tier={rentTier} lowConfidence={!isReliable(entry.quality, 'rent')} /></span>
+            <InfoTip term="comfortable-price" label="About these tiers">
+              Based on {formatCurrency(affordability.annualIncome ?? 0)} annual income and {affordability.comfortPct}% of take-home pay.
+            </InfoTip>
+          </span>
         </div>
       )}
 

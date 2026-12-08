@@ -101,6 +101,11 @@ describe('share URL state', () => {
     expect(text).not.toContain('83,210')
   })
 
+  it('names the open ZIP only when the link opens one', () => {
+    expect(describeShareContents({ ...base, view: 'zip', state: 'DC', zip: '20006' })).toContain('the open ZIP 20006')
+    expect(describeShareContents({ ...base, view: 'state', state: 'DC', zip: null })).not.toContain('open ZIP')
+  })
+
   it('only says a figure was rounded when rounding changed it', () => {
     const exact = describeShareContents({ ...base, income: 78_000, cash: 25_000, currentRent: 1_400, monthlyDebts: 350 })
     expect(exact).toContain('income $78,000,')

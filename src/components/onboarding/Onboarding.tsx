@@ -35,6 +35,8 @@ export interface OnboardingProps {
   onApply: (patch: Partial<AffordabilityInputs>) => void
   /** Called when the work ZIP or drive time changes; they are not affordability inputs. */
   onWorkChange?: (work: { zip: string | null; minutes: number }) => void
+  /** Called with the zero-based step each time it changes, so the app behind can show the same stage. */
+  onStepChange?: (step: number, stepCount: number) => void
   /** Called once from the last step. The finished flag is already stored. */
   onFinish: (action: OnboardingAction, result: OnboardingResult) => void
   /** Called on Skip or Esc from any step. The finished flag is already stored. */
@@ -74,6 +76,7 @@ export default function Onboarding({
   commuteMinutes: initialMinutes,
   onApply,
   onWorkChange,
+  onStepChange,
   onFinish,
   onSkip,
   storage,
@@ -127,6 +130,9 @@ export default function Onboarding({
   const commute = workZip && lookup?.zip === workZip ? lookup.result : null
   const loadingCommute = workZip !== null && commute === null
   const commuteTimes = commute?.status === 'ready' ? commute.times : null
+  useEffect(() => {
+    onStepChange?.(step, STEPS.length)
+  }, [step, onStepChange])
   useEffect(() => {
     if (step >= 1) onNeedEntries?.()
   }, [step, onNeedEntries])

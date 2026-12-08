@@ -67,12 +67,12 @@ describe('shouldShowOnboarding', () => {
 
 describe('toShares', () => {
   it('adds up to exactly 100', () => {
-    const shares = toShares({ withData: 3, affordable: 1, stretch: 1, unaffordable: 1 })!
+    const shares = toShares({ affordable: 1, stretch: 1, unaffordable: 1 })!
     expect(shares.affordable + shares.stretch + shares.unaffordable).toBe(100)
   })
 
   it('is null without data', () => {
-    expect(toShares({ withData: 0, affordable: 0, stretch: 0, unaffordable: 0 })).toBeNull()
+    expect(toShares({ affordable: 0, stretch: 0, unaffordable: 0 })).toBeNull()
   })
 })
 
@@ -112,6 +112,11 @@ describe('computeStanding', () => {
     expect(standing.counts).toEqual(classifyEntries(ENTRIES, inputs).counts)
     expect(standing.counts.affordable).toBeGreaterThan(0)
     expect(standing.counts.unaffordable).toBeGreaterThan(0)
+  })
+
+  it('says so when a local income tax applies but no current ZIP says which locality', () => {
+    expect(computeStanding(makeInputs({ residenceState: 'MD' }), ENTRIES)!.localTaxNote).toMatch(/Maryland county tax/)
+    expect(computeStanding(makeInputs({ residenceState: 'TX' }), ENTRIES)!.localTaxNote).toBeNull()
   })
 
   it('reports prices, take-home and cash needed when buying', () => {
@@ -211,7 +216,7 @@ describe('computeStanding', () => {
       const inputs = makeInputs({ annualIncome: 200_000, cashForDownPayment: 20_000 })
       const change = computeStanding(inputs, ENTRIES)!.whatChanges!
       expect(change.lever).toBe('cash')
-      expect(change.text).toMatch(/in cash adds \d+ comfortable ZIPs?$/)
+      expect(change.text).toMatch(/in cash adds \d+ affordable ZIPs?$/)
     })
 
     it('never offers cash when renting or when no cash was entered', () => {

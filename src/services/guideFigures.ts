@@ -41,7 +41,7 @@ export interface GuideFigures {
     closingCostPct: number
     shareAffordable: number
     shareStretch: number
-    shareOutOfReach: number
+    shareOverBudget: number
   }
   tax: { countyP10: number; countyP90: number; lowestState: StateExtreme; highestState: StateExtreme; national: number }
   insurance: { lowest: StateExtreme; highest: StateExtreme; national: number }
@@ -113,7 +113,7 @@ export function computeGuideFigures(records: readonly HousingRecord[], tables: L
       closingCostPct: ownInputs.closingCostPct,
       shareAffordable: share('affordable'),
       shareStretch: share('stretch'),
-      shareOutOfReach: share('unaffordable'),
+      shareOverBudget: share('unaffordable'),
     },
     tax: {
       countyP10: percentile(rates, 0.1),

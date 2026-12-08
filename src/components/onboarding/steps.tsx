@@ -256,6 +256,12 @@ export function StandingStep({ standing, inputs, workZip, minutes, loading, data
         </p>
       )}
 
+      {standing.localTaxNote && (
+        <p className="text-xs text-gray-700" data-testid="local-tax-note">
+          Take-home may be optimistic. {standing.localTaxNote}
+        </p>
+      )}
+
       <section aria-labelledby="onb-bar-title">
         <h3 id="onb-bar-title" className="mb-2 text-sm font-semibold text-gray-900">ZIPs {scope}</h3>
         {loading ? (
@@ -264,6 +270,11 @@ export function StandingStep({ standing, inputs, workZip, minutes, loading, data
           <TierBar shares={standing.shares} counts={standing.counts} />
         ) : (
           <p role="status" className="text-sm text-gray-700">ZIP data is still loading. You can continue to the map.</p>
+        )}
+        {standing.counts.thin > 0 && !loading && (
+          <p className="mt-2 text-xs text-gray-700" data-testid="thin-data-note">
+            Not counted: {standing.counts.thin.toLocaleString('en-US')} {standing.counts.thin === 1 ? 'ZIP' : 'ZIPs'} with thin data, {standing.counts.thinFit.toLocaleString('en-US')} of which would fit.
+          </p>
         )}
         {note && <p className="mt-2 text-xs text-gray-700">{note}</p>}
       </section>

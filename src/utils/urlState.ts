@@ -246,6 +246,7 @@ export function describeShareContents(state: ShareState): string {
   if (state.monthlySpending > 0 || state.includeSpending) parts.push('monthly spending')
   if (state.workZip) parts.push(`work ZIP ${state.workZip} with a ${clampCommuteMinutes(state.commuteMinutes)} minute drive filter`)
   if (state.currentZip) parts.push(`current ZIP ${state.currentZip}`)
+  if (state.view === 'zip' && state.zip) parts.push(`the open ZIP ${state.zip}`)
   const compared = parseZipList((state.compare ?? []).join(',')).length
   if (compared > 0) parts.push(`${compared} ZIPs to compare`)
   parts.push('the map view')

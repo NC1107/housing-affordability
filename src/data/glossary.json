@@ -89,7 +89,7 @@
     "id": "over-budget",
     "term": "Over budget",
     "short": "Above even the lender max, so the payment would not fit your income by a lender's measure.",
-    "definition": "A ZIP code marked over budget has a typical price or rent above the lender max for your income and debts. It does not mean no home there is affordable: the figure is the median for the whole ZIP, so cheaper homes may exist. It means the typical home there is out of reach with the inputs you entered.",
+    "definition": "A ZIP code marked over budget has a typical price or rent above the lender max for your income and debts. It does not mean no home there is affordable: the figure is the median for the whole ZIP, so cheaper homes may exist. It means the typical home there is over budget with the inputs you entered.",
     "related": [
       "stretch",
       "lender-max"

@@ -192,7 +192,7 @@ function toPicks(zips: MetroZip[], field: 'medianHomeValue' | 'medianRent'): Can
   return picks
 }
 
-/** Smallest income, to the nearest thousand, at which the cost lands in the comfortable tier. */
+/** Smallest income, to the nearest thousand, at which the cost lands in the Affordable tier. */
 export function incomeNeeded(state: StateCode, isAffordable: (inputs: AffordabilityInputs) => boolean, costs?: Partial<LocalCosts>, filingStatus: FilingStatus = 'single'): number | null {
   const test = (income: number) => isAffordable(makeMetroInputs(income, state, costs, filingStatus))
   if (!test(MAX_SEARCH_INCOME)) return null

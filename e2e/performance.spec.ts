@@ -106,7 +106,7 @@ test.describe('Per-state data', () => {
     await expect(page.getByTestId('verdict')).not.toContainText(/\d ZIPs/)
 
     release()
-    await expect(page.getByTestId('verdict')).toContainText(/of [\d,]+ ZIPs nationwide/, { timeout: 20000 })
+    await expect(page.getByTestId('verdict')).toContainText(/of [\d,]+ ZIPs with home value data nationwide/, { timeout: 20000 })
   })
 
   test('a share link restores a ZIP from its own state file', async ({ page }) => {

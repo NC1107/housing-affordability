@@ -2,6 +2,7 @@ import type { AffordabilityInputs, AffordabilityTier, StateAffordability, TierEn
 import { getCostBands, tierForCost } from './costBands'
 import type { LocalCosts } from './localCosts'
 import { getAffordabilityTier } from './mortgage'
+import { isThinFor, type QualityKind } from '../shared/dataContract'
 import { stateName } from '../utils/stateNames'
 
 export interface TierCounts {
@@ -9,9 +10,29 @@ export interface TierCounts {
   total: number
   /** ZIPs with a value for the chosen tenure; only these get a tier. */
   withData: number
+  /** Tier counts leave out low-confidence ZIPs, which are reported in `thin` instead. */
   affordable: number
   stretch: number
   unaffordable: number
+  /** ZIPs with a tier whose figure for the chosen tenure (value or rent) is unreliable, top-coded or age-restricted. */
+  thin: number
+  /** Of the thin ZIPs, those that would be Affordable or Stretch. */
+  thinFit: number
+}
+
+export function emptyCounts(total = 0): TierCounts {
+  return { total, withData: 0, affordable: 0, stretch: 0, unaffordable: 0, thin: 0, thinFit: 0 }
+}
+
+export function addToCounts(counts: TierCounts, tier: AffordabilityTier, entry: Pick<TierEntry, 'quality'>, kind: QualityKind): void {
+  if (tier === 'unknown') return
+  counts.withData++
+  if (isThinFor(entry.quality, kind)) {
+    counts.thin++
+    if (tier !== 'unaffordable') counts.thinFit++
+    return
+  }
+  counts[tier]++
 }
 
 export interface TierResult {
@@ -33,14 +54,13 @@ export function createTierClassifier(inputs: AffordabilityInputs): (entry: Entry
 
 export function classifyEntries(entries: readonly TierEntry[], inputs: AffordabilityInputs): TierResult {
   const classify = createTierClassifier(inputs)
+  const kind: QualityKind = inputs.tenure === 'rent' ? 'rent' : 'value'
   const tierByZip = new Map<string, AffordabilityTier>()
-  const counts: TierCounts = { total: entries.length, withData: 0, affordable: 0, stretch: 0, unaffordable: 0 }
+  const counts = emptyCounts(entries.length)
   for (const entry of entries) {
     const tier = classify(entry)
     tierByZip.set(entry.zip, tier)
-    if (tier === 'unknown') continue
-    counts.withData++
-    counts[tier]++
+    addToCounts(counts, tier, entry, kind)
   }
   return { tierByZip, counts }
 }

@@ -33,8 +33,8 @@ describe('computeGuideFigures', () => {
   })
 
   it('splits every ZIP into exactly one tier', () => {
-    const { shareAffordable, shareStretch, shareOutOfReach } = figures.example
-    expect(shareAffordable + shareStretch + shareOutOfReach).toBeCloseTo(1)
+    const { shareAffordable, shareStretch, shareOverBudget } = figures.example
+    expect(shareAffordable + shareStretch + shareOverBudget).toBeCloseTo(1)
   })
 
   it('orders the example budget from comfortable to lender maximum and lowers it with debts', () => {

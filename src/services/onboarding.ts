@@ -5,7 +5,7 @@ import { reachableZips } from './commute'
 import type { LocalCosts } from './localCosts'
 import { calculateComfortablePrice, calculateMaxHomePrice, financePurchase } from './mortgage'
 import { resolveTaxState, toStateCode } from './taxState'
-import { createTierClassifier, type TierCounts } from './tiers'
+import { addToCounts, createTierClassifier, emptyCounts, type TierCounts } from './tiers'
 import { formatCurrency } from '../utils/format'
 
 export const ONBOARDING_STORAGE_KEY = 'affordzip:onboarding-done'
@@ -59,7 +59,7 @@ export type WhatChangesLever = 'income' | 'cash'
 export interface WhatChanges {
   lever: WhatChangesLever
   amount: number
-  /** ZIPs that move into the comfortable tier. */
+  /** ZIPs that move into the Affordable tier. */
   extraZips: number
   text: string
 }
@@ -84,6 +84,8 @@ export interface Standing {
   tenure: AffordabilityInputs['tenure']
   takeHomeMonthly: number
   stateTaxIncluded: boolean
+  /** Set when a local income tax applies in the chosen state but no current ZIP says which locality, so the take-home leaves it out. */
+  localTaxNote: string | null
   /** Set when the state income tax came from the work ZIP because the visitor named no state, so the summary can say so. */
   workZipTaxState: string | null
   /** Price when buying, monthly rent when renting. */
@@ -92,7 +94,7 @@ export interface Standing {
   /** Down payment at the chosen percent plus closing costs, at the comfortable price; null when renting. */
   cashNeeded: number | null
   counts: TierCounts
-  /** Whole percentages of ZIPs with data that add up to 100, or null when no ZIP has data. */
+  /** Whole percentages of ZIPs with reliable data that add up to 100, or null when no ZIP has data. */
   shares: TierShares | null
   /** What the top areas are ranked by. */
   areasBasis: 'commute' | 'fit'
@@ -141,21 +143,17 @@ function scopeEntries(entries: readonly TierEntry[], scope: StandingScope): Tier
 
 function countTiers(entries: readonly TierEntry[], inputs: AffordabilityInputs): TierCounts {
   const classify = createTierClassifier(inputs)
-  const counts: TierCounts = { total: entries.length, withData: 0, affordable: 0, stretch: 0, unaffordable: 0 }
-  for (const entry of entries) {
-    const tier = classify(entry)
-    if (tier === 'unknown') continue
-    counts.withData++
-    counts[tier]++
-  }
+  const counts = emptyCounts(entries.length)
+  for (const entry of entries) addToCounts(counts, classify(entry), entry, inputs.tenure === 'rent' ? 'rent' : 'value')
   return counts
 }
 
 /** Largest-remainder rounding, so the three words in the bar always add up to exactly 100. */
-export function toShares(counts: Pick<TierCounts, 'withData' | 'affordable' | 'stretch' | 'unaffordable'>): TierShares | null {
-  if (counts.withData === 0) return null
+export function toShares(counts: Pick<TierCounts, 'affordable' | 'stretch' | 'unaffordable'>): TierShares | null {
+  const rated = counts.affordable + counts.stretch + counts.unaffordable
+  if (rated === 0) return null
   const keys = ['affordable', 'stretch', 'unaffordable'] as const
-  const exact = keys.map((key) => (counts[key] / counts.withData) * 100)
+  const exact = keys.map((key) => (counts[key] / rated) * 100)
   const floors = exact.map(Math.floor)
   let remaining = 100 - floors.reduce((a, b) => a + b, 0)
   const byRemainder = exact.map((value, i) => ({ i, remainder: value - floors[i] })).sort((a, b) => b.remainder - a.remainder)
@@ -238,7 +236,7 @@ function findWhatChanges(inputs: AffordabilityInputs, entries: readonly TierEntr
       lever: best.lever,
       amount,
       extraZips: best.extra,
-      text: `+${formatCurrency(amount)} ${noun} adds ${plural(best.extra, 'comfortable ZIP')}`,
+      text: `+${formatCurrency(amount)} ${noun} adds ${plural(best.extra, 'affordable ZIP')}`,
     }
   }
   return null
@@ -271,6 +269,7 @@ export function computeStanding(
     tenure: inputs.tenure,
     takeHomeMonthly: budget.takeHome.takeHomeMonthly,
     stateTaxIncluded: budget.stateTaxIncluded,
+    localTaxNote: budget.takeHome.localTax ? null : budget.localTaxNote,
     workZipTaxState: taxState?.source === 'work-zip' ? taxState.state : null,
     comfortable,
     lenderMax,

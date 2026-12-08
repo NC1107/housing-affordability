@@ -63,7 +63,7 @@ const yearlyTax = (ratePct: number) => (SAMPLE_PRICE * ratePct) / 100
     Affordable means the full monthly cost fits the comfortable budget.
     Stretch means it is above that but within the lender maximum, so you can qualify and it will feel tight.
     Over budget is above both.
-    At {money(example.income)} with 20% down, {pct(example.shareAffordable)} of ZIPs with a home value are affordable, {pct(example.shareStretch)} are a stretch and {pct(example.shareOutOfReach)} are out of reach.
+    At {money(example.income)} with 20% down, {pct(example.shareAffordable)} of ZIPs with a home value are affordable, {pct(example.shareStretch)} are a stretch and {pct(example.shareOverBudget)} are over budget.
   </p>
   <p>
     Pick a state, then a ZIP, to see the payment split into principal, tax, insurance and mortgage insurance.
@@ -105,7 +105,7 @@ const yearlyTax = (ratePct: number) => (SAMPLE_PRICE * ratePct) / 100
     Owning costs no more than renting in {formatNumber(rentVsBuy.zipsOwningCostsNoMore)} of {formatNumber(rentVsBuy.zipsCompared)} ZIPs with both figures ({pct(rentVsBuy.zipsOwningCostsNoMore / rentVsBuy.zipsCompared)}).
     The comparison leaves out equity, price growth, maintenance and the cost of selling, so a higher monthly cost is the price of ownership and not proof that buying is a mistake.
     Switch the tool to renting to tier every ZIP against rents instead.
-    Renters get the same three tiers: affordable up to the comfortable budget, stretch up to the lender maximum, and out of reach above it.
+    Renters get the same three tiers: affordable up to the comfortable budget, stretch up to the lender maximum, and over budget above it.
   </p>
 
   <h3>What the numbers leave out</h3>

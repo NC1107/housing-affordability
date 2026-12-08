@@ -117,7 +117,7 @@ test.describe('First load and tables', () => {
 
   test('the state card, summary and table agree on the number of ZIPs with data', async ({ page }) => {
     await page.goto('/?inc=150000&view=state&state=CO')
-    await expect(page.getByTestId('verdict')).toContainText('ZIPs in Colorado', { timeout: 20000 })
+    await expect(page.getByTestId('verdict')).toContainText('ZIPs with home value data in Colorado', { timeout: 20000 })
     const { total } = await verdictCounts(page)
     await page.getByRole('button', { name: /^Area details/ }).click()
     await expect(page.getByText('Data coverage').locator('../..')).toContainText(`${total.toLocaleString('en-US')}/`)

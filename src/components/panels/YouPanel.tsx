@@ -100,6 +100,13 @@ function taxesIncluded(budget: HousingBudget): string[] {
   ]
 }
 
+/** One string, so the percent sign and the closing period stay attached to the figures around them. */
+function takeHomeTip(budget: HousingBudget): string {
+  const share = `${Math.round(budget.takeHome.effectiveRate * 100)}% of gross goes to ${taxesIncluded(budget).join(', ')}.`
+  const stateHint = budget.stateTaxIncluded ? '' : ' Pick a state, set a work location or open a state to include state tax.'
+  return `${share}${stateHint} Credits and itemized deductions are not modeled.`
+}
+
 export function TakeHomeCard({ budget }: { budget: HousingBudget | null }) {
   const [open, setOpen] = useState(false)
   if (!budget) {
@@ -116,11 +123,7 @@ export function TakeHomeCard({ budget }: { budget: HousingBudget | null }) {
       <div className="flex items-baseline justify-between gap-2">
         <span className="flex items-center gap-1 text-sm font-medium text-gray-800">
           Est. take-home
-          <InfoTip label="About the take-home estimate">
-            {Math.round(takeHome.effectiveRate * 100)}% of gross goes to {taxesIncluded(budget).join(', ')}.
-            {!budget.stateTaxIncluded && ' Pick a state, set a work location or open a state to include state tax.'}
-            {' '}Credits and itemized deductions are not modeled.
-          </InfoTip>
+          <InfoTip label="About the take-home estimate">{takeHomeTip(budget)}</InfoTip>
         </span>
         <span className="text-lg font-semibold text-gray-900">{formatCurrency(takeHome.takeHomeMonthly)}/mo</span>
       </div>
@@ -164,7 +167,7 @@ export default function YouPanel(props: YouPanelProps) {
       {props.onStartGuidedSetup && <GuidedSetupButton onClick={props.onStartGuidedSetup} />}
       <IncomeField value={inputs.annualIncome} onCommit={(annualIncome) => onChange({ annualIncome })} />
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] gap-3">
         <div>
           <label htmlFor="filing-status" className="mb-1 block text-xs font-medium text-gray-700">Filing status</label>
           <select id="filing-status" value={inputs.filingStatus} onChange={(e) => onChange({ filingStatus: e.target.value as FilingStatus })} className={FIELD_CLASS}>

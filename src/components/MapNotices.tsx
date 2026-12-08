@@ -16,13 +16,13 @@ export default function MapNotices({ stateName, onBackToStates, message, onRetry
       {stateName && (
         <nav
           aria-label="Map location"
-          className="pointer-events-auto flex items-center gap-1 rounded-full border border-gray-300 bg-white/95 py-0.5 pl-1 pr-1 text-sm shadow-md"
+          className="pointer-events-auto flex max-w-full items-center gap-1 rounded-full border border-gray-300 bg-white/95 py-0.5 pl-1 pr-1 text-sm shadow-md"
         >
-          <button type="button" onClick={onBackToStates} className="ctl rounded-full px-2.5 text-gray-800 hover:bg-gray-100">
+          <button type="button" onClick={onBackToStates} className="ctl shrink-0 whitespace-nowrap rounded-full px-2.5 text-gray-800 hover:bg-gray-100">
             All states
           </button>
-          <span aria-hidden="true" className="text-gray-500">/</span>
-          <span aria-current="page" className="rounded-full bg-blue-50 px-2.5 py-1 font-medium text-blue-800">{stateName}</span>
+          <span aria-hidden="true" className="shrink-0 text-gray-500">/</span>
+          <span aria-current="page" title={stateName} className="min-w-0 truncate rounded-full bg-blue-50 px-2.5 py-1 font-medium text-blue-800">{stateName}</span>
         </nav>
       )}
       {message && (

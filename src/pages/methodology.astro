@@ -55,7 +55,7 @@ const percent = (factor: number) => `${((factor - 1) * 100).toFixed(1)} percent`
   <ul>
     <li><strong>Affordable:</strong> total monthly housing cost is within the comfortable budget, 30 percent of take-home pay by default.</li>
     <li><strong>Stretch:</strong> above the comfortable budget but within the lender maximum.</li>
-    <li><strong>Unaffordable:</strong> above the lender maximum.</li>
+    <li><strong>Over budget:</strong> above the lender maximum.</li>
   </ul>
   <p>
     Total housing cost means principal and interest, property tax, insurance, mortgage insurance and HOA dues for a purchase, and the rent for a rental.
@@ -85,7 +85,7 @@ const percent = (factor: number) => `${((factor - 1) * 100).toFixed(1)} percent`
   <p>
     Your cash is the number you type, and it is never rewritten.
     A price needs a down payment of at least 3 percent plus closing costs, 3 percent of the price by default, to fit inside that cash.
-    Prices above what the cash can close are shown as out of reach even when income would allow them.
+    Prices above what the cash can close are shown as over budget even when income would allow them.
     The down payment percentage is derived: every dollar of cash beyond closing costs goes into the down payment, up to the full price.
     Until you enter cash, a fixed assumed down payment of 20 percent is used and nothing caps the price.
   </p>
@@ -161,7 +161,7 @@ const percent = (factor: number) => `${((factor - 1) * 100).toFixed(1)} percent`
   <h2>Renting</h2>
   <p>
     Switch to rent and the same two budgets apply to the median rent in each ZIP.
-    A rent at or under the comfortable budget is affordable, a rent above it but within the lender-style limit is a stretch, and anything higher is unaffordable.
+    A rent at or under the comfortable budget is affordable, a rent above it but within the lender-style limit is a stretch, and anything higher is over budget.
     Landlords do not use the DTI limits exactly: many ask for an income of about three times the rent, which is 33 percent of gross income, while the stretch limit here can reach 43 percent, so a stretch rent may not pass a landlord's screening.
   </p>
 
@@ -286,10 +286,10 @@ const percent = (factor: number) => `${((factor - 1) * 100).toFixed(1)} percent`
 
   <h2 id="break-even">Rent versus buy break-even</h2>
   <p>
-    The ZIP card also says after about how many years buying beats renting, or that it does not within {be.horizonYears} years.
+    The ZIP card also says after about how long buying beats renting, or that it does not within {be.horizonYears} years.
     The model compares, for a sale at the end of each month up to {be.horizonYears} years, the total cost of renting the ZIP's median rent against the total cost of buying its median home with your cash and loan settings.
     Buying costs the down payment and closing costs, every loan payment, property tax and insurance, mortgage insurance until the balance falls to 80 percent of the price, upkeep and HOA dues, plus the return the cash would have earned elsewhere, less what the sale returns after selling costs and the loan balance.
-    The first month buying comes out ahead is rounded to a whole year.
+    The first month buying comes out ahead is reported in months under two years and in whole years, rounded up, from two years on, so the time is never understated.
     Where the ZIP has no median rent, home value or enough cash to close, the card says so instead of guessing.
   </p>
   <ul>
@@ -314,6 +314,12 @@ const percent = (factor: number) => `${((factor - 1) * 100).toFixed(1)} percent`
     <li>
       <strong>Other costs:</strong> property tax follows the home's value, and insurance and HOA dues grow {be.otherCostGrowthPct} percent a year, near general inflation.
       The loan, tax and insurance figures are the same ones the rest of the page uses.
+    </li>
+    <li>
+      <strong>Rent compared:</strong> the median rent of all rentals in the ZIP, which includes apartments and is usually lower than the rent of a home comparable to the median home value, so the result leans against buying.
+    </li>
+    <li>
+      <strong>Renter's savings:</strong> the renter is assumed not to invest the monthly difference when renting costs less than owning, which leans toward buying.
     </li>
     <li>
       <strong>Left out:</strong> mortgage interest and property tax deductions, refinancing, renter's insurance and moving costs.

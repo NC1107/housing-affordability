@@ -217,7 +217,7 @@ describe('Where you stand', () => {
     for (const word of ['Affordable', 'Stretch', 'Over budget']) expect(within(dialog).getAllByText(word).length).toBeGreaterThan(0)
     expect(screen.getByRole('img', { name: /Affordable \d+ percent, Stretch \d+ percent, Over budget \d+ percent/ })).toBeInTheDocument()
     expect(screen.getAllByRole('listitem').length).toBeGreaterThanOrEqual(3)
-    expect(screen.getByTestId('what-changes')).toHaveTextContent(/^\+\$[\d,]+ in income adds \d+ comfortable ZIPs?$/)
+    expect(screen.getByTestId('what-changes')).toHaveTextContent(/^\+\$[\d,]+ in income adds \d+ affordable ZIPs?$/)
     for (const name of ['See the map', 'Search homes', 'Compare areas', 'Skip']) expect(screen.getByRole('button', { name })).toBeVisible()
   })
 

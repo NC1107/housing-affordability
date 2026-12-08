@@ -35,17 +35,23 @@ interface CameraTargets {
   stateGeoJson: GeoJSON.FeatureCollection | null
   selectedState: string | null
   fitTarget: FitTarget | null
+  /** The ZIP whose card is open; a state or commute fit that arrives late must not pull the view away from it. */
+  openZip?: string | null
   inset?: MapInset
 }
 
 type Reframe = (inset: MapInset, animate: boolean) => void
 
 export function useMapCamera(map: MapLibreMap | null, targets: CameraTargets): void {
-  const { focusZip, zctaGeoJson, stateGeoJson, selectedState, fitTarget } = targets
+  const { focusZip, zctaGeoJson, stateGeoJson, selectedState, fitTarget, openZip = null } = targets
+  const holdsOnZip = focusZip !== null && focusZip.zip === openZip
+  const holdsRef = useRef(holdsOnZip)
+  holdsRef.current = holdsOnZip
   const inset = targets.inset ?? NO_INSET
   const insetRef = useRef(inset)
   insetRef.current = inset
   const lastFocus = useRef('')
+  const focusFramedByBounds = useRef(false)
   const lastState = useRef<string | null>(null)
   const lastFit = useRef('')
   // The last framing the app chose, so a sheet or drawer that opens or closes can frame it again for the visible part.
@@ -74,10 +80,12 @@ export function useMapCamera(map: MapLibreMap | null, targets: CameraTargets): v
   useEffect(() => {
     if (!map || !focusZip) return
     const key = `${focusZip.zip}-${focusZip._t ?? 0}`
-    if (key === lastFocus.current) return
-    lastFocus.current = key
-
     const bounds = geometryBounds(featureWithProperty(zctaGeoJson, 'zip', focusZip.zip)?.geometry)
+    // Without outlines the first framing only centers on the point, so it is redone once the outline is there.
+    const refine = key === lastFocus.current && !focusFramedByBounds.current && bounds !== null && !visitorMoved.current
+    if (key === lastFocus.current && !refine) return
+    lastFocus.current = key
+    focusFramedByBounds.current = bounds !== null
     frame((i) => {
       if (bounds) map.fitBounds(bounds, { padding: fitPadding(map, 60, i), maxZoom: 13, duration: duration() })
       else map.flyTo({ center: [focusZip.lon, focusZip.lat], zoom: 10.5, duration: duration(), padding: fitPadding(map, 0, i) })
@@ -88,6 +96,7 @@ export function useMapCamera(map: MapLibreMap | null, targets: CameraTargets): v
     if (!selectedState) lastState.current = null
     if (!map || !stateGeoJson || !selectedState || lastState.current === selectedState) return
     lastState.current = selectedState
+    if (holdsRef.current) return
     const bounds = geometryBounds(featureWithProperty(stateGeoJson, 'STUSPS', selectedState)?.geometry)
     if (bounds) frame((i) => map.fitBounds(bounds, { padding: fitPadding(map, 40, i), duration: duration() }))
   }, [map, stateGeoJson, selectedState])
@@ -95,6 +104,7 @@ export function useMapCamera(map: MapLibreMap | null, targets: CameraTargets): v
   useEffect(() => {
     if (!map || !fitTarget || fitTarget.key === lastFit.current) return
     lastFit.current = fitTarget.key
+    if (holdsRef.current) return
     frame((i) => map.fitBounds(fitTarget.bounds, { padding: fitPadding(map, 50, i), maxZoom: 11, duration: duration() }))
   }, [map, fitTarget])
 

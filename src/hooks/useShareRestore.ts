@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { HousingDataEntry } from '../types'
 import type { ShareState } from '../utils/urlState'
 
@@ -19,6 +19,11 @@ interface ShareRestoreOptions {
   onWorkZip: (zip: string) => Promise<boolean>
 }
 
+export interface ShareRestoreHandle {
+  /** True from the first replayed step until the render that shows the last one has been seen. */
+  isSettling: () => boolean
+}
+
 /** Replays the view captured from a share link once the data it points at is available. */
 export function useShareRestore({
   share,
@@ -31,8 +36,9 @@ export function useShareRestore({
   onSelectZip,
   onCommuteMinutes,
   onWorkZip,
-}: ShareRestoreOptions) {
+}: ShareRestoreOptions): ShareRestoreHandle {
   const pendingView = useRef(share.view || share.workZip ? share : null)
+  const lastStepDispatched = useRef(false)
   const workRestored = useRef(false)
   const [workOutcome, setWorkOutcome] = useState<'applied' | 'dropped' | null>(null)
 
@@ -68,8 +74,24 @@ export function useShareRestore({
       const entry = entryByZip.get(pending.zip)
       if (!entry) {
         if (!settledStates.has(zipState)) return
-      } else onSelectZip(entry)
+      } else {
+        onSelectZip(entry)
+        lastStepDispatched.current = true
+      }
     }
     pendingView.current = null
   }, [ready, workOutcome, stateOfZip, entryByZip, settledStates, selectedState, onSelectState, onSelectZip])
+
+  return useMemo(
+    () => ({
+      isSettling: () => {
+        if (pendingView.current !== null) return true
+        // The final step's own render is the last one that still belongs to the link, so it is consumed once.
+        const dispatched = lastStepDispatched.current
+        lastStepDispatched.current = false
+        return dispatched
+      },
+    }),
+    [],
+  )
 }

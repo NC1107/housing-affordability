@@ -41,6 +41,21 @@ describe('summarizeStates', () => {
     expect(summarize(entries, inputs)[0].state).toBe('NC')
   })
 
+  it('omits states whose ZIPs have no value for the tenure instead of dividing by zero', () => {
+    const unknown = [entry('99501', 'AK', null, null), entry('99502', 'AK', null, null), ...entries]
+    for (const tenure of ['buy', 'rent'] as const) {
+      const states = summarize(unknown, { ...inputs, tenure })
+      expect(states.find((s) => s.state === 'AK')).toBeUndefined()
+      for (const s of states) {
+        expect(Number.isNaN(s.pctAffordable)).toBe(false)
+        expect(s.totalZips).toBe(s.affordableCount + s.stretchCount + s.unaffordableCount)
+      }
+    }
+  })
+
+  it('returns no states for an empty list', () => {
+    expect(summarize([], inputs)).toEqual([])
+  })
 })
 
 describe('classifyEntries', () => {

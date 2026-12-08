@@ -1,4 +1,5 @@
 ---
+import { createHash } from 'node:crypto'
 import '../index.css'
 import Analytics from '../components/Analytics.astro'
 import { SITE } from '../data/site'
@@ -15,6 +16,8 @@ const canonical = new URL(path === '/' ? '/' : path, SITE.url).href
 const ogImage = new URL(SITE.ogImage, SITE.url).href
 // Runs before any third-party script so share-link parameters never reach them through location or Referer.
 const CAPTURE_SHARE_PARAMS = "window.__AFFORDZIP_SEARCH__=location.search;if(location.search)history.replaceState(null,'',location.pathname+location.hash)"
+// security.csp hashes only processed scripts, so this inline one must be registered or the browser blocks it.
+if (toolPage) Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(CAPTURE_SHARE_PARAMS).digest('base64')}`)
 const fullTitle = path === '/' ? title : `${title} | ${SITE.name}`
 ---
 

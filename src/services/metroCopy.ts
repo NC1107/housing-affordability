@@ -25,34 +25,61 @@ function valueLabel(pick: ZipPick, tenure: Tenure): string {
   return tenure === 'buy' ? formatCurrency(pick.value) : `${formatCurrency(pick.value)} a month`
 }
 
-/** One sentence about how many ZIPs fall in each tier; phrasing follows the data. */
-export function describeTierSide(side: TierSide, income: number, tenure: Tenure): string {
+function countChange(current: number, previous: number, noun: string): string {
+  const diff = current - previous
+  if (diff === 0) return ''
+  const amount = Math.abs(diff)
+  return ` That is ${amount} ${amount === 1 ? 'ZIP' : 'ZIPs'} ${diff > 0 ? 'more' : 'fewer'} ${noun}`
+}
+
+/** Sentence for the lowest-priced ZIP, stated once per metro rather than in every income section. */
+export function describeLowest(buy: ZipPick | null, rent: ZipPick | null): string {
+  const parts = []
+  if (buy) parts.push(`the lowest-priced ZIP to buy is ${placeLabel(buy)} at ${valueLabel(buy, 'buy')}`)
+  if (rent) parts.push(`the lowest rent is in ${placeLabel(rent)} at ${valueLabel(rent, 'rent')}`)
+  if (parts.length === 0) return ''
+  const sentence = parts.join(' and ')
+  return `${sentence[0].toUpperCase()}${sentence.slice(1)}.`
+}
+
+export interface PreviousIncome {
+  income: number
+  side: TierSide
+}
+
+/**
+ * One sentence about how many ZIPs fall in each tier, phrased by the data.
+ * When a lower income is given, it ends with what changes compared with that income.
+ */
+export function describeTierSide(side: TierSide, income: number, tenure: Tenure, previous?: PreviousIncome): string {
   const verb = tenure === 'buy' ? 'buy' : 'rent'
   const incomeLabel = formatCurrency(income)
-  const { total, affordable, stretch, outOfReach, cheapest } = side
-  if (total === 0 || !cheapest) return `There is no ${tenure === 'buy' ? 'home value' : 'rent'} data for this metro.`
+  const { total, affordable, stretch, outOfReach } = side
+  if (total === 0 || !side.cheapest) return `There is no ${tenure === 'buy' ? 'home value' : 'rent'} data for this metro.`
 
-  const lowest = `${placeLabel(cheapest)} at ${valueLabel(cheapest, tenure)}`
+  const change = previous && previous.side.total === total
+    ? countChange(affordable, previous.side.affordable, `comfortably affordable than at ${formatCurrency(previous.income)}.`)
+    : ''
   if (affordable === 0 && stretch === 0) {
-    return `At ${incomeLabel}, none of the ${total} ZIPs is affordable or even a stretch to ${verb}; the lowest is ${lowest}.`
+    return `At ${incomeLabel}, none of the ${total} ZIPs is affordable or even a stretch to ${verb}.`
   }
   if (affordable === 0) {
     const first = side.stretchPicks[0]
     return `At ${incomeLabel}, no ZIP is comfortably affordable to ${verb}, but ${stretch} of ${total} (${formatShare(stretch, total)}) ${be(stretch)} a stretch, starting at ${placeLabel(first)} at ${valueLabel(first, tenure)}.`
   }
   if (affordable === total) {
-    return `At ${incomeLabel}, all ${total} ZIPs are comfortably affordable to ${verb}; the lowest is ${lowest}.`
+    return `At ${incomeLabel}, all ${total} ZIPs are comfortably affordable to ${verb}.${change}`
   }
   if (affordable / total >= BROADLY_WITHIN_REACH) {
-    return `At ${incomeLabel}, ${tenure === 'buy' ? 'buying' : 'renting'} is broadly within reach: ${affordable} of ${total} ZIPs (${formatShare(affordable, total)}) ${be(affordable)} comfortably affordable and ${stretch} more ${be(stretch)} a stretch, leaving ${outOfReach} out of reach.`
+    return `At ${incomeLabel}, ${tenure === 'buy' ? 'buying' : 'renting'} is broadly within reach: ${affordable} of ${total} ZIPs (${formatShare(affordable, total)}) ${be(affordable)} comfortably affordable and ${stretch} more ${be(stretch)} a stretch, leaving ${outOfReach} out of reach.${change}`
   }
-  return `At ${incomeLabel}, ${affordable} of ${total} ZIPs (${formatShare(affordable, total)}) ${be(affordable)} comfortably affordable to ${verb}, ${stretch} more ${be(stretch)} a stretch and ${outOfReach} ${be(outOfReach)} out of reach; the lowest is ${lowest}.`
+  return `At ${incomeLabel}, ${affordable} of ${total} ZIPs (${formatShare(affordable, total)}) ${be(affordable)} comfortably affordable to ${verb}, ${stretch} more ${be(stretch)} a stretch and ${outOfReach} ${be(outOfReach)} out of reach.${change}`
 }
 
-export function describeIncome(summary: IncomeSummary): { buy: string; rent: string } {
+export function describeIncome(summary: IncomeSummary, previous?: IncomeSummary): { buy: string; rent: string } {
   return {
-    buy: describeTierSide(summary.buy, summary.income, 'buy'),
-    rent: describeTierSide(summary.rent, summary.income, 'rent'),
+    buy: describeTierSide(summary.buy, summary.income, 'buy', previous && { income: previous.income, side: previous.buy }),
+    rent: describeTierSide(summary.rent, summary.income, 'rent', previous && { income: previous.income, side: previous.rent }),
   }
 }
 

@@ -7,6 +7,9 @@ export default defineConfig({
   site: 'https://affordzip.com',
   output: 'static',
   trailingSlash: 'never',
+  compressHTML: false,
+  security: { csp: true },
+  markdown: { syntaxHighlight: 'prism' },
   build: { format: 'file' },
   integrations: [react(), sitemap()],
   vite: {

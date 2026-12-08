@@ -29,8 +29,21 @@ const BASEMAP_STYLE = {
  * The real commute shards are generated elsewhere and gitignored, so serve the committed fixture
  * for the Denver 802 prefix and 404 everything else, as production does for a missing shard.
  */
+const ALLOWED_EXTERNAL_HOSTS = new Set(['tiles.openfreemap.org'])
+
+function isUnexpectedExternal(url: URL): boolean {
+  const isWeb = url.protocol === 'http:' || url.protocol === 'https:'
+  const isLocal = url.hostname === 'localhost' || url.hostname === '127.0.0.1'
+  return isWeb && !isLocal && !ALLOWED_EXTERNAL_HOSTS.has(url.hostname)
+}
+
 export const test = base.extend({
   page: async ({ page }, use) => {
+    const blockedHosts: string[] = []
+    await page.route(isUnexpectedExternal, (route) => {
+      blockedHosts.push(new URL(route.request().url()).hostname)
+      return route.abort('blockedbyclient')
+    })
     await page.route('**/data/commute/**', (route) => {
       const file = path.basename(new URL(route.request().url()).pathname)
       const fixture = path.join(COMMUTE_FIXTURES, file)
@@ -46,6 +59,7 @@ export const test = base.extend({
       return route.fulfill({ status: 200, contentType: 'application/x-protobuf', body: Buffer.alloc(0) })
     })
     await use(page)
+    expect(blockedHosts, 'requests to hosts the site should not call').toEqual([])
   },
 })
 

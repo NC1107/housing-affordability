@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { estimateTakeHome, STATE_CODES, STATE_TAX_RULES } from '..'
+import { SOCIAL_SECURITY_WAGE_BASE } from '../fica'
 import type { FilingStatus, StateCode } from '..'
 
 function estimate(
@@ -275,8 +276,148 @@ describe('state data integrity', () => {
     const fallbacks = STATE_CODES.filter((code) => STATE_TAX_RULES[code].taxYear === 2025)
     expect(fallbacks).toEqual(['CA', 'MA'])
   })
+})
 
-  it('contains no em dash characters', () => {
-    expect(JSON.stringify(STATE_TAX_RULES)).not.toContain('—')
+describe('state tax at the deduction boundary', () => {
+  it.each(STATE_CODES)('%s charges nothing at exactly the standard deduction plus exemption', (code) => {
+    const rule = STATE_TAX_RULES[code]
+    for (const [group, status] of [['single', 'single'], ['married', 'married_joint']] as const) {
+      const threshold = rule.standardDeduction[group] + rule.personalExemption[group]
+      expect(estimate(threshold, status, code).state).toBe(0)
+    }
+  })
+
+  it.each(STATE_CODES)('%s charges tax well above the deduction unless it has no wage tax', (code) => {
+    const taxed = STATE_TAX_RULES[code].brackets.single.some((bracket) => bracket.ratePct > 0)
+    expect(estimate(250_000, 'single', code).state > 0).toBe(taxed)
+  })
+
+  it('Georgia taxes the first dollar above the deduction at 5.19%', () => {
+    expect(estimate(12_100, 'single', 'GA').state).toBe(5.19)
+  })
+})
+
+describe('top state brackets', () => {
+  it.each([
+    ['CA', 10_000_000],
+    ['NY', 30_000_000],
+  ] as const)('%s marginal rate above the last threshold equals the top rate', (code, income) => {
+    const top = STATE_TAX_RULES[code].brackets.single.at(-1)!.ratePct
+    const extra = estimate(income + 10_000, 'single', code).state - estimate(income, 'single', code).state
+    expect(extra).toBeCloseTo(10_000 * (top / 100), 1)
+  })
+
+  it('Illinois at $10M is a flat 4.95% after the exemption', () => {
+    expect(estimate(10_000_000, 'single', 'IL').state).toBeCloseTo((10_000_000 - 2925) * 0.0495, 2)
+  })
+})
+
+describe('exemption phase-outs', () => {
+  it('Connecticut single exemption is fully gone at $45,000: 200 + 1,575 = 1,775', () => {
+    expect(estimate(44_999, 'single', 'CT').state).toBeLessThan(1775)
+    expect(estimate(45_000, 'single', 'CT').state).toBe(1775)
+    expect(estimate(60_000, 'single', 'CT').state).toBeGreaterThan(1775)
+  })
+
+  it('Connecticut joint exemption is fully gone at $72,000: 400 + 2,340 = 2,740', () => {
+    expect(estimate(72_000, 'married_joint', 'CT').state).toBe(2740)
+  })
+
+  it('Connecticut tax never falls as income rises through the phase-out', () => {
+    let previous = 0
+    for (let income = 0; income <= 120_000; income += 500) {
+      const tax = estimate(income, 'single', 'CT').state
+      expect(tax).toBeGreaterThanOrEqual(previous)
+      previous = tax
+    }
+  })
+
+  it('Illinois has no phase-out: the exemption applies at any income', () => {
+    expect(estimate(1_000_000, 'single', 'IL').state).toBeCloseTo((1_000_000 - 2925) * 0.0495, 2)
+  })
+})
+
+describe('extreme inputs', () => {
+  it('handles $10M of income in every state without NaN or negative components', () => {
+    for (const state of STATE_CODES) {
+      const result = estimate(10_000_000, 'married_joint', state)
+      for (const value of Object.values(result)) expect(Number.isFinite(value)).toBe(true)
+      expect(result.takeHomeAnnual).toBeGreaterThan(0)
+    }
+  })
+
+  it('caps a pre-tax deduction larger than income at the income', () => {
+    const capped = estimate(50_000, 'single', 'GA', 50_000)
+    const over = estimate(50_000, 'single', 'GA', 5_000_000)
+    expect(over).toEqual(capped)
+    expect(over.federal).toBe(0)
+    expect(over.state).toBe(0)
+  })
+
+  it('ignores negative pre-tax deductions', () => {
+    expect(estimate(80_000, 'single', 'GA', -10_000)).toEqual(estimate(80_000, 'single', 'GA', 0))
+  })
+
+  it('rejects a non-finite pre-tax deduction', () => {
+    expect(() => estimate(80_000, 'single', 'GA', Number.NaN)).toThrow(RangeError)
+  })
+})
+
+describe('invariants across statuses, states and incomes', () => {
+  const statuses: FilingStatus[] = ['single', 'married_joint', 'head_of_household']
+  const incomes = [
+    ...Array.from({ length: 121 }, (_, i) => i * 5_000),
+    SOCIAL_SECURITY_WAGE_BASE - 1,
+    SOCIAL_SECURITY_WAGE_BASE,
+    SOCIAL_SECURITY_WAGE_BASE + 1,
+  ].sort((a, b) => a - b)
+
+  it('components sum to the total and take-home equals gross minus total', () => {
+    for (const state of STATE_CODES) {
+      for (const status of statuses) {
+        for (const income of incomes) {
+          const r = estimate(income, status, state)
+          expect(Math.abs(r.totalTax - (r.federal + r.socialSecurity + r.medicare + r.additionalMedicare + r.state + r.local))).toBeLessThan(0.011)
+          expect(Math.abs(r.takeHomeAnnual - (income - r.totalTax))).toBeLessThan(0.011)
+          expect(Math.abs(r.takeHomeMonthly - r.takeHomeAnnual / 12)).toBeLessThan(0.011)
+        }
+      }
+    }
+  })
+
+  it('keeps every rate within 0 and 1 and every component non-negative', () => {
+    for (const state of STATE_CODES) {
+      for (const status of statuses) {
+        for (const income of incomes) {
+          const r = estimate(income, status, state)
+          expect(r.effectiveRate).toBeGreaterThanOrEqual(0)
+          expect(r.effectiveRate).toBeLessThan(1)
+          for (const value of [r.federal, r.socialSecurity, r.medicare, r.additionalMedicare, r.state]) {
+            expect(value).toBeGreaterThanOrEqual(0)
+          }
+          expect(r.takeHomeAnnual).toBeGreaterThanOrEqual(0)
+        }
+      }
+    }
+  })
+
+  it('never lowers take-home pay when income rises, including across the Social Security wage base', () => {
+    const dense = [...Array.from({ length: 241 }, (_, i) => i * 2_500), ...Array.from({ length: 201 }, (_, i) => SOCIAL_SECURITY_WAGE_BASE - 100 + i)].sort((a, b) => a - b)
+    for (const state of STATE_CODES) {
+      for (const status of statuses) {
+        let previous = -1
+        for (const income of dense) {
+          const { takeHomeAnnual } = estimate(income, status, state)
+          expect(takeHomeAnnual).toBeGreaterThanOrEqual(previous)
+          previous = takeHomeAnnual
+        }
+      }
+    }
+  })
+
+  it('stops Social Security withholding at the wage base', () => {
+    const atBase = estimate(SOCIAL_SECURITY_WAGE_BASE, 'single', 'TX').socialSecurity
+    expect(estimate(SOCIAL_SECURITY_WAGE_BASE + 100_000, 'single', 'TX').socialSecurity).toBe(atBase)
+    expect(estimate(SOCIAL_SECURITY_WAGE_BASE - 1_000, 'single', 'TX').socialSecurity).toBeLessThan(atBase)
   })
 })

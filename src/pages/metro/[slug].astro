@@ -4,7 +4,7 @@ import { SITE } from '../../data/site'
 import { describeVintages, formatMetaDate, readDataMeta } from '../../data/dataMeta'
 import { loadMetroPages, suggestedIncome, toolHref, type MetroPage } from '../../data/metros'
 import { METRO_DEFAULTS, type TierSide, type ZipPick } from '../../services/metro'
-import { describeFinding, describeIncome, formatShare, placeLabel } from '../../services/metroCopy'
+import { describeFinding, describeIncome, describeLowest, formatShare, placeLabel } from '../../services/metroCopy'
 import { breadcrumbSchema, jsonLdScript, metroDatasetSchema } from '../../services/metroSchema'
 import { formatCurrency } from '../../utils/format'
 import { STATE_NAMES } from '../../utils/stateNames'
@@ -24,6 +24,7 @@ const lastUpdated = formatMetaDate(meta.fetchedAt)
 const vintages = describeVintages(meta)
 const acsWindow = meta.acsVintage ? `${meta.acsVintage - 4}-${meta.acsVintage}` : null
 const finding = describeFinding(summary.finding, page.label)
+const lowestSentence = describeLowest(summary.cheapestZips[0] ?? null, summary.incomes[0]?.rent.cheapest ?? null)
 const stateName = STATE_NAMES[page.state] ?? page.state
 const ctaIncome = suggestedIncome(page)
 const downPct = METRO_DEFAULTS.downPaymentPct
@@ -75,6 +76,7 @@ const stats = [
   <p class="lede">
     The {page.label} ({page.title}) has {summary.zipCount} ZIP codes with housing data.
     Across them the median home value is {formatCurrency(summary.medianHomeValue)} and the median rent is {formatCurrency(summary.medianRent)} a month.
+    {lowestSentence}
     Below, each ZIP is checked against a comfortable budget at four incomes, for buying and for renting.
   </p>
   <p class="text-sm text-gray-500">
@@ -152,8 +154,8 @@ const stats = [
   </div>
 
   <h2>What each income gets you</h2>
-  {summary.incomes.map((row) => {
-    const text = describeIncome(row)
+  {summary.incomes.map((row, index) => {
+    const text = describeIncome(row, summary.incomes[index - 1])
     const lists: Array<{ heading: string; picks: ZipPick[]; fmt: (p: ZipPick) => string }> = [
       { heading: 'Lowest-priced affordable ZIPs to buy', picks: row.buy.affordablePicks, fmt: priceOf },
       { heading: 'Lowest-priced stretch ZIPs to buy', picks: row.buy.stretchPicks, fmt: priceOf },

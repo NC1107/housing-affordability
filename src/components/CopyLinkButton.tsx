@@ -36,7 +36,7 @@ export default function CopyLinkButton({ getUrl }: CopyLinkButtonProps) {
         Copy link
       </button>
       <p role="status" aria-live="polite" className="mt-1 text-xs text-gray-500 min-h-4">
-        {status === 'copied' && 'Link copied. It holds your income rounded to $5,000, never an address.'}
+        {status === 'copied' && 'Link copied. It holds your rounded income and debts, loan and filing settings, work ZIP and map view, never an address.'}
         {status === 'failed' && 'Could not copy the link. Your browser blocked clipboard access.'}
       </p>
     </div>

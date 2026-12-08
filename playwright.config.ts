@@ -7,11 +7,11 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? 1 : undefined,
+  workers: process.env.CI ? 1 : 4,
   reporter: 'list',
   use: {
     baseURL: `http://localhost:${port}`,
-    trace: 'on-first-retry',
+    trace: 'retain-on-failure',
     launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] },
   },
   projects: [
@@ -21,9 +21,9 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `npm run build && npx astro preview --port ${port} --ignore-lock`,
+    command: `npx astro build --outDir dist-e2e && npx astro preview --outDir dist-e2e --port ${port} --ignore-lock`,
     port,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: !!process.env.E2E_REUSE_SERVER,
     timeout: 240000,
   },
 })

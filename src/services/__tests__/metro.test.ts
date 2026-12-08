@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { getHousingBudget } from '../budget'
 import { calculateFullMonthlyPayment, getAffordabilityTier } from '../mortgage'
 import { incomeNeeded, makeMetroInputs, median, nearestMetros, summarizeMetro, type MetroZip, type TierSide } from '../metro'
-import { describeFinding, describeTierSide, formatShare } from '../metroCopy'
+import { describeFinding, describeLowest, describeTierSide, formatShare } from '../metroCopy'
 
 const zips: MetroZip[] = [
   { zip: '80001', name: 'Alpha, TX', medianHomeValue: 120_000, medianRent: 900 },
@@ -159,7 +159,23 @@ describe('copy', () => {
   it('says plainly when nothing is affordable', () => {
     const text = describeTierSide(side({}), 50_000, 'buy')
     expect(text).toContain('none of the 10 ZIPs')
-    expect(text).toContain('Alpha, TX 80001 at $120,000')
+    expect(text).not.toContain('Alpha')
+  })
+
+  it('states the lowest-priced ZIPs once in a dedicated sentence', () => {
+    expect(describeLowest(cheapest, { zip: '80009', name: 'Omega, TX', value: 900 })).toBe(
+      'The lowest-priced ZIP to buy is Alpha, TX 80001 at $120,000 and the lowest rent is in Omega, TX 80009 at $900 a month.',
+    )
+    expect(describeLowest(null, null)).toBe('')
+  })
+
+  it('says what changed since the previous income instead of repeating the lowest ZIP', () => {
+    const lower = side({ affordable: 2, stretch: 1, outOfReach: 7 })
+    const higher = side({ affordable: 5, stretch: 2, outOfReach: 3 })
+    const text = describeTierSide(higher, 100_000, 'buy', { income: 75_000, side: lower })
+    expect(text).toContain('That is 3 ZIPs more comfortably affordable than at $75,000.')
+    expect(text).not.toContain('lowest')
+    expect(describeTierSide(higher, 100_000, 'buy', { income: 75_000, side: higher })).not.toContain('That is')
   })
 
   it('names the first stretch ZIP when none is comfortable', () => {

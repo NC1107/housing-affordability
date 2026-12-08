@@ -1,6 +1,8 @@
 ---
 const src = import.meta.env.PUBLIC_ANALYTICS_SRC
 const domain = import.meta.env.PUBLIC_ANALYTICS_DOMAIN
+
+if (src) Astro.csp?.insertScriptResource(new URL(src).origin)
 ---
 
 {src && <script is:inline defer src={src} data-domain={domain || undefined}></script>}

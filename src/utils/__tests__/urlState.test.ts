@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { applyShareState, buildShareUrl, decodeShareState, encodeShareState, type ShareState } from '../urlState'
+import { DEBT_STEP, INCOME_STEP, applyShareState, buildShareUrl, decodeShareState, encodeShareState, type ShareState } from '../urlState'
 import type { AffordabilityInputs } from '../../types'
 
 const defaults: AffordabilityInputs = {
@@ -151,5 +151,178 @@ describe('share URL state', () => {
   it('builds an absolute URL', () => {
     const url = buildShareUrl('https://affordzip.com', '/', base)
     expect(url.startsWith('https://affordzip.com/?inc=85000')).toBe(true)
+  })
+  describe('hostile input', () => {
+    const decode = (search: string) => decodeShareState(search, defaults)
+
+    it.each(['__proto__', 'constructor', 'toString', 'hasOwnProperty', 'valueOf'])('ignores fil=%s without crashing', (key) => {
+      expect(decode(`fil=${key}`).filingStatus).toBeNull()
+    })
+
+    it.each(['__proto__', 'constructor', 'toString', 'CONSTRUCTOR', '__PROTO__'])('rejects state codes like %s', (key) => {
+      const decoded = decode(`fst=${key}&state=${key}`)
+      expect(decoded.filingState).toBeNull()
+      expect(decoded.state).toBeNull()
+    })
+
+    it.each(['Infinity', '-Infinity', '1e309', 'NaN', 'abc', '', ' ', '0x10', '1,000'])('treats numeric junk %j as missing or finite', (raw) => {
+      const decoded = decode(`inc=${raw}&dp=${raw}&rate=${raw}&debt=${raw}&cp=${raw}&mins=${raw}&term=${raw}`)
+      expect(decoded.income === null || Number.isFinite(decoded.income)).toBe(true)
+      for (const value of [decoded.comfortPct, decoded.downPaymentPct, decoded.interestRate, decoded.monthlyDebts, decoded.commuteMinutes]) {
+        expect(Number.isFinite(value)).toBe(true)
+      }
+      expect([15, 30]).toContain(decoded.loanTermYears)
+    })
+
+    it('rejects non-positive income and clamps negative debts and rates', () => {
+      expect(decode('inc=-5').income).toBeNull()
+      expect(decode('inc=0').income).toBeNull()
+      expect(decode('debt=-5').monthlyDebts).toBe(0)
+      expect(Object.is(decode('debt=-5').monthlyDebts, 0)).toBe(true)
+      expect(decode('rate=-3').interestRate).toBe(0.1)
+      expect(decode('dp=-10').downPaymentPct).toBe(3)
+      expect(decode('cp=1000').comfortPct).toBe(50)
+    })
+
+    it('keeps tiny positive incomes at the minimum step', () => {
+      expect(decode('inc=1').income).toBe(5000)
+    })
+
+    it('accepts only 15 and 30 year terms', () => {
+      expect(decode('term=20').loanTermYears).toBe(30)
+      expect(decode('term=15').loanTermYears).toBe(15)
+      expect(decode('term=15.5').loanTermYears).toBe(30)
+      expect(decode('term=').loanTermYears).toBe(30)
+    })
+
+    it('uses the first value of repeated params', () => {
+      const decoded = decode('inc=50000&inc=90000&view=state&view=zip&state=NC&state=TX')
+      expect(decoded.income).toBe(50000)
+      expect(decoded.view).toBe('state')
+      expect(decoded.state).toBe('NC')
+    })
+
+    it.each(['0123', '012345', '12345abc', 'abcde', '1234 ', ' 12345', '12345\n', '１２３４５', '1e4000'])('rejects ZIP %j', (zip) => {
+      const decoded = decode(`zip=${encodeURIComponent(zip)}&work=${encodeURIComponent(zip)}`)
+      expect(decoded.zip).toBeNull()
+      expect(decoded.workZip).toBeNull()
+    })
+
+    it('keeps leading zeros in valid ZIPs', () => {
+      expect(decode('zip=01234&work=00501')).toMatchObject({ zip: '01234', workZip: '00501' })
+    })
+
+    it('normalizes lowercase state codes and rejects invalid ones', () => {
+      expect(decode('state=nc&fst=tx')).toMatchObject({ state: 'NC', filingState: 'TX' })
+      expect(decode('state=N&fst=NCC')).toMatchObject({ state: null, filingState: null })
+    })
+
+    it('decodes every garbage string to a fully sanitized state', () => {
+      const garbage = ['%', '%zz', '&&&', '=', '====', 'inc', '[]', 'inc[]=5', 'view=__proto__&ten=__proto__', '\u0000', 'a'.repeat(10_000)]
+      for (const search of garbage) {
+        const decoded = decode(search)
+        expect(decoded.tenure === 'buy' || decoded.tenure === 'rent').toBe(true)
+        expect(decoded.income).toBeNull()
+      }
+    })
+  })
+
+  describe('encoding never leaks beyond the whitelist', () => {
+    it('ignores extra keys smuggled in through a cast', () => {
+      const smuggled = { ...base, address: '1 Main St', exactIncome: 83_210, email: 'a@b.c' } as unknown as ShareState
+      const keys = [...new URLSearchParams(encodeShareState(smuggled)).keys()]
+      expect(keys).not.toContain('address')
+      expect(keys).not.toContain('exactIncome')
+      expect(encodeShareState(smuggled)).not.toContain('Main')
+      expect(encodeShareState(smuggled)).not.toContain('a%40b.c')
+    })
+
+    it('drops free-text values from the ZIP and state fields', () => {
+      const dirty = { ...base, filingState: '1 Main St', workZip: '12 Oak Ave', state: 'Raleigh', zip: '27601 Oak' } as ShareState
+      const params = new URLSearchParams(encodeShareState(dirty))
+      for (const key of ['fst', 'work', 'state', 'zip', 'mins']) expect(params.has(key)).toBe(false)
+    })
+
+    it('drops unknown enum values', () => {
+      const dirty = { ...base, filingStatus: '__proto__', view: 'bogus' } as unknown as ShareState
+      const params = new URLSearchParams(encodeShareState(dirty))
+      expect(params.has('fil')).toBe(false)
+      expect(params.has('view')).toBe(false)
+    })
+
+    it('emits finite numbers for non-finite inputs', () => {
+      const params = new URLSearchParams(encodeShareState({ ...base, income: Infinity, monthlyDebts: Infinity, interestRate: 6.5 }))
+      expect(params.get('inc')).toBe('2000000')
+      expect(params.get('debt')).toBe('50000')
+    })
+  })
+
+  describe('rounding', () => {
+    it('rounds income midpoints up to the next 5k step', () => {
+      expect(decodeShareState('inc=47499', defaults).income).toBe(45000)
+      expect(decodeShareState('inc=47500', defaults).income).toBe(50000)
+      expect(decodeShareState('inc=2500', defaults).income).toBe(5000)
+      expect(decodeShareState('inc=2499', defaults).income).toBe(5000)
+    })
+
+    it('rounds debt midpoints up to the next 50 step', () => {
+      expect(decodeShareState('debt=24', defaults).monthlyDebts).toBe(0)
+      expect(decodeShareState('debt=25', defaults).monthlyDebts).toBe(50)
+      expect(decodeShareState('debt=74', defaults).monthlyDebts).toBe(50)
+      expect(decodeShareState('debt=75', defaults).monthlyDebts).toBe(100)
+    })
+
+    it('rounds the rate to two decimals', () => {
+      expect(decodeShareState('rate=6.254', defaults).interestRate).toBe(6.25)
+      expect(decodeShareState('rate=6.256', defaults).interestRate).toBe(6.26)
+    })
+  })
+
+  describe('privacy sweep', () => {
+    function lcg(seed: number): () => number {
+      let state = seed
+      return () => {
+        state = (state * 1664525 + 1013904223) % 4294967296
+        return state / 4294967296
+      }
+    }
+
+    it('encodes income as a multiple of 5000 and debts as a multiple of 50 for any input', () => {
+      const random = lcg(42)
+      const specials = [0, -1, 1, 4999, 5000, 2500, 2_000_000, 2_000_001, 1e12, Number.MAX_SAFE_INTEGER]
+      const values = [...specials, ...Array.from({ length: 2000 }, () => Math.floor(random() * 3_000_000) + random())]
+      for (const value of values) {
+        const params = new URLSearchParams(encodeShareState({ ...base, income: value, monthlyDebts: Math.abs(value) % 80_000 }))
+        const inc = params.get('inc')
+        if (inc !== null) {
+          expect(Number(inc) % INCOME_STEP).toBe(0)
+          expect(Number(inc)).toBeGreaterThanOrEqual(INCOME_STEP)
+          expect(Number(inc)).toBeLessThanOrEqual(2_000_000)
+        }
+        const debt = Number(params.get('debt'))
+        expect(debt % DEBT_STEP).toBe(0)
+        expect(debt).toBeGreaterThanOrEqual(0)
+        expect(debt).toBeLessThanOrEqual(50_000)
+      }
+    })
+
+    it('decodes any numeric income to a multiple of 5000 and never an exact value', () => {
+      const random = lcg(7)
+      for (let i = 0; i < 2000; i++) {
+        const income = Math.floor(random() * 2_500_000) + 1
+        const decoded = decodeShareState(`inc=${income}&debt=${Math.floor(random() * 60_000)}`, defaults)
+        expect(decoded.income! % INCOME_STEP).toBe(0)
+        expect(decoded.monthlyDebts % DEBT_STEP).toBe(0)
+      }
+    })
+
+    it('is idempotent: decode(encode(decode(x))) equals decode(x)', () => {
+      const random = lcg(99)
+      for (let i = 0; i < 500; i++) {
+        const search = `inc=${Math.floor(random() * 3e6)}&debt=${Math.floor(random() * 6e4)}&rate=${(random() * 25).toFixed(3)}&dp=${Math.floor(random() * 80)}&cp=${Math.floor(random() * 80)}&mins=${Math.floor(random() * 90)}&work=80202`
+        const once = decodeShareState(search, defaults)
+        expect(decodeShareState(encodeShareState(once), defaults)).toEqual(once)
+      }
+    })
   })
 })

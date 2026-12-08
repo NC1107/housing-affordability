@@ -20,16 +20,27 @@ import PageLayout from '../layouts/PageLayout.astro'
   <h2>Share links</h2>
   <p>
     The Copy link button builds a URL from your current settings.
-    It contains your income rounded to the nearest $5,000, your monthly debts rounded to $50, loan settings, and the state or ZIP you are viewing.
-    It never contains an exact income or an address.
-    Anyone you send the link to can read those rounded values, so share it only with people you are comfortable telling.
+    It contains your income rounded to the nearest $5,000, your monthly debts rounded to $50, your filing status and filing state, whether you are buying or renting, your comfort percentage, down payment, interest rate and loan term.
+    If you set a work ZIP it also contains that ZIP and your commute time limit.
+    It contains the state or ZIP you are viewing on the map.
+    It never contains an exact income or a street address.
+    Anyone you send the link to can read these values, so share it only with people you are comfortable telling.
   </p>
 
-  <h2>Work location search</h2>
+  <h2>Map tiles</h2>
   <p>
-    If you search by a work location, the place you enter is sent to a third-party map service to find its coordinates.
-    We do not receive or store it.
-    That service handles the request under its own privacy policy.
+    The base map is loaded from OpenFreeMap (tiles.openfreemap.org).
+    When the map loads or you pan and zoom, your browser requests map tiles from that service, which receives your IP address, your browser's user agent and the area of the map you are viewing.
+    We do not send it your income, debts or any other value you enter.
+    That service handles the requests under its own privacy policy.
+  </p>
+
+  <h2>Work location</h2>
+  <p>
+    The work location search matches the ZIP code you enter against ZIP data that ships with the site, in your browser.
+    The ZIP is not sent to any map or geocoding service.
+    The site downloads a commute file named after the first three digits of your work ZIP from our own host.
+    Cloudflare therefore sees that prefix in its request logs, as it sees every page and file you load.
   </p>
 
   <h2>Analytics</h2>
@@ -57,6 +68,7 @@ import PageLayout from '../layouts/PageLayout.astro'
   <p>
     The site itself does not set cookies.
     The browser may cache map and data files to load faster.
+    Your settings are not saved between visits unless you keep a share link.
   </p>
 
   <h2>Children</h2>

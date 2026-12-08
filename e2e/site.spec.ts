@@ -1,4 +1,4 @@
-import { test, expect } from 'playwright/test'
+import { test, expect } from './fixtures'
 
 const STATIC_PAGES = ['/methodology', '/sources', '/about', '/privacy', '/terms']
 const DISCLAIMER = 'Estimates only, not financial, lending or legal advice.'
@@ -45,7 +45,7 @@ test.describe('Static pages and head', () => {
 test.describe('Shareable URL state', () => {
   test('restores income, loan settings and view from the URL', async ({ page }) => {
     await page.goto('/?inc=120000&dp=10&rate=5.75&term=15&debt=450&view=state&state=NC')
-    await expect(page.locator('input[inputmode="numeric"]').first()).toHaveValue('120,000')
+    await expect(page.getByLabel('Annual Income')).toHaveValue('120,000')
     await expect(page.locator('text=North Carolina Housing Data')).toBeVisible({ timeout: 20000 })
   })
 
@@ -59,7 +59,7 @@ test.describe('Shareable URL state', () => {
   test('copy link produces a URL with rounded values only', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     await page.goto('/')
-    const income = page.locator('input[inputmode="numeric"]').first()
+    const income = page.getByLabel('Annual Income')
     await income.fill('83210')
     await income.blur()
     await page.getByRole('button', { name: 'Copy link' }).click()

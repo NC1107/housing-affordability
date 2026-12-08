@@ -33,7 +33,7 @@ test.describe('Metro pages', () => {
 
     await cta.click()
     await expect(page.getByLabel('Annual Income')).toHaveValue(/\d/, { timeout: 20000 })
-    await expect(page.locator('text=Colorado Housing Data')).toBeVisible({ timeout: 20000 })
+    await expect(page.getByRole('heading', { name: 'Colorado', level: 2 })).toBeVisible({ timeout: 20000 })
   })
 
   test('metro pages are in the sitemap', async ({ request }) => {

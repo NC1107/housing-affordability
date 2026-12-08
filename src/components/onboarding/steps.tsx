@@ -186,7 +186,7 @@ export function WorkStep({ workZip, minutes, onZip, onMinutes, status }: WorkSte
 function Row({ label, tip, children }: { label: string; tip?: ReactNode; children: ReactNode }) {
   return (
     <div className="rounded-lg border border-gray-200 p-3">
-      <dt className="flex items-center gap-1 text-xs text-gray-700">{label}{tip}</dt>
+      <dt className="text-xs text-gray-700">{label}{tip && <span className="ml-1 inline-flex align-middle">{tip}</span>}</dt>
       <dd className="text-lg font-semibold text-gray-900">{children}</dd>
     </div>
   )
@@ -234,7 +234,9 @@ export function StandingStep({ standing, inputs, workZip, minutes, loading, note
       {!loading && standing.areas.length > 0 && (
         <section aria-labelledby="onb-areas-title">
           <h3 id="onb-areas-title" className="mb-1 text-sm font-semibold text-gray-900">
-            {standing.areasBasis === 'commute' ? 'Closest affordable areas to work' : 'Most home within your comfortable budget'}
+            {standing.areasBasis === 'commute'
+              ? 'Closest affordable areas to work'
+              : `Most home within your comfortable budget${standing.areasState ? ` in ${stateName(standing.areasState)}` : ''}`}
           </h3>
           <ol className="grid gap-1 text-sm text-gray-900">
             {standing.areas.map((area) => (

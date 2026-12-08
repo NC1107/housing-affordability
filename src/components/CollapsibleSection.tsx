@@ -24,9 +24,8 @@ export default function CollapsibleSection({
         onClick={() => setExpanded(!expanded)}
         aria-expanded={expanded}
         aria-controls={panelId}
-        aria-label={`Toggle ${title} section`}
         className="w-full flex items-center justify-between text-sm font-semibold
-                   text-gray-700 hover:text-gray-900 py-2 md:py-1 group"
+                   text-gray-700 hover:text-gray-900 py-2 md:py-1 min-h-6 pointer-coarse:min-h-11 group"
       >
         <span className="flex items-center gap-2">
           {title}
@@ -40,6 +39,7 @@ export default function CollapsibleSection({
         <span
           className="text-gray-500 group-hover:text-gray-700
                     transition-transform duration-200"
+          aria-hidden="true"
           style={{ transform: expanded ? 'rotate(0deg)' : 'rotate(-90deg)' }}
         >
           &#9662;
@@ -50,7 +50,7 @@ export default function CollapsibleSection({
       )}
       <div
         id={panelId}
-        aria-hidden={!expanded}
+        {...(expanded ? {} : ({ inert: '' } as Record<string, string>))}
         className={`overflow-hidden transition-all duration-200 ease-in-out
                     ${expanded ? 'max-h-[2000px] opacity-100 mt-2' : 'max-h-0 opacity-0 mt-0'}`}
       >

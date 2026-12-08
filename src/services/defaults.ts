@@ -1,7 +1,7 @@
 import type { AffordabilityInputs } from '../types'
 
 export const DEFAULT_AFFORDABILITY: AffordabilityInputs = {
-  annualIncome: 47000,
+  annualIncome: null,
   filingStatus: 'single',
   residenceState: null,
   tenure: 'buy',

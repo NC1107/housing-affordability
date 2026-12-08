@@ -37,8 +37,11 @@ function isUnexpectedExternal(url: URL): boolean {
   return isWeb && !isLocal && !ALLOWED_EXTERNAL_HOSTS.has(url.hostname)
 }
 
-export const test = base.extend({
-  page: async ({ page }, use) => {
+export const test = base.extend<{ onboardingSeen: boolean }>({
+  // Most specs are about the tool, so they start as a returning visitor; the onboarding spec turns this off.
+  onboardingSeen: [true, { option: true }],
+  page: async ({ page, onboardingSeen }, use) => {
+    if (onboardingSeen) await page.addInitScript(() => window.localStorage.setItem('affordzip:onboarding-done', '1'))
     const blockedHosts: string[] = []
     await page.route(isUnexpectedExternal, (route) => {
       blockedHosts.push(new URL(route.request().url()).hostname)

@@ -134,6 +134,21 @@ describe('computeStanding', () => {
       expect(computeStanding(makeInputs(), sameCity)!.areas).toHaveLength(1)
     })
 
+    it('limits the areas to the chosen state when there is no work ZIP', () => {
+      const ohio = ENTRIES.slice(0, 6).map((e, i) => ({ ...e, zip: String(44000 + i), name: `Ohio Town ${i}, OH`, state: 'OH' }))
+      const standing = computeStanding(makeInputs({ residenceState: 'OH' }), [...ENTRIES, ...ohio])!
+      expect(standing.areasState).toBe('OH')
+      expect(standing.areas.length).toBeGreaterThan(0)
+      for (const area of standing.areas) expect(area.state).toBe('OH')
+    })
+
+    it('falls back to the whole country when no state is chosen or the state has no ZIPs', () => {
+      expect(computeStanding(makeInputs({ residenceState: null }), ENTRIES)!.areasState).toBeNull()
+      const standing = computeStanding(makeInputs({ residenceState: 'OH' }), ENTRIES)!
+      expect(standing.areasState).toBeNull()
+      expect(standing.areas).toHaveLength(3)
+    })
+
     it('ranks by drive time when there is a commute', () => {
       const times = Object.fromEntries(ENTRIES.map((e, i) => [e.zip, 50 - i * 4]))
       const standing = computeStanding(makeInputs(), ENTRIES, { commuteTimes: times, maxMinutes: 60 })!

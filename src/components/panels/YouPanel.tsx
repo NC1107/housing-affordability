@@ -1,0 +1,219 @@
+import { useState } from 'react'
+import type { AffordabilityInputs, WorkLocation } from '../../types'
+import type { HousingBudget } from '../../services/budget'
+import type { LocalCosts } from '../../services/localCosts'
+import { STATE_CODES, type FilingStatus, type StateCode } from '../../services/tax'
+import { formatCurrency } from '../../utils/format'
+import { stateName } from '../../utils/stateNames'
+import { FIELD_CLASS, MoneyField, NumberField } from '../form/fields'
+import AdvancedFields from '../form/AdvancedFields'
+import IncomeField from '../form/IncomeField'
+import LoanFields from '../form/LoanFields'
+import Controls from '../Controls'
+import InfoTip from '../InfoTip'
+import SearchBar from '../SearchBar'
+import ZipField from '../ZipField'
+
+const FILING_OPTIONS: { value: FilingStatus; label: string }[] = [
+  { value: 'single', label: 'Single' },
+  { value: 'married_joint', label: 'Married filing jointly' },
+  { value: 'head_of_household', label: 'Head of household' },
+]
+
+export interface YouPanelProps {
+  userInputs: AffordabilityInputs
+  /** Inputs with the state of residence resolved from the open state or work ZIP. */
+  formInputs: AffordabilityInputs
+  autoStateSource: string | null
+  maxPrice: number | null
+  local: LocalCosts
+  budget: HousingBudget | null
+  onInputsChange: (patch: Partial<AffordabilityInputs>) => void
+  workLocation: WorkLocation | null
+  onWorkZipSubmit: (zip: string) => Promise<string | null>
+  onWorkZipClear: () => void
+  commuteMinutes: number
+  onCommuteMinutes: (minutes: number) => void
+  commuteLoading: boolean
+  commuteMessage: string | null
+  reachableCount: number | null
+  commuteAvailable: boolean
+  currentZip: string | null
+  onCurrentZip: (zip: string | null) => void
+  /** Reopens the guided setup; omitted where another control already offers it. */
+  onStartGuidedSetup?: () => void
+}
+
+export function GuidedSetupButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="ctl w-full rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-blue-700 hover:bg-gray-50">
+      Start guided setup
+    </button>
+  )
+}
+
+function Segmented<T extends string | number>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void }) {
+  const labelId = `seg-${label.replace(/\W+/g, '-').toLowerCase()}`
+  return (
+    <div>
+      <span id={labelId} className="mb-1 block text-xs font-medium text-gray-700">{label}</span>
+      <div role="group" aria-labelledby={labelId} className="flex overflow-hidden rounded-lg border border-gray-300">
+        {options.map((option, i) => (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={value === option.value}
+            onClick={() => onChange(option.value)}
+            className={`ctl flex-1 px-3 text-sm font-medium transition-colors ${i > 0 ? 'border-l border-gray-300' : ''}
+              ${value === option.value ? 'bg-blue-600 text-on-accent' : 'bg-white text-gray-800 hover:bg-gray-50'}`}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+export function TakeHomeCard({ budget }: { budget: HousingBudget | null }) {
+  const [open, setOpen] = useState(false)
+  if (!budget) {
+    return (
+      <div data-testid="take-home" className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">
+        Estimated take-home appears once you enter an income.
+      </div>
+    )
+  }
+  const { takeHome } = budget
+  const payroll = takeHome.socialSecurity + takeHome.medicare + takeHome.additionalMedicare
+  return (
+    <div data-testid="take-home" className="rounded-xl border border-gray-200 bg-gray-50 p-3 shadow-sm">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="flex items-center gap-1 text-sm font-medium text-gray-800">
+          Est. take-home
+          <InfoTip label="About the take-home estimate">
+            {Math.round(takeHome.effectiveRate * 100)}% of gross goes to tax.
+            {!budget.stateTaxIncluded && ' Pick a state, set a work ZIP or open a state to include state tax.'}
+            {' '}Local taxes, credits and deductions are not modeled.
+          </InfoTip>
+        </span>
+        <span className="text-lg font-semibold text-gray-900">{formatCurrency(takeHome.takeHomeMonthly)}/mo</span>
+      </div>
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        className="touch-target mt-1 inline-flex items-center gap-1 rounded text-xs font-medium text-blue-700 hover:text-blue-900"
+      >
+        {open ? 'Hide' : 'Show'} tax breakdown
+        <span aria-hidden="true">{open ? '▲' : '▼'}</span>
+      </button>
+      {open && (
+        <dl className="mt-1 space-y-0.5 text-xs text-gray-700">
+          {([
+            ['Federal income tax', `${formatCurrency(takeHome.federal)}/yr`],
+            ['Social Security and Medicare', `${formatCurrency(payroll)}/yr`],
+            ['State income tax', budget.stateTaxIncluded ? `${formatCurrency(takeHome.state)}/yr` : 'not included'],
+          ] as const).map(([term, value]) => (
+            <div key={term} className="flex justify-between">
+              <dt>{term}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </div>
+  )
+}
+
+export default function YouPanel(props: YouPanelProps) {
+  const { userInputs: inputs, formInputs, autoStateSource, maxPrice, local, onInputsChange: onChange } = props
+  const [advanced, setAdvanced] = useState(false)
+  const isRent = inputs.tenure === 'rent'
+
+  return (
+    <div className="space-y-4">
+      {props.onStartGuidedSetup && <GuidedSetupButton onClick={props.onStartGuidedSetup} />}
+      <IncomeField value={inputs.annualIncome} onCommit={(annualIncome) => onChange({ annualIncome })} />
+
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label htmlFor="filing-status" className="mb-1 block text-xs font-medium text-gray-700">Filing status</label>
+          <select id="filing-status" value={inputs.filingStatus} onChange={(e) => onChange({ filingStatus: e.target.value as FilingStatus })} className={FIELD_CLASS}>
+            {FILING_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="residence-state" className="mb-1 block text-xs font-medium text-gray-700">State of residence</label>
+          <select
+            id="residence-state"
+            value={inputs.residenceState ?? ''}
+            onChange={(e) => onChange({ residenceState: (e.target.value || null) as StateCode | null })}
+            className={FIELD_CLASS}
+          >
+            <option value="">{autoStateSource ? `Auto (${autoStateSource})` : 'Auto'}</option>
+            {STATE_CODES.map((code) => <option key={code} value={code}>{stateName(code)}</option>)}
+          </select>
+        </div>
+      </div>
+
+      <Segmented
+        label="Looking to"
+        value={inputs.tenure}
+        options={[{ value: 'buy', label: 'Buy' }, { value: 'rent', label: 'Rent' }]}
+        onChange={(tenure) => onChange({ tenure })}
+      />
+
+      {!isRent && <LoanFields inputs={inputs} referencePrice={maxPrice} onChange={onChange} />}
+
+      <MoneyField
+        label="Current rent (optional)"
+        value={inputs.currentRent}
+        onCommit={(currentRent) => onChange({ currentRent })}
+        placeholder="e.g. 1,800"
+      />
+
+      <NumberField
+        label="Monthly debts (car, student loans, etc.)"
+        value={inputs.monthlyDebts}
+        onCommit={(monthlyDebts) => onChange({ monthlyDebts })}
+        min={0} max={20000} step={50} fallback={0} prefix="$"
+      />
+
+      {props.commuteAvailable && (
+        <>
+          <SearchBar workLocation={props.workLocation} onWorkZipSubmit={props.onWorkZipSubmit} onWorkZipClear={props.onWorkZipClear} />
+          {props.workLocation && (
+            <Controls
+              minutes={props.commuteMinutes}
+              onMinutesChange={props.onCommuteMinutes}
+              loading={props.commuteLoading}
+              message={props.commuteMessage}
+              reachableCount={props.reachableCount}
+            />
+          )}
+        </>
+      )}
+
+      <ZipField id="current-zip" label="My current ZIP" value={props.currentZip} onCommit={props.onCurrentZip} />
+
+      <div>
+        <button
+          type="button"
+          onClick={() => setAdvanced(!advanced)}
+          aria-expanded={advanced}
+          aria-controls="advanced-settings"
+          className="touch-target inline-flex items-center gap-1 rounded text-sm font-medium text-blue-700 hover:text-blue-900"
+        >
+          {advanced ? 'Hide' : 'Show'} Advanced Settings
+          <span aria-hidden="true">{advanced ? '▲' : '▼'}</span>
+        </button>
+        {advanced && (
+          <div className="mt-2">
+            <AdvancedFields inputs={inputs} effectiveInputs={formInputs} local={local} onChange={onChange} />
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

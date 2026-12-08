@@ -14,13 +14,13 @@ const { compact = false, dataNote = null, wide = false, rail = false } = Astro.p
 <footer
   class:list={[
     'border-t border-gray-200 bg-white text-gray-600',
-    compact ? 'px-3 py-1.5 text-[11px] leading-4' : 'px-4 py-8 text-sm',
+    compact ? 'px-3 py-1 text-xs leading-5 max-md:hidden' : 'px-4 py-8 text-sm',
   ]}
 >
   <div
     class:list={[
       compact
-        ? 'flex flex-col gap-x-4 gap-y-0.5 md:flex-row md:items-center md:justify-between'
+        ? 'flex flex-col gap-x-4 gap-y-0.5 lg:flex-row lg:items-center lg:justify-between'
         : ['mx-auto space-y-3', rail ? 'max-w-[90rem]' : wide ? 'max-w-4xl' : 'max-w-3xl'],
     ]}
   >
@@ -30,7 +30,7 @@ const { compact = false, dataNote = null, wide = false, rail = false } = Astro.p
     </div>
     <nav aria-label="Site" class:list={['flex flex-wrap gap-x-4 gap-y-0.5']}>
       {FOOTER_LINKS.map((link) => (
-        <a href={link.href} class="underline-offset-2 hover:underline hover:text-gray-900">{link.label}</a>
+        <a href={link.href} class="inline-flex min-h-6 items-center underline-offset-2 hover:underline hover:text-gray-900">{link.label}</a>
       ))}
     </nav>
     {!compact && (

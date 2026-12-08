@@ -9,7 +9,7 @@ test.describe('Map rendering', () => {
     page.on('console', (msg) => ['error', 'warning'].includes(msg.type()) && errors.push(msg.text()))
 
     await page.goto('/?inc=150000&view=state&state=CO')
-    await expect(page.getByText('Colorado Housing Data')).toBeVisible({ timeout: 20000 })
+    await expect(page.getByRole('heading', { name: 'Colorado', level: 2 })).toBeVisible({ timeout: 20000 })
     await expect(map(page)).toHaveAttribute('data-view', 'zip-polygons', { timeout: 20000 })
 
     const box = (await map(page).boundingBox())!

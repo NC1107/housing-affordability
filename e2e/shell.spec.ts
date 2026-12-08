@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures'
+import { openFullTable, verdictCounts } from './helpers'
 
 const map = (page: import('playwright/test').Page) => page.getByTestId('map')
 
@@ -23,7 +24,7 @@ test.describe('Share-link privacy', () => {
     })
     await page.goto('/?inc=120000&dp=10&view=state&state=NC')
     await expect(page.getByLabel('Annual Income')).toHaveValue('120,000')
-    await expect(page.getByText('North Carolina Housing Data')).toBeVisible({ timeout: 20000 })
+    await expect(page.getByRole('heading', { name: 'North Carolina', level: 2 })).toBeVisible({ timeout: 20000 })
     expect(page.url()).not.toContain('?')
     const seen = await page.evaluate(() => (window as unknown as { __thirdPartySaw: string }).__thirdPartySaw)
     expect(seen).toBeTruthy()
@@ -54,7 +55,9 @@ test.describe('Income input', () => {
     await income.fill('60000')
     await income.blur()
     await expect(page.getByRole('alert').filter({ hasText: '$10,000,000' })).toHaveCount(0)
-    await expect(page.getByText('Monthly gross:')).toContainText('$5,000')
+    const tip = page.getByRole('button', { name: 'About your monthly gross income' })
+    await tip.focus()
+    await expect(page.getByRole('tooltip').filter({ hasText: 'Monthly gross' })).toContainText('$5,000')
   })
 
   test('shows a map message when nothing fits the budget', async ({ page }) => {
@@ -93,16 +96,19 @@ test.describe('Renting', () => {
 
 test.describe('First load and tables', () => {
   test('shows the state map and a ranking of states without any action', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('/?inc=85000')
     await expect(map(page)).toHaveAttribute('data-view', 'choropleth', { timeout: 20000 })
-    await expect(page.getByText('National Housing Data')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'United States', level: 2 })).toBeVisible()
+    await page.getByRole('tab', { name: 'ZIPs' }).click()
     const rows = page.getByRole('table', { name: /States ranked/ }).locator('tbody tr')
+    await expect(rows.first()).toBeVisible()
     expect(await rows.count()).toBeLessThan(60)
   })
 
   test('a state table shows 100 rows and loads more on request', async ({ page }) => {
     await page.goto('/?inc=150000&view=state&state=TX')
-    const rows = page.getByRole('table', { name: 'Housing data by ZIP code' }).locator('tbody tr')
+    await page.getByRole('tab', { name: 'ZIPs' }).click()
+    const rows = page.getByRole('list', { name: 'ZIP codes' }).getByRole('listitem')
     await expect(rows.first()).toBeVisible({ timeout: 20000 })
     expect(await rows.count()).toBe(100)
     await page.getByRole('button', { name: /Show 100 more/ }).click()
@@ -111,10 +117,13 @@ test.describe('First load and tables', () => {
 
   test('the state card, summary and table agree on the number of ZIPs with data', async ({ page }) => {
     await page.goto('/?inc=150000&view=state&state=CO')
-    const card = page.getByTestId('state-card')
-    await expect(card).toContainText('ZIPs with home value data', { timeout: 20000 })
-    const withData = ((await card.textContent()) ?? '').match(/of ([\d,]+) ZIPs with/)![1]
-    await expect(page.getByText('Data Coverage').locator('..')).toContainText(`${withData}/`)
+    await expect(page.getByTestId('verdict')).toContainText('ZIPs in Colorado', { timeout: 20000 })
+    const { total } = await verdictCounts(page)
+    await page.getByRole('button', { name: /^Area details/ }).click()
+    await expect(page.getByText('Data Coverage').locator('..')).toContainText(`${total.toLocaleString('en-US')}/`)
+    await page.getByRole('tab', { name: 'ZIPs' }).click()
+    const dialog = await openFullTable(page)
+    await expect(dialog.getByTestId('full-table-count')).toContainText(/ZIPs/)
   })
 
   test('the breadcrumb chip returns to all states', async ({ page }) => {
@@ -134,7 +143,8 @@ test.describe('First load and tables', () => {
 
 test.describe('Table modal', () => {
   test('is an accessible dialog that returns focus to the opener', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('/?inc=85000')
+    await page.getByRole('tab', { name: 'ZIPs' }).click()
     const expand = page.getByRole('button', { name: 'Expand View' })
     await expect(expand).toBeVisible({ timeout: 20000 })
     await expand.click()

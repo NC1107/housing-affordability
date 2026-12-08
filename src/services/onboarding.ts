@@ -82,6 +82,8 @@ export interface Standing {
   shares: TierShares | null
   /** What the top areas are ranked by. */
   areasBasis: 'commute' | 'fit'
+  /** The state the top areas are limited to when there is no commute and the visitor chose a state; otherwise null. */
+  areasState: string | null
   areas: StandingArea[]
   scopedToCommute: boolean
   whatChanges: WhatChanges | null
@@ -91,6 +93,8 @@ export interface StandingScope {
   /** Drive minutes from the work ZIP; null shows every ZIP. */
   commuteTimes: Readonly<Record<string, number>> | null
   maxMinutes: number
+  /** The tool's own local tax and insurance for the visitor's place, so this summary quotes the same prices as the panel behind it. */
+  local?: Partial<LocalCosts>
 }
 
 const EVERYWHERE: StandingScope = { commuteTimes: null, maxMinutes: 0 }
@@ -236,7 +240,10 @@ export function computeStanding(
   const inScope = scopeEntries(entries, scope)
   const counts = countTiers(inScope, inputs)
   const renting = inputs.tenure === 'rent'
-  const local = typicalLocalCosts(inScope)
+  const local = scope.local ?? typicalLocalCosts(inScope)
+  // Without a work ZIP, a visitor who named a state wants options there, not the priciest ZIPs in the country.
+  const areasState = scope.commuteTimes ? null : inputs.residenceState
+  const areaPool = areasState ? inScope.filter((entry) => entry.state === areasState) : inScope
   const comfortable = renting ? budget.comfortableMonthly : calculateComfortablePrice(inputs, local)
   const lenderMax = renting ? budget.lenderMaxMonthly : calculateMaxHomePrice(inputs, local)
   return {
@@ -249,7 +256,8 @@ export function computeStanding(
     counts,
     shares: toShares(counts),
     areasBasis: scope.commuteTimes ? 'commute' : 'fit',
-    areas: pickTopAreas(inScope, inputs, scope.commuteTimes),
+    areasState: areasState && areaPool.length > 0 ? areasState : null,
+    areas: pickTopAreas(areaPool.length > 0 ? areaPool : inScope, inputs, scope.commuteTimes),
     scopedToCommute: scope.commuteTimes !== null,
     whatChanges: findWhatChanges(inputs, inScope, counts.affordable),
   }

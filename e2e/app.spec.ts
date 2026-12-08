@@ -1,28 +1,23 @@
 import { test, expect } from './fixtures'
 import type { Page } from 'playwright/test'
+import { INCOME_LABEL, mapOf as map, openFullTable, openTakeHomeBreakdown, setWorkZip, takeHomeMonthly, typeIncome } from './helpers'
 
 const COMMUTE_NOTE = "Estimated from OpenStreetMap routing without traffic. Times run longer than mapping apps' no-traffic estimates and shorter than rush hour."
 
-async function runIncomeSearch(page: Page) {
-  await page.getByRole('button', { name: /search by income/i }).click()
-  await expect(page.getByText('National Housing Data')).toBeVisible({ timeout: 20000 })
-  await expect(page.getByText('Data Coverage')).toBeVisible({ timeout: 20000 })
+async function runIncomeSearch(page: Page, income = '75000') {
+  await typeIncome(page, income)
+  await expect(page.getByTestId('verdict')).toContainText('ZIPs', { timeout: 20000 })
+  await expect(page.getByRole('heading', { name: 'United States', level: 2 })).toBeVisible()
 }
-
-async function setWorkZip(page: Page, zip: string) {
-  await page.getByLabel(/Work ZIP code/).fill(zip)
-  await page.getByRole('button', { name: 'Set', exact: true }).click()
-}
-
-const map = (page: Page) => page.getByTestId('map')
 
 test.describe('App loads and renders', () => {
   test('shows header and search controls', async ({ page }) => {
     await page.goto('/')
     await expect(page.locator('h1')).toHaveText('AffordZip')
-    await expect(page.getByText('Enter your income to see which ZIPs fit your budget.')).toBeVisible()
+    await expect(page.getByText('Enter your annual income to see which ZIPs fit your budget.')).toBeVisible({ timeout: 20000 })
     await expect(page.getByLabel(/Work ZIP code/)).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Search by Income' })).toBeVisible()
+    await expect(page.getByLabel(INCOME_LABEL)).toHaveValue('')
+    await expect(page.getByRole('button', { name: 'Start guided setup' })).toBeVisible()
   })
 
   test('renders a MapLibre map with OpenFreeMap attribution', async ({ page }) => {
@@ -64,6 +59,7 @@ test.describe('Income search flow', () => {
     await runIncomeSearch(page)
     await expect(map(page)).toHaveAttribute('data-view', 'choropleth')
     await expect(page.getByRole('region', { name: 'Map legend' })).toContainText('Share of ZIPs affordable or stretch')
+    await page.getByRole('button', { name: /^Area details/ }).click()
     await expect(page.getByText('ZIP Codes', { exact: true })).toBeVisible()
     await expect(page.getByText('Median Home Value', { exact: true })).toBeVisible()
     await expect(page.getByText('Median Rent', { exact: true })).toBeVisible()
@@ -72,29 +68,30 @@ test.describe('Income search flow', () => {
   test('shows all summary cards including both budgets', async ({ page }) => {
     await page.goto('/')
     await runIncomeSearch(page)
-    await expect(page.getByText('Data Coverage')).toBeVisible()
-    await expect(page.getByText('Affordable ZIPs')).toBeVisible()
+    await expect(page.getByText('Affordable or stretch ZIPs', { exact: true })).toBeVisible()
     await expect(page.getByText('Lender max (43% DTI)', { exact: true })).toBeVisible()
     await expect(page.getByText('Comfortable Price', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: /^Area details/ }).click()
+    await expect(page.getByText('Data Coverage')).toBeVisible()
   })
 
   test('drilling into a state shows ZIP polygons, the legend and a ZIP info box', async ({ page }) => {
     await page.goto('/?inc=150000&view=zip&state=CO&zip=80202')
-    await expect(page.getByText('Colorado Housing Data')).toBeVisible({ timeout: 20000 })
     await expect(map(page)).toHaveAttribute('data-view', 'zip-polygons', { timeout: 20000 })
     expect(Number(await map(page).getAttribute('data-polygon-count'))).toBeGreaterThan(300)
     const legend = page.getByRole('region', { name: 'Map legend' })
+    await legend.getByRole('button').click()
     await expect(legend).toContainText('Affordable')
     await expect(legend).toContainText('within 30% of take-home')
     await expect(legend).toContainText('lender max')
-    await expect(page.getByRole('dialog')).toContainText('80202')
-    await page.getByRole('button', { name: 'Close ZIP info' }).click()
-    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page.getByTestId('zip-detail')).toContainText('80202')
+    await page.getByRole('button', { name: /^Back to/ }).click()
+    await expect(page.getByTestId('zip-detail')).toHaveCount(0)
   })
 
   test('back to all states returns to the choropleth', async ({ page }) => {
     await page.goto('/?inc=150000&view=state&state=CO')
-    await expect(page.getByText('Colorado Housing Data')).toBeVisible({ timeout: 20000 })
+    await expect(page.getByRole('heading', { name: 'Colorado', level: 2 })).toBeVisible({ timeout: 20000 })
     await page.getByRole('button', { name: /All states/ }).click()
     await expect(map(page)).toHaveAttribute('data-view', 'choropleth')
   })
@@ -103,40 +100,38 @@ test.describe('Income search flow', () => {
 test.describe('Affordability form and take-home pay', () => {
   test('can change annual income', async ({ page }) => {
     await page.goto('/')
-    const income = page.getByLabel('Annual Income')
-    await income.fill('75000')
-    await income.blur()
+    const income = await typeIncome(page, '75000')
     await expect(income).toHaveValue('75,000')
-    await expect(page.getByText('Monthly gross:')).toBeVisible()
+    const tip = page.getByRole('button', { name: 'About your monthly gross income' })
+    await tip.focus()
+    await expect(page.getByRole('tooltip').filter({ hasText: 'Monthly gross: $6,250' })).toBeVisible()
   })
 
   test('shows estimated take-home with state tax not included until a state is known', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('/?inc=100000')
     const takeHome = page.getByTestId('take-home')
-    await expect(takeHome).toContainText('Estimated take-home')
+    await expect(takeHome).toContainText('Est. take-home')
+    await openTakeHomeBreakdown(page)
     await expect(takeHome).toContainText('State income tax')
     await expect(takeHome).toContainText('not included')
   })
 
   test('picking a state of residence adds state income tax and lowers take-home', async ({ page }) => {
-    await page.goto('/')
-    const monthly = async () =>
-      Number(((await page.getByTestId('take-home').locator('.font-semibold').first().textContent()) ?? '').replace(/[^0-9]/g, ''))
-    const before = await monthly()
+    await page.goto('/?inc=100000')
+    const before = await takeHomeMonthly(page)
     await page.getByLabel('State of residence').selectOption('CA')
+    await openTakeHomeBreakdown(page)
     await expect(page.getByTestId('take-home')).not.toContainText('not included')
-    expect(await monthly()).toBeLessThan(before)
+    expect(await takeHomeMonthly(page)).toBeLessThan(before)
   })
 
   test('filing status changes take-home pay', async ({ page }) => {
     await page.goto('/')
-    const monthly = async () =>
-      Number(((await page.getByTestId('take-home').locator('.font-semibold').first().textContent()) ?? '').replace(/[^0-9]/g, ''))
-    await page.getByLabel('Annual Income').fill('150000')
-    await page.getByLabel('Annual Income').blur()
-    const single = await monthly()
+    await typeIncome(page, '150000')
+    await expect.poll(() => takeHomeMonthly(page)).toBeGreaterThan(0)
+    const single = await takeHomeMonthly(page)
     await page.getByLabel('Filing status').selectOption('married_joint')
-    expect(await monthly()).toBeGreaterThan(single)
+    await expect.poll(() => takeHomeMonthly(page)).toBeGreaterThan(single)
   })
 
   test('advanced settings expose the comfortable budget percentage', async ({ page }) => {
@@ -152,21 +147,23 @@ test.describe('Affordability form and take-home pay', () => {
   test('renting switches the results and the legend to rent', async ({ page }) => {
     await page.goto('/')
     await page.getByRole('button', { name: 'Rent', exact: true }).click()
-    await expect(page.getByTestId('rent-results')).toContainText('Comfortable rent')
     await runIncomeSearch(page)
+    await page.getByRole('button', { name: /^Budget details/ }).click()
+    await expect(page.getByTestId('rent-results')).toContainText('Comfortable rent')
     await expect(page.getByText('Comfortable Rent', { exact: true })).toBeVisible()
     await expect(page.getByText('Lender max (43% DTI)', { exact: true })).toBeVisible()
   })
 
   test('a lower comfort percentage cannot raise the affordable count', async ({ page }) => {
     await page.goto('/?inc=150000&view=state&state=CO')
-    const card = page.getByText('Affordable ZIPs', { exact: true }).locator('..')
-    await expect(card).toBeVisible({ timeout: 20000 })
-    const count = async () => Number(((await card.locator('.text-lg').textContent()) ?? '').split('/')[0])
-    const before = await count()
+    await expect(page.getByTestId('verdict')).toContainText('ZIPs', { timeout: 20000 })
+    const affordable = async () =>
+      Number(((await page.getByRole('list', { name: 'ZIPs by tier' }).getByRole('listitem').first().textContent()) ?? '').replace(/\D/g, ''))
+    await expect.poll(affordable, { timeout: 20000 }).toBeGreaterThan(0)
+    const before = await affordable()
     await page.getByRole('button', { name: /Advanced Settings/i }).click()
     await page.getByLabel('Comfortable housing budget').fill('15')
-    await expect.poll(count).toBeLessThan(before)
+    await expect.poll(affordable).toBeLessThan(before)
   })
 })
 
@@ -174,41 +171,46 @@ test.describe('Housing data table', () => {
   test('table and expand button appear after income search', async ({ page }) => {
     await page.goto('/')
     await runIncomeSearch(page)
-    await expect(page.getByText('Expand View')).toBeVisible()
+    await page.getByRole('tab', { name: 'ZIPs' }).click()
+    await expect(page.getByRole('button', { name: 'Expand View' })).toBeVisible()
+    await expect(page.getByRole('table', { name: /States ranked/ })).toBeVisible()
   })
 
   test('table modal opens on expand click', async ({ page }) => {
     await page.goto('/')
     await runIncomeSearch(page)
-    await page.getByText('Expand View').click()
+    await openFullTable(page)
     await expect(page.getByRole('heading', { name: /Full View/ })).toBeVisible()
   })
 })
 
-test.describe('Mobile filters sheet', () => {
+test.describe('Mobile bottom sheet', () => {
   test.beforeEach(async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.setViewportSize({ width: 375, height: 667 })
   })
 
-  const sheet = (page: Page) => page.getByRole('complementary', { name: 'Search and filters' })
+  const sheet = (page: Page) => page.getByRole('region', { name: 'Results panel' })
+  const handle = (page: Page) => sheet(page).getByRole('button', { name: /results panel/i })
 
   test('shows a title bar and opens and closes the bottom sheet', async ({ page }) => {
     await page.goto('/')
     await expect(page.getByText('AffordZip', { exact: true }).first()).toBeVisible()
-    await expect(sheet(page)).not.toBeInViewport()
-    await page.getByRole('button', { name: 'Open filters' }).click()
-    await expect(sheet(page)).toBeInViewport()
-    await expect(page.getByLabel('Annual Income')).toBeVisible()
-    await page.mouse.click(187, 40)
-    await expect(sheet(page)).not.toBeInViewport()
+    await expect(sheet(page)).toHaveAttribute('data-snap', 'peek')
+    await expect(page.getByLabel(INCOME_LABEL)).toBeHidden()
+    await handle(page).click()
+    await expect(sheet(page)).toHaveAttribute('data-snap', 'half')
+    await expect(page.getByLabel(INCOME_LABEL)).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(sheet(page)).toHaveAttribute('data-snap', 'peek')
   })
 
-  test('the sheet closes after an income search and the map shows the states', async ({ page }) => {
+  test('typing an income updates the peek line and the map shows the states', async ({ page }) => {
     await page.goto('/')
-    await page.getByRole('button', { name: 'Open filters' }).click()
-    await page.getByRole('button', { name: 'Search by Income' }).click()
-    await expect(sheet(page)).not.toBeInViewport()
+    await handle(page).click()
+    await typeIncome(page, '75000')
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('sheet-peek')).toContainText('$75,000', { timeout: 20000 })
     await expect(map(page)).toHaveAttribute('data-view', 'choropleth', { timeout: 20000 })
   })
 })
@@ -230,15 +232,19 @@ test.describe('Work ZIP and commute filter', () => {
   })
 
   test('filters to ZIPs within the default 45 minute off-peak drive', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('/?inc=100000')
     await setWorkZip(page, '80202')
     await expect(page.getByTestId('commute-count')).toContainText('with data within a 45 minute drive', { timeout: 20000 })
-    await expect(page.getByText(COMMUTE_NOTE)).toBeVisible()
-    await expect(page.getByText('Commute Zone Housing Data')).toBeVisible()
+    await page.getByRole('button', { name: 'About the drive time' }).hover()
+    await expect(page.getByRole('tooltip').filter({ hasText: COMMUTE_NOTE })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Commute zone', level: 2 })).toBeVisible()
     await expect(map(page)).toHaveAttribute('data-view', 'zip-polygons', { timeout: 20000 })
     expect(Number(await map(page).getAttribute('data-reach-count'))).toBeGreaterThan(10)
-    await expect(page.getByRole('columnheader', { name: /Drive/ })).toBeVisible()
-    await expect(page.getByRole('region', { name: 'Map legend' })).toContainText('Within drive time')
+    const legend = page.getByRole('region', { name: 'Map legend' })
+    await legend.getByRole('button').click()
+    await expect(legend).toContainText('Within drive time')
+    await page.getByRole('tab', { name: 'ZIPs' }).click()
+    await expect(page.getByRole('list', { name: 'ZIP codes' }).getByRole('listitem').first()).toContainText(/\d+ min/)
   })
 
   test('the slider narrows and widens the reachable set', async ({ page }) => {
@@ -264,7 +270,7 @@ test.describe('Work ZIP and commute filter', () => {
     await expect(page.getByTestId('commute-message')).toContainText('Commute times are not available for work ZIP 10001 yet', { timeout: 20000 })
     await expect(page.getByTestId('commute-count')).toHaveCount(0)
     await expect(map(page)).toHaveAttribute('data-view', 'zip-polygons', { timeout: 20000 })
-    await expect(page.getByText('New York Housing Data')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'New York', level: 2 })).toBeVisible()
   })
 
   test('an open state, not the work ZIP, defaults the state of residence', async ({ page }) => {
@@ -286,9 +292,9 @@ test.describe('Work ZIP and commute filter', () => {
 
   test('sets the work ZIP from the ZIP info box', async ({ page }) => {
     await page.goto('/?inc=150000&view=zip&state=CO&zip=80203')
-    const dialog = page.getByRole('dialog')
-    await expect(dialog).toContainText('80203', { timeout: 20000 })
-    await dialog.getByRole('button', { name: 'Use as my work location' }).click()
+    const detail = page.getByTestId('zip-detail')
+    await expect(detail).toContainText('80203', { timeout: 20000 })
+    await detail.getByRole('button', { name: 'Use as my work location' }).click()
     await expect(page.getByTestId('commute-count')).toBeVisible({ timeout: 20000 })
     await expect(page.getByLabel(/Work ZIP code/)).toHaveValue('80203')
   })
@@ -296,12 +302,11 @@ test.describe('Work ZIP and commute filter', () => {
   test('share links carry the work ZIP and minutes but no income or address', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     await page.goto('/')
-    await page.getByLabel('Annual Income').fill('83210')
-    await page.getByLabel('Annual Income').blur()
+    await typeIncome(page, '83210')
     await setWorkZip(page, '80202')
     await expect(page.getByTestId('commute-count')).toBeVisible({ timeout: 20000 })
     await page.getByLabel(/Estimated drive time to work/).fill('35')
-    await page.getByRole('button', { name: 'Copy link' }).click()
+    await page.getByRole('button', { name: 'Share' }).click()
     const copied = await page.evaluate(() => navigator.clipboard.readText())
     const url = new URL(copied)
     expect(url.searchParams.get('work')).toBe('80202')
@@ -318,7 +323,7 @@ test.describe('Work ZIP and commute filter', () => {
 })
 
 test.describe('Home value estimate notes', () => {
-  const infoBox = (page: Page) => page.getByRole('dialog')
+  const infoBox = (page: Page) => page.getByTestId('zip-detail')
 
   test('a metro-wide estimate is labelled and hides the 5-year change', async ({ page }) => {
     await page.goto('/?inc=150000&view=zip&state=NY&zip=10001')
@@ -357,6 +362,7 @@ test.describe('Show/hide unaffordable toggle', () => {
 
   test('hiding unaffordable ZIPs shrinks the table', async ({ page }) => {
     await page.goto('/?inc=60000&view=state&state=CO')
+    await page.getByRole('tab', { name: 'ZIPs' }).click()
     await expect(page.getByText('Show unaffordable ZIPs')).toBeVisible({ timeout: 20000 })
     await page.getByLabel('Show unaffordable ZIPs').uncheck()
     await expect(page.getByText(/shown, \d+ hidden/)).toBeVisible()

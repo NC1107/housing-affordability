@@ -53,14 +53,14 @@ test.describe('Shareable URL state', () => {
   test('restores income, loan settings and view from the URL', async ({ page }) => {
     await page.goto('/?inc=120000&dp=10&rate=5.75&term=15&debt=450&view=state&state=NC')
     await expect(page.getByLabel('Annual Income')).toHaveValue('120,000')
-    await expect(page.locator('text=North Carolina Housing Data')).toBeVisible({ timeout: 20000 })
+    await expect(page.getByRole('heading', { name: 'North Carolina', level: 2 })).toBeVisible({ timeout: 20000 })
   })
 
   test('restores a selected ZIP', async ({ page }) => {
     await page.goto('/?inc=90000&view=zip&state=NC&zip=27601')
-    await expect(page.locator('text=North Carolina Housing Data')).toBeVisible({ timeout: 20000 })
+    await expect(page.getByTestId('zip-detail')).toContainText('27601', { timeout: 20000 })
     await expect(page.getByText('Raleigh, NC').first()).toBeVisible()
-    await page.getByRole('dialog').getByRole('button', { name: 'About these tiers' }).click()
+    await page.getByTestId('zip-detail').getByRole('button', { name: 'About these tiers' }).click()
     await expect(page.getByText('Based on $90,000 annual income')).toBeVisible()
   })
 
@@ -70,8 +70,8 @@ test.describe('Shareable URL state', () => {
     const income = page.getByLabel('Annual Income')
     await income.fill('83210')
     await income.blur()
-    await page.getByRole('button', { name: 'Copy link' }).click()
-    await expect(page.getByRole('status')).toContainText('Link copied')
+    await page.getByRole('button', { name: 'Share' }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Link copied' })).toBeVisible()
 
     const copied = await page.evaluate(() => navigator.clipboard.readText())
     const url = new URL(copied)

@@ -29,7 +29,7 @@ test.describe('Correctness regressions', () => {
   test('cash survives a round trip through the share link', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     await page.goto('/?inc=120000&cash=25000')
-    await page.getByRole('button', { name: 'Copy link' }).click()
+    await page.getByRole('button', { name: 'Share' }).click()
     const copied = await page.evaluate(() => navigator.clipboard.readText())
     expect(new URL(copied).searchParams.get('cash')).toBe('25000')
     await page.goto(copied)

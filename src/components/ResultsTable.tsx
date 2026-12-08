@@ -1,6 +1,6 @@
 import type { AffordabilityInputs, AffordabilityTier, HousingDataEntry, StateAffordability, Tenure } from '../types'
 import { StateFullTable, ZipFullTable } from './FullViewTables'
-import HousingTable from './HousingTable'
+import ZipList from './panels/ZipList'
 import StateRankingTable from './StateRankingTable'
 
 export type ResultsListing =
@@ -14,6 +14,8 @@ export type ResultsListing =
       highlightedZip: string | null
       commuteTimes: Record<string, number> | null
       onZipClick: (lat: number, lon: number, zip: string) => void
+      hasIncome: boolean
+      tenure: Tenure
       /** The visitor's current ZIP, shown first in the list and table when it is in the data. */
       pinnedZip: string | null
     }
@@ -33,7 +35,7 @@ interface FullViewProps {
   onPick: () => void
 }
 
-export default function ResultsTable({ listing, heightClass, full }: { listing: ResultsListing; heightClass?: string; full?: FullViewProps }) {
+export default function ResultsTable({ listing, full }: { listing: ResultsListing; full?: FullViewProps }) {
   if (full) {
     return listing.kind === 'states' ? (
       <StateFullTable states={listing.states} onStateClick={listing.onStateClick} onPick={full.onPick} />
@@ -50,17 +52,18 @@ export default function ResultsTable({ listing, heightClass, full }: { listing: 
     )
   }
   if (listing.kind === 'states') {
-    return <StateRankingTable states={listing.states} tenure={listing.tenure} onStateClick={listing.onStateClick} heightClass={heightClass} />
+    return <StateRankingTable states={listing.states} tenure={listing.tenure} onStateClick={listing.onStateClick} />
   }
   return (
-    <HousingTable
+    <ZipList
       entries={listing.entries}
       tierByZip={listing.tierByZip}
+      hasIncome={listing.hasIncome}
+      tenure={listing.tenure}
       onZipClick={listing.onZipClick}
       highlightedZip={listing.highlightedZip}
       commuteTimes={listing.commuteTimes}
       pinnedZip={listing.pinnedZip}
-      heightClass={heightClass}
     />
   )
 }

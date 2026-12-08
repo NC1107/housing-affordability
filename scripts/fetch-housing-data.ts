@@ -1,14 +1,16 @@
 /**
  * Builds the public-domain housing dataset and static map layers:
  *   public/data/housing-data.json  (Census ACS 5-year + FHFA ZIP5 HPI)
+ *   public/data/metros.json        (CBSA -> ZIPs, from the Census delineation and ZCTA-county relationship)
  *   public/data/zip-centroids.json (Census ZCTA Gazetteer)
  *   public/data/us-states.json
  *
  * Usage: npm run fetch-data
+ *        npm run build-metros   (rebuilds only metros.json from the existing housing-data.json)
  * Optional: CENSUS_API_KEY switches the ACS download from the keyless
  * table-based summary files to the Census Data API.
  */
-import { writeFileSync, mkdirSync, existsSync } from 'fs'
+import { writeFileSync, mkdirSync, existsSync, readFileSync } from 'fs'
 import { join } from 'path'
 import AdmZip from 'adm-zip'
 import { feature } from 'topojson-client'
@@ -18,6 +20,7 @@ import {
   ACS_VARIABLES,
   acsWindow,
   buildHousingRecords,
+  buildCountyByZip,
   buildHpiSeries,
   buildPlacements,
   HPI_LEVELS,
@@ -34,6 +37,7 @@ import {
   type HpiIndex,
   type HpiLevel,
 } from './lib/housing-data'
+import { buildMetros, parseCbsaTitles } from './lib/metros'
 
 const OUT_DIR = join(import.meta.dirname, '..', 'public', 'data')
 
@@ -266,9 +270,33 @@ function logCoverage(label: string, count: number, total: number) {
   console.log(`  ${label}: ${count}/${total}`)
 }
 
+function writeMetros(metros: ReturnType<typeof buildMetros>) {
+  const path = join(OUT_DIR, 'metros.json')
+  const serialized = JSON.stringify(metros)
+  writeFileSync(path, serialized)
+  console.log(`Wrote ${metros.length} metro areas to ${path} (~${(Buffer.byteLength(serialized) / 1024).toFixed(0)} KB)`)
+}
+
+async function buildMetrosFromExistingData() {
+  const raw = JSON.parse(readFileSync(join(OUT_DIR, 'housing-data.json'), 'utf8')) as Record<string, unknown>
+  const zips = Object.keys(raw).filter((key) => key !== '_meta')
+  const countyByZip = buildCountyByZip(await fetchText(REL_COUNTY_URL, 'Census ZCTA-county relationship file'))
+  const delineation = await fetchWorkbookRows(CBSA_DELINEATION_URL, 'Census CBSA delineation file')
+  writeMetros(buildMetros({
+    titles: parseCbsaTitles(delineation),
+    cbsaByCounty: parseCbsaCrosswalk(delineation),
+    countyByZip,
+    zips,
+  }))
+}
+
 async function main() {
   if (!existsSync(OUT_DIR)) {
     mkdirSync(OUT_DIR, { recursive: true })
+  }
+  if (process.argv.includes('--metros-only')) {
+    await buildMetrosFromExistingData()
+    return
   }
 
   // --- 1. Census ACS 5-year ---
@@ -287,7 +315,8 @@ async function main() {
     await fetchText(REL_PLACE_URL, 'Census ZCTA-place relationship file'),
   )
 
-  const cbsaByCounty = parseCbsaCrosswalk(await fetchWorkbookRows(CBSA_DELINEATION_URL, 'Census CBSA delineation file'))
+  const delineation = await fetchWorkbookRows(CBSA_DELINEATION_URL, 'Census CBSA delineation file')
+  const cbsaByCounty = parseCbsaCrosswalk(delineation)
   console.log(`  Mapped ${cbsaByCounty.size} counties to CBSAs`)
 
   // --- 4. Merge into housing-data.json ---
@@ -339,6 +368,13 @@ async function main() {
   const serialized = JSON.stringify(housingData)
   writeFileSync(housingPath, serialized)
   console.log(`\nWrote ${zips.length} ZIP codes to ${housingPath} (~${(Buffer.byteLength(serialized) / 1024 / 1024).toFixed(1)} MB)`)
+
+  writeMetros(buildMetros({
+    titles: parseCbsaTitles(delineation),
+    cbsaByCounty,
+    countyByZip: new Map([...placements].map(([zip, placement]) => [zip, placement.countyFips])),
+    zips,
+  }))
 
   // --- 5. Fetch Census Gazetteer ZCTA centroids (ZIP archive) ---
   let centroidFeatures: ReturnType<typeof parseGazetteerText> = []

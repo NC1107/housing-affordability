@@ -8,6 +8,7 @@
     "build": "astro check && astro build",
     "preview": "astro preview",
     "fetch-data": "tsx scripts/fetch-housing-data.ts",
+    "build-metros": "tsx scripts/fetch-housing-data.ts --metros-only",
     "build-zcta": "tsx scripts/build-zcta.ts",
     "precompute-commute": "tsx scripts/commute/precompute.ts",
     "test": "vitest run",

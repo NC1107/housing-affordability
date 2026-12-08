@@ -258,7 +258,7 @@ function parseRelationshipFile(
   return rows
 }
 
-function largestPartByZip(rows: RelationshipRow[]): Map<string, RelationshipRow> {
+export function largestPartByZip(rows: RelationshipRow[]): Map<string, RelationshipRow> {
   const best = new Map<string, RelationshipRow>()
   for (const row of rows) {
     const current = best.get(row.zip)
@@ -282,6 +282,12 @@ export function cleanPlaceName(namelsad: string): string {
  * name of the incorporated place or CDP covering most of it, using the Census
  * 2020 ZCTA relationship files.
  */
+/** Maps each ZCTA to the county covering most of its land. */
+export function buildCountyByZip(countyText: string): Map<string, string> {
+  const counties = largestPartByZip(parseRelationshipFile(countyText, 'GEOID_COUNTY_20', 'NAMELSAD_COUNTY_20'))
+  return new Map([...counties].map(([zip, county]) => [zip, county.geoid]))
+}
+
 export function buildPlacements(countyText: string, placeText: string): Map<string, Placement> {
   const counties = largestPartByZip(parseRelationshipFile(countyText, 'GEOID_COUNTY_20', 'NAMELSAD_COUNTY_20'))
   const places = largestPartByZip(parseRelationshipFile(placeText, 'GEOID_PLACE_20', 'NAMELSAD_PLACE_20'))

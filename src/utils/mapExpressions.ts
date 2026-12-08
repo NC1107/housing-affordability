@@ -88,11 +88,11 @@ const inScope = ['boolean', ['feature-state', 'scope'], false] as unknown as Exp
 
 /** Faded dots for ZIPs beside an open state or commute zone, hidden where that area draws its own ZIPs. */
 export function zipFieldOpacity(): ExpressionSpecification {
-  return ['case', inScope, 0, hasTier, 0.55, 0.25] as unknown as ExpressionSpecification
+  return ['case', inScope, 0, hasTier, 0.4, 0.15] as unknown as ExpressionSpecification
 }
 
 export const ZIP_FIELD_RADIUS = [
-  'interpolate', ['linear'], ['zoom'], 3, 1.5, 6, 2.5, 8, 4, 11, 7,
+  'interpolate', ['linear'], ['zoom'], 3, 0.8, 6, 1.4, 8, 3, 11, 6,
 ] as unknown as ExpressionSpecification
 
 export const ZIP_FOCUS_WIDTH = ['case', isSelected, 3.5, isHovered, 2.5, 0] as unknown as ExpressionSpecification

@@ -60,9 +60,12 @@ function MapCanvas(props: MapViewProps) {
   )
   const fieldTierState = useMemo(() => {
     const known = new Map<string, ZipTier>()
-    for (const [zip, tier] of fieldTiers) if (tier !== 'unknown') known.set(zip, tier)
+    for (const { zip } of fieldEntries) {
+      const tier = fieldTiers.get(zip)
+      if (tier && tier !== 'unknown') known.set(zip, tier)
+    }
     return known
-  }, [fieldTiers])
+  }, [fieldEntries, fieldTiers])
   const hideInScope = showZipLayers || showDots
   const fieldScopeState = useMemo(
     () => (fieldScope && hideInScope ? new Map([...fieldScope].map((zip) => [zip, true])) : NO_REACH),

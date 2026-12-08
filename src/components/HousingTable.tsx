@@ -148,7 +148,7 @@ export default function HousingTable({ entries, tierByZip, onZipClick, highlight
               {header('zip', 'ZIP', 'text-left')}
               {header('medianHomeValue', 'Value', 'text-right', 'Median home value')}
               {header('medianRent', 'Rent', 'text-right', 'Median monthly rent')}
-              {commuteTimes && header('driveMinutes', 'Drive', 'text-right', 'Free-flow driving time without traffic')}
+              {commuteTimes && header('driveMinutes', 'Drive', 'text-right', 'Typical off-peak drive time from OpenStreetMap routing')}
               {hasIncomeData && header('medianHouseholdIncome', 'Income', 'hidden text-right md:table-cell', 'Median household income')}
             </tr>
           </thead>

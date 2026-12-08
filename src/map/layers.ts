@@ -5,6 +5,9 @@ import {
   stateFillColor,
   stateLineColor,
   zipFillColor,
+  zipLineColor,
+  ZIP_FIELD_RADIUS,
+  zipFieldOpacity,
   zipFillOpacity,
   zipFocusColor,
   zipOutlineColor,
@@ -12,12 +15,13 @@ import {
   ZIP_FOCUS_WIDTH,
 } from '../utils/mapExpressions'
 import { MAP_PALETTES, type MapTheme } from '../utils/mapPalette'
-import { EMPTY_COLLECTION, SOURCE } from './constants'
+import { EMPTY_COLLECTION, FIELD_LAYER, SOURCE } from './constants'
 
 export function overlaySources(): Record<string, SourceSpecification> {
   return {
     [SOURCE.states]: { type: 'geojson', data: EMPTY_COLLECTION, promoteId: 'STUSPS' },
     [SOURCE.zcta]: { type: 'geojson', data: EMPTY_COLLECTION, promoteId: 'zip', maxzoom: 12, tolerance: 0.6 },
+    [SOURCE.field]: { type: 'geojson', data: EMPTY_COLLECTION, promoteId: 'zip' },
     [SOURCE.dots]: { type: 'geojson', data: EMPTY_COLLECTION },
   }
 }
@@ -42,6 +46,20 @@ export function overlayLayers(theme: MapTheme = 'light'): LayerSpecification[] {
       type: 'line',
       source: SOURCE.states,
       paint: { 'line-color': stateLineColor(palette), 'line-width': STATE_LINE_WIDTH },
+    },
+    {
+      id: FIELD_LAYER,
+      type: 'circle',
+      source: SOURCE.field,
+      layout: { visibility: 'none' },
+      paint: {
+        'circle-radius': ZIP_FIELD_RADIUS,
+        'circle-color': zipFillColor(palette),
+        'circle-opacity': zipFieldOpacity(),
+        'circle-stroke-width': 0.5,
+        'circle-stroke-color': zipLineColor(palette),
+        'circle-stroke-opacity': zipFieldOpacity(),
+      },
     },
     {
       id: 'zcta-fill',

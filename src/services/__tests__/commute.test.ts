@@ -146,9 +146,9 @@ describe('clampCommuteMinutes', () => {
     expect(clampCommuteMinutes(3)).toBe(10)
     expect(clampCommuteMinutes(47)).toBe(45)
     expect(clampCommuteMinutes(90)).toBe(60)
-    expect(clampCommuteMinutes(Number.NaN)).toBe(30)
-    expect(clampCommuteMinutes(Infinity)).toBe(30)
-    expect(clampCommuteMinutes(-Infinity)).toBe(30)
+    expect(clampCommuteMinutes(Number.NaN)).toBe(45)
+    expect(clampCommuteMinutes(Infinity)).toBe(45)
+    expect(clampCommuteMinutes(-Infinity)).toBe(45)
   })
 
   it('keeps on-step values and rounds midpoints up', () => {

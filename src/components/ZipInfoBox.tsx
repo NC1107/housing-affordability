@@ -113,7 +113,7 @@ export default function ZipInfoBox({ entry, affordability, onClose, onSetWorkZip
           />
         )}
         {driveMinutes != null && (
-          <DataRow label="Drive to work" value={driveMinutes === 0 ? 'Work ZIP' : `${driveMinutes} min`} tooltip="Free-flow driving time without traffic" />
+          <DataRow label="Drive to work" value={driveMinutes === 0 ? 'Work ZIP' : `${driveMinutes} min`} tooltip="Typical off-peak drive time from OpenStreetMap routing" />
         )}
         {entry.medianHouseholdIncome != null && (
           <DataRow label="Median Household Income" value={formatCurrency(entry.medianHouseholdIncome)} />
@@ -122,22 +122,22 @@ export default function ZipInfoBox({ entry, affordability, onClose, onSetWorkZip
 
       {note && <p data-testid="hpi-note" className="mt-3 text-xs text-gray-600">{note}</p>}
 
-      {onSetWorkZip && (
-        <button
-          type="button"
-          onClick={() => onSetWorkZip(entry.zip)}
-          disabled={isWorkZip}
-          className="mt-3 w-full rounded-lg border border-blue-600 px-3 py-2 text-sm font-medium text-blue-700 hover:bg-blue-50
-                     disabled:cursor-default disabled:border-gray-300 disabled:text-gray-500 disabled:hover:bg-transparent"
-        >
-          {isWorkZip ? 'This is your work ZIP' : 'Set as work ZIP'}
-        </button>
-      )}
 
       {tier !== 'unknown' && affordability?.annualIncome && (
         <div className="mt-3 border-t border-gray-200 pt-3 text-xs text-gray-600">
           Based on {formatCurrency(affordability.annualIncome)} annual income and {affordability.comfortPct}% of take-home pay.
         </div>
+      )}
+
+      {onSetWorkZip && !isWorkZip && (
+        <button
+          type="button"
+          onClick={() => onSetWorkZip(entry.zip)}
+          className="mt-3 rounded text-xs text-blue-700 underline decoration-blue-300 underline-offset-2 hover:text-blue-900 hover:decoration-blue-700
+                     focus-visible:outline-2 focus-visible:outline-blue-600"
+        >
+          Use as my work location
+        </button>
       )}
     </div>
   )

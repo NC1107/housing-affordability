@@ -3,10 +3,11 @@ import { AttributionControl, Map as MapLibreMap, Marker, NavigationControl, setW
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { tierByZip as buildTierByZip } from '../utils/mapExpressions'
-import { basemapStyleUrl, CONTIGUOUS_US, SOURCE, STATE_LAYERS, ZIP_LAYERS } from './constants'
+import { basemapStyleUrl, CONTIGUOUS_US, FIELD_LAYER, SOURCE, STATE_LAYERS, ZIP_LAYERS } from './constants'
 import { bindInteractions, type InteractionContext, type Interactions } from './interactions'
 import { addOverlay, basemapTransform, setCommuteStyling, setVisible, swapBasemap } from './layers'
 import { useResolvedTheme } from '../theme/useTheme'
+import type { ZipTier } from '../types'
 import type { MapViewProps } from './types'
 import { deriveMapView } from './types'
 import { useFeatureState } from './useFeatureState'
@@ -21,6 +22,7 @@ function MapCanvas(props: MapViewProps) {
     stateGeoJson, stateData, showChoropleth, selectedState,
     zctaGeoJson, zipMarkers, reachable, highlightedZip,
     workLocation, focusZip, fitTarget, suppressPopup,
+    fieldEntries, fieldTiers, fieldActive, fieldScope,
   } = props
 
   const containerRef = useRef<HTMLDivElement>(null)
@@ -32,6 +34,7 @@ function MapCanvas(props: MapViewProps) {
   const themeRef = useRef(theme)
   themeRef.current = theme
   const appliedTheme = useRef(theme)
+  const [camera, setCamera] = useState({ zoom: 0, center: '' })
 
   const view = deriveMapView(showChoropleth, zctaGeoJson, zipMarkers.length)
   const showZipLayers = view.kind === 'zip-polygons'
@@ -49,6 +52,30 @@ function MapCanvas(props: MapViewProps) {
     () => (highlightedZip ? new Map([[highlightedZip, true]]) : NO_REACH),
     [highlightedZip],
   )
+  const fieldFeatures = useMemo<GeoJSON.FeatureCollection>(
+    () => ({
+      type: 'FeatureCollection',
+      features: fieldEntries.map((e) => ({
+        type: 'Feature',
+        properties: { zip: e.zip },
+        geometry: { type: 'Point', coordinates: [e.lon, e.lat] },
+      })),
+    }),
+    [fieldEntries],
+  )
+  const fieldTierState = useMemo(() => {
+    const known = new Map<string, ZipTier>()
+    for (const { zip } of fieldEntries) {
+      const tier = fieldTiers.get(zip)
+      if (tier && tier !== 'unknown') known.set(zip, tier)
+    }
+    return known
+  }, [fieldEntries, fieldTiers])
+  const hideInScope = showZipLayers || showDots
+  const fieldScopeState = useMemo(
+    () => (fieldScope && hideInScope ? new Map([...fieldScope].map((zip) => [zip, true])) : NO_REACH),
+    [fieldScope, hideInScope],
+  )
   const dotFeatures = useMemo<GeoJSON.FeatureCollection | null>(
     () => showDots
       ? {
@@ -63,8 +90,8 @@ function MapCanvas(props: MapViewProps) {
     [showDots, zipMarkers],
   )
 
-  const context = useRef<InteractionContext>({ props, tierByZip, stateByCode })
-  context.current = { props, tierByZip, stateByCode }
+  const context = useRef<InteractionContext>({ props, tierByZip, stateByCode, fieldTiers: fieldTierState })
+  context.current = { props, tierByZip, stateByCode, fieldTiers: fieldTierState }
 
   useEffect(() => {
     const container = containerRef.current
@@ -104,6 +131,7 @@ function MapCanvas(props: MapViewProps) {
       interactionsRef.current = bindInteractions(instance, context)
       setMap(instance)
     })
+    instance.on('moveend', () => setCamera({ zoom: instance.getZoom(), center: instance.getCenter().toArray().join(',') }))
 
     return () => {
       interactionsRef.current?.popup.remove()
@@ -118,11 +146,19 @@ function MapCanvas(props: MapViewProps) {
   useMapLayerData(map, SOURCE.states, stateGeoJson)
   useMapLayerData(map, SOURCE.zcta, zctaGeoJson)
   useMapLayerData(map, SOURCE.dots, dotFeatures)
+  useMapLayerData(map, SOURCE.field, fieldFeatures, fieldActive)
 
   useFeatureState(map, SOURCE.states, 'pct', statePct)
   useFeatureState(map, SOURCE.zcta, 'tier', tierByZip)
   useFeatureState(map, SOURCE.zcta, 'reach', reachState)
   useFeatureState(map, SOURCE.zcta, 'selected', selectedZip)
+  useFeatureState(map, SOURCE.field, 'tier', fieldTierState)
+  useFeatureState(map, SOURCE.field, 'scope', fieldScopeState)
+
+  useEffect(() => {
+    if (!map) return
+    setVisible(map, [FIELD_LAYER], fieldActive)
+  }, [map, fieldActive])
 
   useEffect(() => {
     if (!map) return
@@ -169,6 +205,9 @@ function MapCanvas(props: MapViewProps) {
         data-view={view.kind}
         data-polygon-count={zctaGeoJson?.features.length ?? 0}
         data-reach-count={reachable?.size ?? 0}
+        data-field-count={fieldActive ? fieldEntries.length : 0}
+        data-zoom={camera.zoom.toFixed(2)}
+        data-center={camera.center}
       />
       {mapError && (
         <div role="alert" className="absolute inset-0 flex items-center justify-center bg-gray-100 p-6 text-center text-sm text-gray-700">

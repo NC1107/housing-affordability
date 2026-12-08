@@ -82,7 +82,7 @@ describe('share URL state', () => {
     expect(decoded.workZip).toBeNull()
     expect(decoded.commuteMinutes).toBe(45)
     expect(decodeShareState('mins=500', defaults).commuteMinutes).toBe(60)
-    expect(decodeShareState('', defaults).commuteMinutes).toBe(30)
+    expect(decodeShareState('', defaults).commuteMinutes).toBe(45)
   })
 
   it('applies filing status, tenure and comfort percentage from the link', () => {

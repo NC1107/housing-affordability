@@ -15,7 +15,9 @@ export const SOURCE = {
   states: 'states',
   zcta: 'zcta',
   dots: 'zip-dots',
+  field: 'zip-field',
 } as const
 
 export const STATE_LAYERS = ['states-fill', 'states-line']
+export const FIELD_LAYER = 'zip-field'
 export const ZIP_LAYERS = ['zcta-fill', 'zcta-line', 'zcta-focus']

@@ -27,5 +27,11 @@ describe('overlay style', () => {
     const sources = overlaySources()
     expect(sources.states).toMatchObject({ promoteId: 'STUSPS' })
     expect(sources.zcta).toMatchObject({ promoteId: 'zip' })
+    expect(sources['zip-field']).toMatchObject({ promoteId: 'zip' })
+  })
+
+  it('draws neighboring ZIPs on a layer that starts hidden', () => {
+    const field = overlayLayers().find((layer) => layer.id === 'zip-field')
+    expect(field).toMatchObject({ type: 'circle', source: 'zip-field', layout: { visibility: 'none' } })
   })
 })

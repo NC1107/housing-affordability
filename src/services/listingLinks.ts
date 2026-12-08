@@ -62,16 +62,15 @@ export const YEAR_BUILT_OPTIONS = [1960, 1980, 1990, 2000, 2010, 2020] as const
 export const HOA_OPTIONS = [100, 200, 300, 500] as const
 export const SQFT_OPTIONS = [1000, 1500, 2000, 2500, 3000, 4000, 5000] as const
 
-/** Lot sizes in the steps Redfin offers, so a chosen value is always one it accepts. */
-export const LOT_OPTIONS: ReadonlyArray<{ sqft: number; label: string; redfin: string }> = [
-  { sqft: 2000, label: '2,000 sq ft', redfin: '2000-sqft' },
-  { sqft: 4500, label: '4,500 sq ft', redfin: '4500-sqft' },
-  { sqft: 6500, label: '6,500 sq ft', redfin: '6500-sqft' },
-  { sqft: 8000, label: '8,000 sq ft', redfin: '8000-sqft' },
-  { sqft: 10890, label: '1/4 acre', redfin: '0.25-acre' },
-  { sqft: 21780, label: '1/2 acre', redfin: '0.5-acre' },
-  { sqft: 43560, label: '1 acre', redfin: '1-acre' },
-  { sqft: 87120, label: '2 acres', redfin: '2-acre' },
+export const LOT_OPTIONS: ReadonlyArray<{ sqft: number; label: string }> = [
+  { sqft: 2000, label: '2,000 sq ft' },
+  { sqft: 4500, label: '4,500 sq ft' },
+  { sqft: 6500, label: '6,500 sq ft' },
+  { sqft: 8000, label: '8,000 sq ft' },
+  { sqft: 10890, label: '1/4 acre' },
+  { sqft: 21780, label: '1/2 acre' },
+  { sqft: 43560, label: '1 acre' },
+  { sqft: 87120, label: '2 acres' },
 ]
 
 const MAX_PRICE_CAP = 100_000_000
@@ -195,6 +194,12 @@ function zillowUrl(f: CleanFilters): string {
   if (beds) filterState.beds = beds
   const baths = range(f.minBaths, 0)
   if (baths) filterState.baths = baths
+  const sqft = range(f.minSqft, f.maxSqft)
+  if (sqft) filterState.sqft = sqft
+  if (f.minLotSqft > 0) filterState.lot = { min: f.minLotSqft }
+  if (f.minGarage > 0) filterState.parkingSpots = { min: f.minGarage }
+  if (f.minYearBuilt > 0) filterState.built = { min: f.minYearBuilt }
+  if (f.maxHoa > 0) filterState.hoa = { max: f.maxHoa }
   if (f.types.length > 0) {
     for (const id of Object.keys(ZILLOW_TYPE_KEYS) as HomeType[]) {
       filterState[ZILLOW_TYPE_KEYS[id]] = { value: f.types.includes(id) }
@@ -207,19 +212,20 @@ function zillowUrl(f: CleanFilters): string {
   return `https://www.zillow.com/homes/for_sale/${f.zip}_rb/?searchQueryState=${encodeURIComponent(JSON.stringify(state))}`
 }
 
-/** Types Redfin has no filter value for are left out of its URL. */
+/** Values copied from a Redfin search the owner set up by hand; Land is missing because it was not in that search. */
 const REDFIN_TYPES: Partial<Record<HomeType, string>> = {
   house: 'house',
   townhome: 'townhouse',
   condo: 'condo',
   multifamily: 'multifamily',
-  land: 'land',
+  manufactured: 'manufactured',
 }
 
-const REALTOR_TYPES: Record<HomeType, string> = {
+/** Values copied from a Realtor.com search the owner set up by hand. */
+const REALTOR_TYPES: Partial<Record<HomeType, string>> = {
   house: 'single-family-home',
-  townhome: 'townhomes',
-  condo: 'condos',
+  townhome: 'townhome',
+  condo: 'condo',
   multifamily: 'multi-family-home',
   land: 'land',
   manufactured: 'mfd-mobile-home',
@@ -237,11 +243,14 @@ function redfinSqft(sqft: number): string {
   return sqft >= 1000 ? `${compact(sqft, 1000, 'k')}-sqft` : `${sqft}-sqft`
 }
 
+const ACRE = 43_560
+
+// Redfin writes lots from a quarter acre up in acres and smaller ones in thousands of square feet, as its own lot menu does.
 function redfinLot(sqft: number): string {
-  const match = LOT_OPTIONS.find((o) => o.sqft === sqft)
-  return match ? match.redfin : `${sqft}-sqft`
+  return sqft >= ACRE / 4 ? `${Number((sqft / ACRE).toFixed(2))}-acre` : redfinSqft(sqft)
 }
 
+// One parameter Redfin does not recognise makes it drop every filter in the link, so only names seen in a real Redfin search are sent.
 function redfinUrl(f: CleanFilters): string {
   const parts: string[] = []
   const types = f.types.map((t) => REDFIN_TYPES[t]).filter((t): t is string => Boolean(t))
@@ -253,11 +262,11 @@ function redfinUrl(f: CleanFilters): string {
   if (f.minBaths > 0) parts.push(`min-baths=${f.minBaths}`)
   if (f.minSqft > 0) parts.push(`min-sqft=${redfinSqft(f.minSqft)}`)
   if (f.maxSqft > 0) parts.push(`max-sqft=${redfinSqft(f.maxSqft)}`)
-  if (f.minLotSqft > 0) parts.push(`min-lot-size=${redfinLot(f.minLotSqft)}`)
-  if (f.minGarage > 0) parts.push(`num-garage-spots=${f.minGarage}`)
-  if (f.minStories > 0) parts.push(`min-stories=${f.minStories}`)
   if (f.minYearBuilt > 0) parts.push(`min-year-built=${f.minYearBuilt}`)
-  if (f.maxHoa > 0) parts.push(`max-hoa=${f.maxHoa}`)
+  if (f.minGarage > 0) parts.push(`min-parking=${f.minGarage}`)
+  if (f.minLotSqft > 0) parts.push(`min-lot-size=${redfinLot(f.minLotSqft)}`)
+  if (f.maxHoa > 0) parts.push(`hoa=${f.maxHoa}`)
+  if (f.minStories > 0) parts.push(`min-stories=${f.minStories}`)
   const base = buildZipOnlyUrl('redfin', f.zip)
   return parts.length === 0 ? base : `${base}/filter/${parts.join(',')}`
 }
@@ -265,17 +274,22 @@ function redfinUrl(f: CleanFilters): string {
 function realtorRange(name: string, min: number, max: number): string | null {
   if (min > 0 && max > 0) return `${name}-${min}-${max}`
   if (max > 0) return `${name}-na-${max}`
-  if (min > 0) return name === 'price' ? `${name}-${min}-na` : `${name}-${min}`
+  if (min > 0) return name === 'beds' ? `${name}-${min}` : `${name}-${min}-na`
   return null
 }
 
-// Only filters with a known Realtor.com path format are sent, so a wrong guess cannot break the search.
 function realtorUrl(f: CleanFilters): string {
   const segments: string[] = []
-  if (f.types.length > 0) segments.push(`type-${f.types.map((t) => REALTOR_TYPES[t]).join(',')}`)
+  const types = f.types.map((t) => REALTOR_TYPES[t]).filter((t): t is string => Boolean(t))
+  if (types.length > 0) segments.push(`type-${types.join(',')}`)
   const beds = realtorRange('beds', f.minBeds, f.maxBeds)
   if (beds) segments.push(beds)
   if (f.minBaths > 0) segments.push(`baths-${f.minBaths}`)
+  const sqft = realtorRange('sqft', f.minSqft, f.maxSqft)
+  if (sqft) segments.push(sqft)
+  const lot = realtorRange('lot-sqft', f.minLotSqft, 0)
+  if (lot) segments.push(lot)
+  if (f.maxHoa > 0) segments.push(`hoa-${f.maxHoa}`)
   const price = realtorRange('price', f.minPrice, f.maxPrice)
   if (price) segments.push(price)
   const base = buildZipOnlyUrl('realtor', f.zip)
@@ -286,4 +300,28 @@ function realtorUrl(f: CleanFilters): string {
 export function defaultMaxPrice(comfortablePrice: number | null | undefined): number | null {
   if (comfortablePrice === null || comfortablePrice === undefined || !Number.isFinite(comfortablePrice) || comfortablePrice <= 0) return null
   return Math.max(PRICE_STEP, Math.round(comfortablePrice / 5000) * 5000)
+}
+
+const TYPE_LABEL = new Map(HOME_TYPES.map((t) => [t.id, t.label]))
+
+/** The filters a visitor set that a site's link does not carry, named the way the form names them. */
+export function ignoredFilters(filters: HomeSearchFilters): Partial<Record<ListingSite, string[]>> {
+  const f = clean(filters)
+  const more = [
+    [f.minSqft > 0 || f.maxSqft > 0, 'square feet'],
+    [f.minLotSqft > 0, 'lot size'],
+    [f.minGarage > 0, 'garage'],
+    [f.minStories > 0, 'stories'],
+    [f.minYearBuilt > 0, 'year built'],
+    [f.maxHoa > 0, 'HOA'],
+  ] as const
+  const setMore = (except: string[] = []) => more.filter(([set, label]) => set && !except.includes(label)).map(([, label]) => label)
+  const redfin = f.types.filter((t) => !REDFIN_TYPES[t]).map((t) => TYPE_LABEL.get(t)!)
+  const realtor = setMore(['square feet', 'lot size', 'HOA'])
+  const zillow = setMore(['square feet', 'lot size', 'garage', 'year built', 'HOA'])
+  const result: Partial<Record<ListingSite, string[]>> = {}
+  if (zillow.length > 0) result.zillow = zillow
+  if (redfin.length > 0) result.redfin = redfin
+  if (realtor.length > 0) result.realtor = realtor
+  return result
 }

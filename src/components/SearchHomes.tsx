@@ -12,6 +12,7 @@ import {
   YEAR_BUILT_OPTIONS,
   buildListingUrl,
   defaultMaxPrice,
+  ignoredFilters,
   isRangeInverted,
   isValidZip,
   type HomeType,
@@ -144,6 +145,7 @@ export default function SearchHomes({ zip, comfortablePrice = null }: SearchHome
 
   const maxText = maxPriceText ?? formatPriceInput(defaultMaxPrice(comfortablePrice))
   const filters = { zip, ...criteria, minPrice: parsePrice(minPriceText), maxPrice: parsePrice(maxText) }
+  const ignored = ignoredFilters(filters)
 
   const set = (key: NumericKey) => (value: number | null) => updateCriteria({ [key]: value })
   const bedsBad = isRangeInverted(filters.minBeds, filters.maxBeds)
@@ -236,8 +238,13 @@ export default function SearchHomes({ zip, comfortablePrice = null }: SearchHome
           </li>
         ))}
       </ul>
+      {LISTING_SITES.filter((site) => ignored[site.id]).map((site) => (
+        <p key={site.id} data-testid={`ignored-${site.id}`} className="!mb-0 !mt-2 text-xs text-gray-600">
+          {site.name} skips: {ignored[site.id]!.join(', ')}.
+        </p>
+      ))}
       <p data-testid="search-homes-note" className="!mb-0 !mt-2 text-xs text-gray-600">
-        Zillow and Realtor.com ignore the More filters; Redfin ignores Manufactured. Not affiliated with Zillow, Redfin or Realtor.com.
+        Not affiliated with Zillow, Redfin or Realtor.com.
       </p>
     </section>
   )

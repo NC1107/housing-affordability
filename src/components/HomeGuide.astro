@@ -83,7 +83,7 @@ const yearlyTax = (ratePct: number) => (SAMPLE_PRICE * ratePct) / 100
       By state, effective rates run from {rate(tax.lowestState.value)} in {stateName(tax.lowestState.state)} to {rate(tax.highestState.value)} in {stateName(tax.highestState.state)}.
       On a {money(SAMPLE_PRICE)} home that is {money(yearlyTax(tax.lowestState.value))} against {money(yearlyTax(tax.highestState.value))} a year.
       Among counties, the 10th percentile ZIP pays {rate(tax.countyP10)} and the 90th pays {rate(tax.countyP90)}.
-      In states that reassess a home when it sells, such as California, Florida, Michigan and the large Texas counties, the rate shown is raised to what a new buyer pays, and in the highest-tax New York and New Jersey counties the survey only reports taxes of $10,000 or more, so those rates are floors.
+      In places that reassess a home when it sells, such as California, Maryland, Michigan, Miami-Dade County, the District of Columbia and the large Texas counties, the rate shown is raised to what a new buyer pays. In the highest-tax New York and New Jersey counties the survey only reports taxes of $10,000 or more, so their rates are estimates from published county tax data and read "about", and where no estimate was possible the rate is a floor and reads "at least".
     </li>
     <li>
       <strong>Insurance.</strong>
@@ -106,7 +106,7 @@ const yearlyTax = (ratePct: number) => (SAMPLE_PRICE * ratePct) / 100
   <p>
     A median describes the typical home in a ZIP, not the homes listed today, and a ZIP with a {price(f.medianHomeValue)} median still has listings well above and below it.
     Survey values lag the market by a year or more.
-    HOA dues, maintenance, utilities and local income taxes are not in the payment unless you add them.
+    HOA dues, maintenance and utilities are not in the payment unless you add them. Take-home pay subtracts a local income tax only for Maryland, New York City, Detroit and Philadelphia once you pin a home ZIP there.
     Use the result to build a shortlist, then check live listings and get a quote from a lender before you decide anything.
   </p>
 

@@ -39,10 +39,11 @@ const dollars = (n: number) => `$${n.toLocaleString('en-US')}`
     <li>Your monthly debts, rounded to {dollars(DEBT_STEP)}, and any monthly spending you included.</li>
     <li>Whether you are buying or renting, your comfort percentage, assumed down payment, closing costs, interest rate, loan term and debt-to-income limits.</li>
     <li>Any property tax rate, insurance, HOA or price limit you typed in yourself.</li>
-    <li>Your current ZIP if you pinned one, your work ZIP and your commute time limit if you set them, and the state or ZIP you are viewing on the map.</li>
+    <li>Your current ZIP if you pinned one, your work ZIP and your commute time limit if you set them, the state or ZIP you are viewing on the map, and any ZIPs you added to compare.</li>
   </ul>
   <p>
-    It never contains an exact income, a street address or your name.
+    Amounts are rounded to the steps above before they go into the link, so it carries an approximation of what you typed, and an amount that already sits on a step is carried as it is.
+    The link never contains a street address or your name.
     Anyone you send the link to can read these values, so share it only with people you are comfortable telling.
   </p>
 
@@ -124,8 +125,10 @@ const dollars = (n: number) => `$${n.toLocaleString('en-US')}`
     Neither is sent to a server, and neither contains anything you type into the calculator.
   </p>
   <p>
-    The calculator also keeps your current inputs in this tab's session storage under <code>{SESSION_INPUTS_KEY}</code>, so the links on the metro guides open the map with them.
-    It never leaves your browser and is cleared when you close the tab.
+    The calculator also keeps your current inputs in this tab's session storage under <code>{SESSION_INPUTS_KEY}</code>, in the same rounded form a share link carries, so the links on the metro guides open the map with them.
+    We never send it to a server.
+    Browsers normally clear session storage when you close the tab, but a browser that restores closed tabs or windows can bring it back, so close the tab and clear site data on a shared computer.
+    A share link you open in the tab replaces it with the link's values, and the guide links in that tab then carry the sender's cash, debts, rent and ZIPs.
   </p>
 
   <h2>Children</h2>

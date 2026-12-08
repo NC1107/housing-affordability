@@ -61,11 +61,10 @@ export interface AreaPanelProps {
   headingRef?: React.Ref<HTMLHeadingElement>
 }
 
-/** `pairedLabel` keeps the value on one line with the neighboring tile when this one's label wraps. */
-function Tile({ label, value, info, sub, pairedLabel = false }: { label: string; value: string; info?: ReactNode; sub?: string; pairedLabel?: boolean }) {
+function Tile({ label, value, info, sub }: { label: string; value: string; info?: ReactNode; sub?: string }) {
   return (
     <div className="min-w-0 rounded-xl border border-gray-200 bg-gray-50 p-3">
-      <div className={`flex items-start gap-1 text-xs leading-snug text-gray-700 ${pairedLabel ? 'min-h-9' : ''}`}>
+      <div className="flex min-h-6 items-center gap-1 text-xs leading-snug text-gray-700">
         <span className="min-w-0">{label}</span>
         {info}
       </div>
@@ -96,7 +95,7 @@ function TierBar({ counts }: { counts: TierCounts }) {
 function SummaryBlock(props: AreaPanelProps) {
   const { affordability, hasIncome, counts, budget, local, stats, formInputs, maxPrice } = props
   const isRent = affordability.tenure === 'rent'
-  const lenderLabel = `Lender max (${describeDti(affordability)})`
+  const dti = describeDti(affordability)
   const comfortablePrice = hasIncome && !isRent ? calculateComfortablePrice(affordability, local) : null
   const rentVsBuy =
     comfortablePrice !== null && affordability.currentRent !== null && comfortablePrice > 0
@@ -106,30 +105,25 @@ function SummaryBlock(props: AreaPanelProps) {
   if (!hasIncome || !budget) {
     return <p className="text-sm text-gray-700">Enter your annual income in the You column and this area fills in with what you can afford.</p>
   }
-  const fitValue = counts && counts.withData > 0 ? `${formatNumber(counts.affordable + counts.stretch)}/${formatNumber(counts.withData)}` : '-'
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-2">
         {isRent ? (
           <>
-            <Tile pairedLabel label="Comfortable Rent" value={`${formatCurrency(budget.comfortableMonthly)}/mo`} sub={`${affordability.comfortPct}% of take-home pay`} info={<InfoTip term="comfortable-price" />} />
-            <Tile pairedLabel label={lenderLabel} value={`${formatCurrency(budget.lenderMaxMonthly)}/mo`} info={<InfoTip term="lender-max" />} />
+            <Tile label="Comfortable rent" value={`${formatCurrency(budget.comfortableMonthly)}/mo`} sub={`${affordability.comfortPct}% of take-home pay`} info={<InfoTip term="comfortable-price" />} />
+            <Tile label="Lender max" sub={dti} value={`${formatCurrency(budget.lenderMaxMonthly)}/mo`} info={<InfoTip term="lender-max" />} />
           </>
         ) : (
           <>
-            <Tile pairedLabel label="Comfortable Price" value={formatCurrency(comfortablePrice)} sub={`${affordability.comfortPct}% of take-home pay`} info={<InfoTip term="comfortable-price" />} />
+            <Tile label="Comfortable price" value={formatCurrency(comfortablePrice)} sub={`${affordability.comfortPct}% of take-home pay`} info={<InfoTip term="comfortable-price" />} />
             <Tile
-              pairedLabel
-              label={lenderLabel}
+              label="Lender max"
               value={formatCurrency(getEffectiveMaxPrice(affordability, local))}
-              sub={affordability.cashForDownPayment === null ? undefined : 'limited by your cash if lower'}
+              sub={affordability.cashForDownPayment === null ? dti : `${dti}, limited by your cash if lower`}
               info={<InfoTip term="lender-max" />}
             />
           </>
         )}
-        <div className="col-span-2">
-          <Tile label="Affordable or stretch ZIPs" value={fitValue} sub={counts ? `${formatNumber(counts.stretch)} are a stretch` : undefined} info={<InfoTip term="stretch" />} />
-        </div>
       </div>
       {counts && <TierBar counts={counts} />}
       {rentVsBuy && (
@@ -152,7 +146,7 @@ function SummaryBlock(props: AreaPanelProps) {
 function SummaryTab(props: AreaPanelProps) {
   return (
     <div className="space-y-4">
-      <p className="text-base font-semibold leading-snug text-gray-900" data-testid="verdict">{props.verdict.headline}</p>
+      {!props.stacked && <p className="text-base font-semibold leading-snug text-gray-900" data-testid="verdict">{props.verdict.headline}</p>}
       {props.boundaryStatus && <p className="text-xs italic text-gray-700">{props.boundaryStatus}</p>}
       <SummaryBlock {...props} />
       <CollapsibleSection title="Area details" defaultExpanded={false} badge={props.stats ? formatNumber(props.stats.zipCount) : undefined}>
@@ -168,6 +162,7 @@ function ListTab(props: AreaPanelProps) {
   const shown = counts ? counts.affordable + counts.stretch : 0
   const total = counts?.total ?? 0
   const count = listingCount(listing)
+  const pinnedExtra = listing.kind === 'zips' && listing.pinnedZip !== null && listing.entries.length > listing.count
   return (
     <div className="space-y-3">
       {showUnaffordableToggle && (
@@ -189,9 +184,10 @@ function ListTab(props: AreaPanelProps) {
               <svg className="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
               </svg>
-              Expand View
+              Expand view
             </button>
           </div>
+          {pinnedExtra && <p className="text-xs text-gray-700">Your current ZIP is listed first for comparison and is not in the count.</p>}
           <ResultsTable listing={listing} />
         </>
       ) : (

@@ -75,7 +75,7 @@ export interface Standing {
   /** Price when buying, monthly rent when renting. */
   comfortable: number
   lenderMax: number
-  /** Down payment plus closing costs at the comfortable price; null when renting. */
+  /** Down payment at the chosen percent plus closing costs, at the comfortable price; null when renting. */
   cashNeeded: number | null
   counts: TierCounts
   /** Whole percentages of ZIPs with data that add up to 100, or null when no ZIP has data. */
@@ -159,17 +159,19 @@ function cityOf(entry: TierEntry): string {
   return (entry.name ?? '').replace(/,\s*[A-Z]{2}$/, '') || entry.zip
 }
 
+/** The areas are "within your comfortable budget", so none may list a typical value above the comfortable price or rent. */
 function pickTopAreas(
   entries: readonly TierEntry[],
   inputs: AffordabilityInputs,
   commuteTimes: StandingScope['commuteTimes'],
+  comfortable: number,
 ): StandingArea[] {
   const kind = inputs.tenure === 'rent' ? 'rent' : 'value'
   const classify = createTierClassifier(inputs)
   const candidates: StandingArea[] = []
   for (const entry of entries) {
     const value = kind === 'rent' ? entry.medianRent : entry.medianHomeValue
-    if (value === null || !isReliableValue(entry, kind) || classify(entry) !== 'affordable') continue
+    if (value === null || !isReliableValue(entry, kind) || classify(entry) !== 'affordable' || value > comfortable) continue
     candidates.push({
       zip: entry.zip,
       name: cityOf(entry),
@@ -252,12 +254,12 @@ export function computeStanding(
     stateTaxIncluded: budget.stateTaxIncluded,
     comfortable,
     lenderMax,
-    cashNeeded: renting ? null : financePurchase(comfortable, inputs).cashNeeded,
+    cashNeeded: renting ? null : financePurchase(comfortable, { ...inputs, cashForDownPayment: null }).cashNeeded,
     counts,
     shares: toShares(counts),
     areasBasis: scope.commuteTimes ? 'commute' : 'fit',
     areasState: areasState && areaPool.length > 0 ? areasState : null,
-    areas: pickTopAreas(areaPool.length > 0 ? areaPool : inScope, inputs, scope.commuteTimes),
+    areas: pickTopAreas(areaPool.length > 0 ? areaPool : inScope, inputs, scope.commuteTimes, comfortable),
     scopedToCommute: scope.commuteTimes !== null,
     whatChanges: findWhatChanges(inputs, inScope, counts.affordable),
   }

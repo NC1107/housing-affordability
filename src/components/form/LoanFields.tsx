@@ -20,8 +20,8 @@ function DownPaymentSummary({ inputs, referencePrice }: Pick<LoanFieldsProps, 'i
   const financing = financePurchase(referencePrice, inputs)
   return (
     <p id="down-payment-note" data-testid="down-payment-derived" className="mt-1 text-xs text-gray-700">
-      {financing.downPct.toFixed(1)}% down is <span className="font-semibold text-blue-700">{formatCurrency(financing.downPayment)}</span>
-      {' '}at {formatCurrency(referencePrice)}, plus {formatCurrency(financing.closingCosts)} closing costs
+      At the lender max of {formatCurrency(referencePrice)}, your cash is a {formatCurrency(financing.downPayment)} down payment ({financing.downPct.toFixed(1)}%)
+      {' '}plus {formatCurrency(financing.closingCosts)} closing costs.
     </p>
   )
 }
@@ -60,14 +60,14 @@ export default function LoanFields({ inputs, referencePrice, onChange }: LoanFie
 
       <div>
         <span id={termId} className="mb-1 block text-xs font-medium text-gray-700">Loan term</span>
-        <div className="flex overflow-hidden rounded-lg border border-gray-300" role="group" aria-labelledby={termId}>
+        <div className="flex overflow-hidden rounded-lg border border-edge" role="group" aria-labelledby={termId}>
           {([30, 15] as const).map((years, i) => (
             <button
               key={years}
               type="button"
               onClick={() => onChange({ loanTermYears: years })}
               aria-pressed={inputs.loanTermYears === years}
-              className={`ctl flex-1 px-3 text-sm font-medium transition-colors ${i > 0 ? 'border-l border-gray-300' : ''}
+              className={`ctl flex-1 px-3 text-sm font-medium transition-colors ${i > 0 ? 'border-l border-edge' : ''}
                 ${inputs.loanTermYears === years ? 'bg-blue-600 text-on-accent' : 'bg-white text-gray-800 hover:bg-gray-50'}`}
             >
               {years} yr

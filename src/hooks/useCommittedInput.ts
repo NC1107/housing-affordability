@@ -68,9 +68,15 @@ export function useCommittedInput<T>({ value, parse, format, onCommit, delayMs =
     [commit],
   )
 
-  const onKeyDown = useCallback((e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') e.currentTarget.blur()
-  }, [])
+  // Enter commits but keeps focus, so a keyboard user is not dropped onto the page behind a dialog.
+  const onKeyDown = useCallback(
+    (e: KeyboardEvent<HTMLInputElement>) => {
+      if (e.key !== 'Enter') return
+      const result = commit(e.currentTarget.value)
+      if ('value' in result) setText(latest.current.format(result.value))
+    },
+    [commit],
+  )
 
   return { error, inputProps: { value: text, onChange, onFocus, onBlur, onKeyDown, 'aria-invalid': error !== null } }
 }

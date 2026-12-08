@@ -51,8 +51,13 @@ export function useTip() {
     )
     bubble.style.cssText = `position:fixed;inset:auto;margin:0;width:${width}px;left:${left}px;top:0`
     const below = rect.bottom + GAP
+    const above = rect.top - GAP - bubble.offsetHeight
     const fitsBelow = below + bubble.offsetHeight <= window.innerHeight - VIEWPORT_MARGIN
-    const top = fitsBelow ? below : Math.max(VIEWPORT_MARGIN, rect.top - GAP - bubble.offsetHeight)
+    const fitsAbove = above >= VIEWPORT_MARGIN
+    // A tip in a field's label row would cover the very field it explains, so it opens upward when it can.
+    const labelRow = trigger.closest('div')?.nextElementSibling
+    const coversField = !!labelRow && (labelRow.matches('input, select, textarea') || labelRow.querySelector('input, select, textarea') !== null)
+    const top = coversField && fitsAbove ? above : fitsBelow ? below : Math.max(VIEWPORT_MARGIN, above)
     bubble.style.top = `${top}px`
   }, [open, native])
 

@@ -104,7 +104,7 @@ function TenureChoice({ value, current, label, onPick }: { value: Tenure; curren
   return (
     <label className="relative flex-1">
       <input type="radio" name="onboarding-tenure" value={value} checked={current === value} onChange={() => onPick(value)} data-autofocus={current === value ? '' : undefined} className="peer sr-only" />
-      <span className="flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-800 peer-checked:border-blue-600 peer-checked:bg-blue-600 peer-checked:text-on-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-600">
+      <span className="flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-edge bg-white px-3 text-sm font-medium text-gray-800 peer-checked:border-blue-600 peer-checked:bg-blue-600 peer-checked:text-on-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-600">
         {label}
       </span>
     </label>
@@ -159,7 +159,7 @@ export function WorkStep({ workZip, minutes, onZip, onMinutes, status }: WorkSte
   const id = useId()
   return (
     <div className={FIELDS_CLASS}>
-      <ZipField id={`${id}-zip`} label="Work ZIP" hint="We keep only the ZIPs within your drive." value={workZip} onCommit={onZip} />
+      <ZipField id={`${id}-zip`} label="Work ZIP" hint="We keep only the ZIPs within your drive." value={workZip} onCommit={onZip} tip={{ label: 'About the drive filter', text: 'Only ZIPs within your longest drive of this ZIP are kept.' }} />
       <div>
         <div className="mb-1 flex items-center justify-between text-sm font-medium text-gray-700">
           <label htmlFor={`${id}-minutes`}>Longest drive</label>
@@ -175,7 +175,7 @@ export function WorkStep({ workZip, minutes, onZip, onMinutes, status }: WorkSte
           disabled={!workZip}
           aria-valuetext={`${minutes} minutes`}
           onChange={(e) => onMinutes(Number(e.target.value))}
-          className="h-6 w-full accent-blue-600 disabled:opacity-50 pointer-coarse:h-11"
+          className="range-input h-6 w-full disabled:opacity-50 pointer-coarse:h-11"
         />
       </div>
       {status}
@@ -183,11 +183,12 @@ export function WorkStep({ workZip, minutes, onZip, onMinutes, status }: WorkSte
   )
 }
 
-function Row({ label, tip, children }: { label: string; tip?: ReactNode; children: ReactNode }) {
+function Row({ label, tip, note, children }: { label: string; tip?: ReactNode; note?: string; children: ReactNode }) {
   return (
     <div className="rounded-lg border border-gray-200 p-3">
-      <dt className="text-xs text-gray-700">{label}{tip && <span className="ml-1 inline-flex align-middle">{tip}</span>}</dt>
+      <dt className="flex min-h-6 items-center gap-1 text-xs text-gray-700"><span>{label}</span>{tip}</dt>
       <dd className="text-lg font-semibold text-gray-900">{children}</dd>
+      {note && <dd className="text-xs text-gray-700">{note}</dd>}
     </div>
   )
 }
@@ -214,11 +215,11 @@ export function StandingStep({ standing, inputs, workZip, minutes, loading, data
   return (
     <div className="grid gap-4" aria-busy={loading}>
       <dl className="grid grid-cols-2 gap-2">
-        <Row label="Take-home per month" tip={<InfoTip term="take-home" />}>{formatCurrency(standing.takeHomeMonthly)}</Row>
+        <Row label="Take-home" tip={<InfoTip term="take-home" />}>{formatCurrency(standing.takeHomeMonthly)}</Row>
         <Row label={renting ? 'Comfortable rent' : 'Comfortable price'} tip={<InfoTip term="comfortable-price" />}>{money(standing.comfortable)}</Row>
         <Row label={renting ? 'Lender max rent' : 'Lender max'} tip={debtNote ? <InfoTip label="About the lender max">{debtNote}</InfoTip> : <InfoTip term="lender-max" />}>{money(standing.lenderMax)}</Row>
         {standing.cashNeeded !== null && (
-          <Row label="Cash needed" tip={<InfoTip term="closing-costs" />}>{formatCurrency(standing.cashNeeded)}</Row>
+          <Row label="Cash needed" note={`At ${money(standing.comfortable)}: ${inputs.assumedDownPct}% down plus closing`} tip={<InfoTip term="closing-costs" />}>{formatCurrency(standing.cashNeeded)}</Row>
         )}
       </dl>
 

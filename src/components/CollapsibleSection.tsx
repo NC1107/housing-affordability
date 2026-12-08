@@ -38,7 +38,7 @@ export default function CollapsibleSection({
         </span>
         <span
           className="text-gray-500 group-hover:text-gray-700
-                    transition-transform duration-200"
+                    transition-transform duration-200 motion-reduce:transition-none"
           aria-hidden="true"
           style={{ transform: expanded ? 'rotate(0deg)' : 'rotate(-90deg)' }}
         >
@@ -51,7 +51,7 @@ export default function CollapsibleSection({
       <div
         id={panelId}
         {...(expanded ? {} : ({ inert: '' } as Record<string, string>))}
-        className={`overflow-hidden transition-all duration-200 ease-in-out
+        className={`overflow-hidden transition-all duration-200 ease-in-out motion-reduce:transition-none
                     ${expanded ? 'max-h-[2000px] opacity-100 mt-2' : 'max-h-0 opacity-0 mt-0'}`}
       >
         {children}

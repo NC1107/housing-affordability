@@ -90,7 +90,7 @@ export default function SearchBar({ workLocation, onWorkZipSubmit, onWorkZipClea
           type="button"
           onClick={submit}
           disabled={disabled || checking || value.length !== 5}
-          className="ctl whitespace-nowrap rounded-lg bg-blue-600 px-4 text-sm font-medium text-on-accent transition-colors hover:bg-accent-hover active:bg-accent-active disabled:cursor-not-allowed disabled:opacity-50"
+          className="ctl whitespace-nowrap rounded-lg bg-blue-600 px-4 text-sm font-medium text-on-accent transition-colors hover:bg-accent-hover active:bg-accent-active disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-600"
         >
           Set
         </button>

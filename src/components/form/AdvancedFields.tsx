@@ -59,7 +59,7 @@ export default function AdvancedFields({ inputs, effectiveInputs, local, onChang
         </>
       )}
 
-      <div className="border-t border-gray-300 pt-3">
+      <div className="border-t border-edge pt-3">
         <label className="group flex cursor-pointer items-center gap-2 py-1">
           <input
             type="checkbox"
@@ -99,14 +99,14 @@ export default function AdvancedFields({ inputs, effectiveInputs, local, onChang
             Lenders cap the share of gross income that goes to housing plus debts (debt-to-income, DTI). Standard is 43% with the housing-only limit off. The conservative preset uses the older 28/36 rule.
           </InfoTip>
         </div>
-        <div className="flex overflow-hidden rounded-lg border border-gray-300" role="group" aria-labelledby="dti-preset-label">
+        <div className="flex overflow-hidden rounded-lg border border-edge" role="group" aria-labelledby="dti-preset-label">
           {DTI_PRESETS.map((preset, i) => (
             <button
               key={preset.id}
               type="button"
               onClick={() => onChange({ frontDtiPct: preset.frontDtiPct, backDtiPct: preset.backDtiPct })}
               aria-pressed={dtiPresetOf(inputs)?.id === preset.id}
-              className={`ctl flex-1 px-2 text-xs font-medium transition-colors ${i > 0 ? 'border-l border-gray-300' : ''}
+              className={`ctl flex-1 px-2 text-xs font-medium transition-colors ${i > 0 ? 'border-l border-edge' : ''}
                 ${dtiPresetOf(inputs)?.id === preset.id ? 'bg-blue-600 text-on-accent' : 'bg-white text-gray-800 hover:bg-gray-50'}`}
             >
               {preset.label}

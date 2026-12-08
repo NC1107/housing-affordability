@@ -18,7 +18,7 @@ test.describe('Full table view', () => {
     const { table, rows } = await openFullView(page, '/?inc=150000&view=state&state=CO')
     const headers = await table.locator('thead th').allInnerTexts()
     for (const label of ['ZIP', 'City', 'Tier', 'Home value', 'Est. payment', 'Price / income', 'Rent', 'Rent / take-home', 'Household income']) {
-      expect(headers.some((h) => h.startsWith(label)), label).toBe(true)
+      expect(headers.some((h) => h.replace(/[↑↓]/g, '').trim().startsWith(label)), label).toBe(true)
     }
     expect(await rows.count()).toBe(100)
     const first = rows.first()
@@ -118,6 +118,6 @@ test.describe('Full table view', () => {
     const table = page.getByRole('dialog').getByRole('table', { name: /States ranked.*full view/ })
     await expect(table.locator('tbody tr').first()).toBeVisible()
     const headers = await table.locator('thead th').allInnerTexts()
-    expect(headers.map((h) => h.replace(/[↑↓]/g, '').trim())).toEqual(['State', 'Fit', 'Affordable', 'Stretch', 'Over budget', 'ZIPs', 'Home value', 'Rent'])
+    expect(headers.map((h) => h.replace(/[↑↓]/g, '').trim())).toEqual(['State', 'Share fitting', 'Affordable', 'Stretch', 'Over budget', 'ZIPs', 'Home value', 'Rent'])
   })
 })

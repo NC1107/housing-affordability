@@ -63,19 +63,18 @@ test.describe('Income search flow', () => {
     await expect(map(page)).toHaveAttribute('data-view', 'choropleth')
     await expect(page.getByRole('region', { name: 'Map legend' })).toContainText('Share of ZIPs affordable or stretch')
     await page.getByRole('button', { name: /^Area details/ }).click()
-    await expect(page.getByText('ZIP Codes', { exact: true })).toBeVisible()
-    await expect(page.getByText('Median Home Value', { exact: true })).toBeVisible()
-    await expect(page.getByText('Median Rent', { exact: true })).toBeVisible()
+    await expect(page.getByText('ZIP codes', { exact: true })).toBeVisible()
+    await expect(page.getByText('Median home value', { exact: true })).toBeVisible()
+    await expect(page.getByText('Median rent', { exact: true })).toBeVisible()
   })
 
   test('shows all summary cards including both budgets', async ({ page }) => {
     await page.goto('/')
     await runIncomeSearch(page)
-    await expect(page.getByText('Affordable or stretch ZIPs', { exact: true })).toBeVisible()
-    await expect(page.getByText('Lender max (43% DTI)', { exact: true })).toBeVisible()
-    await expect(page.getByText('Comfortable Price', { exact: true })).toBeVisible()
+    await expect(page.getByText('Lender max', { exact: true })).toBeVisible()
+    await expect(page.getByText('Comfortable price', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: /^Area details/ }).click()
-    await expect(page.getByText('Data Coverage')).toBeVisible()
+    await expect(page.getByText('Data coverage')).toBeVisible()
   })
 
   test('drilling into a state shows ZIP polygons, the legend and a ZIP info box', async ({ page }) => {
@@ -153,8 +152,8 @@ test.describe('Affordability form and take-home pay', () => {
     await runIncomeSearch(page)
     await page.getByRole('button', { name: /^Budget details/ }).click()
     await expect(page.getByTestId('rent-results')).toContainText('Comfortable rent')
-    await expect(page.getByText('Comfortable Rent', { exact: true })).toBeVisible()
-    await expect(page.getByText('Lender max (43% DTI)', { exact: true })).toBeVisible()
+    await expect(page.getByText('Comfortable rent', { exact: true }).first()).toBeVisible()
+    await expect(page.getByText('Lender max', { exact: true })).toBeVisible()
   })
 
   test('a lower comfort percentage cannot raise the affordable count', async ({ page }) => {
@@ -175,7 +174,7 @@ test.describe('Housing data table', () => {
     await page.goto('/')
     await runIncomeSearch(page)
     await page.getByRole('tab', { name: 'ZIPs' }).click()
-    await expect(page.getByRole('button', { name: 'Expand View' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Expand view' })).toBeVisible()
     await expect(page.getByRole('table', { name: /States ranked/ })).toBeVisible()
   })
 
@@ -183,7 +182,7 @@ test.describe('Housing data table', () => {
     await page.goto('/')
     await runIncomeSearch(page)
     await openFullTable(page)
-    await expect(page.getByRole('heading', { name: /Full View/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /full view/i })).toBeVisible()
   })
 })
 

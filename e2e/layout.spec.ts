@@ -138,17 +138,29 @@ test.describe('Rent vs buy and current ZIP', () => {
 test.describe('Tablet drawer', () => {
   test.use({ viewport: MEDIUM })
 
-  test('the Area column is a drawer that opens from the stepper and on a ZIP pick', async ({ page }) => {
+  test('the Area column is a drawer that opens on a state pick, closes, and comes back from the Results button', async ({ page }) => {
     await page.goto('/?inc=150000&view=state&state=CO')
     const drawer = page.locator('#area-drawer')
+    await wakeMap(page)
     await expect(map(page)).toHaveAttribute('data-map-ready', 'true', { timeout: 20000 })
-    await expect(drawer).toHaveAttribute('inert', '')
-    await page.getByRole('button', { name: /^2\s*Area|Area/ }).first().click()
     await expect(drawer).not.toHaveAttribute('inert', '')
     await expect(drawer.getByRole('tab', { name: 'ZIPs' })).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(drawer).toHaveAttribute('inert', '')
-    await expect(page.locator('#step-area')).toBeFocused()
+    const results = page.locator('button[aria-controls="area-drawer"]')
+    await expect(results).toBeVisible()
+    await expect(results).toBeFocused()
+    await results.click()
+    await expect(drawer).not.toHaveAttribute('inert', '')
+    await expect(results).toBeHidden()
+  })
+
+  test('the map is re-centred on the part the drawer leaves visible', async ({ page }) => {
+    await page.goto('/?inc=150000')
+    await wakeMap(page)
+    await expect(map(page)).toHaveAttribute('data-inset-right', '0')
+    await page.locator('button[aria-controls="area-drawer"]').click()
+    await expect(map(page)).toHaveAttribute('data-inset-right', '360')
   })
 })
 
@@ -187,15 +199,34 @@ test.describe('Phone sheet', () => {
     await page.mouse.move(grip.x + grip.width / 2, grip.y + 10)
     await page.mouse.down()
     await page.mouse.move(grip.x + grip.width / 2, grip.y - 250, { steps: 8 })
+    await page.waitForTimeout(200)
     await page.mouse.up()
     await expect(sheet(page)).toHaveAttribute('data-snap', 'half')
     await page.getByLabel('Annual income (before tax)').scrollIntoViewIfNeeded()
-    const content = (await page.getByRole('tabpanel').boundingBox())!
-    await page.mouse.move(content.x + 40, content.y + 60)
+    // A label rather than a field, since focusing a text field on a touch screen deliberately lifts the sheet.
+    const content = (await page.getByText('Looking to', { exact: true }).boundingBox())!
+    await page.mouse.move(content.x + 10, content.y + 5)
     await page.mouse.down()
-    await page.mouse.move(content.x + 40, content.y + 300, { steps: 6 })
+    await page.mouse.move(content.x + 10, content.y + 250, { steps: 6 })
     await page.mouse.up()
     await expect(sheet(page)).toHaveAttribute('data-snap', 'half')
+  })
+
+  test('a fast upward fling from half goes to full, and focusing a text field on a touch screen lifts the sheet', async ({ page }) => {
+    await page.goto('/?inc=85000')
+    await handle(page).click()
+    await expect(sheet(page)).toHaveAttribute('data-snap', 'half')
+    const grip = (await handle(page).boundingBox())!
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + 10)
+    await page.mouse.down()
+    await page.mouse.move(grip.x + grip.width / 2, grip.y - 90, { steps: 4 })
+    await page.mouse.up()
+    await expect(sheet(page)).toHaveAttribute('data-snap', 'full')
+    await page.keyboard.press('Escape')
+    await handle(page).click()
+    await expect(sheet(page)).toHaveAttribute('data-snap', 'half')
+    await page.getByLabel('Annual income (before tax)').focus()
+    await expect(sheet(page)).toHaveAttribute('data-snap', 'full')
   })
 
   test('picking a state drops the sheet to peek and a ZIP opens a half-height ZIP sheet with back', async ({ page }) => {

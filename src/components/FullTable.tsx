@@ -1,4 +1,4 @@
-import { memo, useEffect, useId, useMemo, useState, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toCsv } from '../services/zipRows'
 import type { AffordabilityTier } from '../types'
 import { formatNumber } from '../utils/format'
@@ -13,6 +13,8 @@ export interface Column<R> {
   csvLabel?: string
   align?: 'left' | 'right'
   sticky?: boolean
+  /** Sorting by this column ranks values, so rows flagged by `FullTableProps.sinkLast` stay below the others. */
+  ranks?: boolean
   sort: (row: R) => CellValue
   cell: (row: R) => ReactNode
   csv: (row: R) => CellValue
@@ -46,6 +48,8 @@ interface FullTableProps<R> {
   noun: string
   /** Rows that stay at the top whatever the sort and filters, such as the visitor's current ZIP. */
   pinned?: (row: R) => boolean
+  /** Rows whose figures are too uncertain to lead a ranked sort. */
+  sinkLast?: (row: R) => boolean
 }
 
 type SortDir = 'asc' | 'desc'
@@ -68,23 +72,27 @@ interface RowProps<R> {
 
 function RowInner<R>({ row, columns, onActivate }: RowProps<R>) {
   return (
-    <tr
-      tabIndex={onActivate ? 0 : undefined}
-      onClick={() => onActivate?.(row)}
-      onKeyDown={(e) => {
-        if (onActivate && (e.key === 'Enter' || e.key === ' ')) {
-          e.preventDefault()
-          onActivate(row)
-        }
-      }}
-      className={`group hover:bg-gray-50 ${onActivate ? 'cursor-pointer' : ''} focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600`}
-    >
+    // Keyboard and screen reader users act through the button in the first column; clicking anywhere on the row is a pointer shortcut.
+    <tr onClick={() => onActivate?.(row)} className={`group hover:bg-gray-50 ${onActivate ? 'cursor-pointer' : ''}`}>
       {columns.map((col) => (
         <td
           key={col.key}
-          className={`whitespace-nowrap px-3 py-1.5 align-middle tabular-nums text-gray-700 ${col.align === 'right' ? 'text-right' : 'text-left'} ${col.sticky ? `${STICKY} group-hover:bg-gray-50` : ''}`}
+          className={`h-9 whitespace-nowrap px-3 align-middle tabular-nums text-gray-700 pointer-coarse:h-11 ${col.align === 'right' ? 'text-right' : 'text-left'} ${col.sticky ? `${STICKY} group-hover:bg-gray-50` : ''}`}
         >
-          {col.cell(row)}
+          {col.sticky && onActivate ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                onActivate(row)
+              }}
+              className="-mx-1 rounded px-1 py-1 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600"
+            >
+              {col.cell(row)}
+            </button>
+          ) : (
+            col.cell(row)
+          )}
         </td>
       ))}
     </tr>
@@ -106,6 +114,7 @@ export default function FullTable<R>({
   onRowActivate,
   noun,
   pinned,
+  sinkLast,
 }: FullTableProps<R>) {
   const [sortKey, setSortKey] = useState(defaultSort.key)
   const [sortDir, setSortDir] = useState<SortDir>(defaultSort.dir)
@@ -121,14 +130,36 @@ export default function FullTable<R>({
 
   const sorted = useMemo(() => {
     const column = columns.find((c) => c.key === sortKey) ?? columns[0]
+    const sinks = column.ranks && sinkLast ? sinkLast : null
     return [...filtered].sort(
-      (a, b) => Number(pinned?.(b) ?? false) - Number(pinned?.(a) ?? false) || compare(column.sort(a), column.sort(b), sortDir),
+      (a, b) =>
+        Number(pinned?.(b) ?? false) - Number(pinned?.(a) ?? false) ||
+        Number(sinks?.(a) ?? false) - Number(sinks?.(b) ?? false) ||
+        compare(column.sort(a), column.sort(b), sortDir),
     )
-  }, [filtered, columns, sortKey, sortDir, pinned])
+  }, [filtered, columns, sortKey, sortDir, pinned, sinkLast])
 
   useEffect(() => setLimit(PAGE_SIZE), [rows, sortKey, sortDir, query, tierFilter])
 
   const visible = sorted.slice(0, limit)
+  const arrow = (key: string) => (
+    <span aria-hidden="true" className="inline-block w-3 text-center">{sortKey === key ? (sortDir === 'asc' ? '↑' : '↓') : ''}</span>
+  )
+
+  const scrollerRef = useRef<HTMLDivElement>(null)
+  const [moreToRight, setMoreToRight] = useState(false)
+  const measure = useCallback(() => {
+    const el = scrollerRef.current
+    if (el) setMoreToRight(el.scrollWidth - el.clientWidth - el.scrollLeft > 4)
+  }, [])
+  useEffect(() => {
+    measure()
+    const el = scrollerRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return undefined
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [measure, columns, visible.length])
 
   function handleSort(key: string) {
     if (key === sortKey) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
@@ -154,7 +185,7 @@ export default function FullTable<R>({
   }
 
   const fieldClass =
-    'h-9 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 placeholder:text-gray-500 focus-visible:outline-2 focus-visible:outline-offset-1'
+    'h-9 rounded-lg border border-edge bg-white px-3 text-sm text-gray-900 placeholder:text-gray-600 focus-visible:outline-2 focus-visible:outline-offset-1 pointer-coarse:h-11'
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
@@ -195,7 +226,7 @@ export default function FullTable<R>({
           onClick={downloadCsv}
           disabled={sorted.length === 0}
           title="Download the rows that match the current filters"
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-800 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-gray-500 bg-white px-3 text-sm font-medium text-gray-800 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:h-11"
         >
           <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14" />
@@ -204,7 +235,8 @@ export default function FullTable<R>({
         </button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-gray-200">
+      <div className="relative min-h-0 flex-1">
+      <div ref={scrollerRef} onScroll={measure} className="h-full overflow-auto rounded-lg border border-gray-200">
         <table className="w-full min-w-max border-separate border-spacing-0 text-sm" aria-label={ariaLabel}>
           <thead className="sticky top-0 z-20 bg-gray-50">
             <tr>
@@ -214,15 +246,16 @@ export default function FullTable<R>({
                   scope="col"
                   title={col.title}
                   aria-sort={sortKey === col.key ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
-                  className={`border-b border-gray-200 bg-gray-50 px-3 py-2 font-medium text-gray-600 ${col.align === 'right' ? 'text-right' : 'text-left'} ${col.sticky ? 'sticky left-0 z-30 border-r' : ''}`}
+                  className={`border-b border-gray-200 bg-gray-50 px-3 font-medium text-gray-700 ${col.align === 'right' ? 'text-right' : 'text-left'} ${col.sticky ? 'sticky left-0 z-30 border-r' : ''}`}
                 >
                   <button
                     type="button"
                     onClick={() => handleSort(col.key)}
-                    className="whitespace-nowrap rounded hover:text-gray-900 focus-visible:outline-2 focus-visible:outline-offset-2"
+                    className="inline-flex h-10 items-center gap-1 whitespace-nowrap rounded hover:text-gray-900 focus-visible:outline-2 focus-visible:-outline-offset-2 pointer-coarse:h-11"
                   >
+                    {col.align === 'right' && arrow(col.key)}
                     {col.label}
-                    <span aria-hidden="true" className="inline-block w-3 text-left">{sortKey === col.key ? (sortDir === 'asc' ? '↑' : '↓') : ''}</span>
+                    {col.align !== 'right' && arrow(col.key)}
                   </button>
                 </th>
               ))}
@@ -235,6 +268,10 @@ export default function FullTable<R>({
           </tbody>
         </table>
         {sorted.length === 0 && <p className="p-6 text-center text-sm text-gray-600">Nothing matches these filters.</p>}
+      </div>
+      {moreToRight && (
+        <div aria-hidden="true" data-testid="table-scroll-cue" className="pointer-events-none absolute inset-y-px right-px w-10 rounded-r-lg bg-gradient-to-l from-black/20 to-transparent" />
+      )}
       </div>
 
       {limit < sorted.length && (

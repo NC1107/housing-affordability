@@ -46,7 +46,7 @@ export interface YouPanelProps {
 
 export function GuidedSetupButton({ onClick }: { onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="ctl w-full rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-blue-700 hover:bg-gray-50">
+    <button type="button" onClick={onClick} className="ctl w-full rounded-lg border border-edge bg-white px-3 text-sm font-medium text-blue-700 hover:bg-gray-50">
       Start guided setup
     </button>
   )
@@ -57,14 +57,14 @@ function Segmented<T extends string | number>({ label, value, options, onChange 
   return (
     <div>
       <span id={labelId} className="mb-1 block text-xs font-medium text-gray-700">{label}</span>
-      <div role="group" aria-labelledby={labelId} className="flex overflow-hidden rounded-lg border border-gray-300">
+      <div role="group" aria-labelledby={labelId} className="flex overflow-hidden rounded-lg border border-edge">
         {options.map((option, i) => (
           <button
             key={option.value}
             type="button"
             aria-pressed={value === option.value}
             onClick={() => onChange(option.value)}
-            className={`ctl flex-1 px-3 text-sm font-medium transition-colors ${i > 0 ? 'border-l border-gray-300' : ''}
+            className={`ctl flex-1 px-3 text-sm font-medium transition-colors ${i > 0 ? 'border-l border-edge' : ''}
               ${value === option.value ? 'bg-blue-600 text-on-accent' : 'bg-white text-gray-800 hover:bg-gray-50'}`}
           >
             {option.label}

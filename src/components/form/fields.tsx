@@ -2,7 +2,7 @@ import { useId, type ReactNode } from 'react'
 import { boundedNumberParser, useCommittedInput } from '../../hooks/useCommittedInput'
 import { formatNumber } from '../../utils/format'
 
-export const FIELD_CLASS = 'ctl w-full rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-900'
+export const FIELD_CLASS = 'ctl w-full rounded-lg border border-edge bg-white px-3 py-1.5 text-sm text-gray-900 placeholder:text-gray-500'
 
 const NO_SPINNER = '[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none'
 

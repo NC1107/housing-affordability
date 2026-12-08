@@ -28,7 +28,7 @@ export default function HousingSummary({ stats, loading, counts, tenure, context
     return (
       <div className="grid grid-cols-2 gap-2">
         {[1, 2, 3, 4].map((i) => (
-          <div key={i} className="h-20 animate-pulse rounded-xl bg-gray-100" />
+          <div key={i} className="h-20 animate-pulse rounded-xl bg-gray-100 motion-reduce:animate-none" />
         ))}
       </div>
     )
@@ -40,11 +40,11 @@ export default function HousingSummary({ stats, loading, counts, tenure, context
   const zipCountSubtitles = { commute: 'within your drive time', state: stateName ? `in ${stateName}` : null, nationwide: 'nationwide', none: null }
 
   const cards: Card[] = [
-    { label: 'Median Home Value', value: formatCurrency(stats.medianHomeValue), sub: stats.minHomeValue !== null ? `${formatCurrency(stats.minHomeValue)} - ${formatCurrency(stats.maxHomeValue)}` : null },
-    { label: 'Median Rent', value: formatCurrency(stats.medianRent), sub: stats.minRent !== null ? `${formatCurrency(stats.minRent)} - ${formatCurrency(stats.maxRent)}` : null },
-    { label: 'ZIP Codes', value: formatNumber(total), sub: zipCountSubtitles[context] },
+    { label: 'Median home value', value: formatCurrency(stats.medianHomeValue), sub: stats.minHomeValue !== null ? `${formatCurrency(stats.minHomeValue)} - ${formatCurrency(stats.maxHomeValue)}` : null },
+    { label: 'Median rent', value: formatCurrency(stats.medianRent), sub: stats.minRent !== null ? `${formatCurrency(stats.minRent)} - ${formatCurrency(stats.maxRent)}` : null },
+    { label: 'ZIP codes', value: formatNumber(total), sub: zipCountSubtitles[context] },
     {
-      label: 'Data Coverage',
+      label: 'Data coverage',
       value: `${formatNumber(withData)}/${formatNumber(total)}`,
       sub: `with ${tenure === 'rent' ? 'rent' : 'home value'} data`,
       info: <InfoTip term="data-coverage" />,
@@ -54,7 +54,7 @@ export default function HousingSummary({ stats, loading, counts, tenure, context
   if (stats.appreciation) {
     const { median, countyOnly } = stats.appreciation
     cards.push({
-      label: '5-Year Appreciation',
+      label: '5-year appreciation',
       value: `${median >= 0 ? '+' : ''}${median.toFixed(1)}%`,
       sub: countyOnly ? appreciationLabel('county') : 'median across ZIPs',
       info: <InfoTip term="appreciation" />,
@@ -66,8 +66,8 @@ export default function HousingSummary({ stats, loading, counts, tenure, context
       <div className="grid grid-cols-2 gap-2">
         {cards.map((card) => (
           <div key={card.label} className="min-w-0 rounded-xl border border-gray-200 bg-gray-50 p-3">
-            <div className="flex items-center gap-1 text-xs text-gray-700">
-              {card.label}
+            <div className="flex min-h-6 items-center gap-1 text-xs text-gray-700">
+              <span className="min-w-0">{card.label}</span>
               {card.info}
             </div>
             <div className="truncate text-lg font-semibold text-gray-900">{card.value}</div>

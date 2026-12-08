@@ -38,8 +38,8 @@ const Row = memo(function Row({ entry, tier, hasIncome, tenure, highlighted, pin
   }, [highlighted])
 
   const rentFirst = tenure === 'rent'
-  const value = formatBounded(entry.medianHomeValue, isTopCoded(entry.quality, 'value'), '-')
-  const rent = formatBounded(entry.medianRent, isTopCoded(entry.quality, 'rent'), '-')
+  const value = formatBounded(entry.medianHomeValue, isTopCoded(entry.quality, 'value'), 'No value data')
+  const rent = entry.medianRent === null ? 'No rent data' : `${formatBounded(entry.medianRent, isTopCoded(entry.quality, 'rent'), '-')}/mo`
   const lowConfidence = !isReliable(entry.quality, 'value') || !isReliable(entry.quality, 'rent')
 
   return (
@@ -64,9 +64,9 @@ const Row = memo(function Row({ entry, tier, hasIncome, tenure, highlighted, pin
           </span>
         </span>
         <span className="shrink-0 text-right text-sm tabular-nums text-gray-900">
-          <span className="block font-semibold">{rentFirst ? `${rent}/mo` : value}</span>
+          <span className="block font-semibold">{rentFirst ? rent : value}</span>
           <span className="block text-xs text-gray-600">
-            {drive !== undefined ? (drive === 0 ? 'Work ZIP' : `${drive} min`) : rentFirst ? '' : `${rent}/mo`}
+            {drive !== undefined ? (drive === 0 ? 'Work ZIP' : `${drive} min`) : rentFirst ? '' : rent}
           </span>
         </span>
       </button>
@@ -84,8 +84,12 @@ export default function ZipList({ entries, tierByZip, hasIncome, tenure, onZipCl
   const sorted = useMemo(() => {
     const valueOf = (e: HousingDataEntry): number | string | null =>
       sortKey === 'drive' ? commuteTimes?.[e.zip] ?? null : sortKey === 'zip' ? e.zip : sortKey === 'rent' ? e.medianRent : e.medianHomeValue
+    // A cheapest-first list must not lead with ZIPs whose survey figures are too uncertain, so they sort last but stay visible and flagged.
+    const ranksByValue = sortKey === 'price' || sortKey === 'rent'
+    const uncertain = (e: HousingDataEntry) => !isReliable(e.quality, 'value') || !isReliable(e.quality, 'rent')
     return [...entries].sort((a, b) => {
       if ((a.zip === pinnedZip) !== (b.zip === pinnedZip)) return a.zip === pinnedZip ? -1 : 1
+      if (ranksByValue && uncertain(a) !== uncertain(b)) return uncertain(a) ? 1 : -1
       const av = valueOf(a)
       const bv = valueOf(b)
       if (av === null && bv === null) return 0
@@ -108,7 +112,7 @@ export default function ZipList({ entries, tierByZip, hasIncome, tenure, onZipCl
           id="zip-sort"
           value={sortKey}
           onChange={(e) => setSortKey(e.target.value as SortKey)}
-          className="ctl rounded-lg border border-gray-300 bg-white px-2 text-sm text-gray-900"
+          className="ctl rounded-lg border border-edge bg-white px-2 text-sm text-gray-900"
         >
           <option value="price">Lowest home value</option>
           <option value="rent">Lowest rent</option>
@@ -135,7 +139,7 @@ export default function ZipList({ entries, tierByZip, hasIncome, tenure, onZipCl
         <button
           type="button"
           onClick={() => setLimit(visibleCount + PAGE_SIZE)}
-          className="ctl mt-2 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-800 hover:bg-gray-50"
+          className="ctl mt-2 w-full rounded-lg border border-edge bg-white px-3 text-sm font-medium text-gray-800 hover:bg-gray-50"
         >
           Show {Math.min(PAGE_SIZE, sorted.length - visibleCount)} more ({visibleCount} of {sorted.length})
         </button>

@@ -95,6 +95,18 @@ describe('computeStanding', () => {
     expect(standing.cashNeeded).toBeCloseTo(standing.comfortable * 0.23, -2)
   })
 
+  it('computes cash needed at the comfortable price even when the visitor typed their own cash', () => {
+    const typed = computeStanding(makeInputs({ cashForDownPayment: 60_000 }), ENTRIES)!
+    expect(typed.cashNeeded).not.toBe(60_000)
+    expect(typed.cashNeeded).toBeCloseTo(typed.comfortable * 0.23, -2)
+  })
+
+  it('never lists an area whose typical value is above the comfortable price', () => {
+    const standing = computeStanding(makeInputs(), ENTRIES)!
+    expect(standing.areas.length).toBeGreaterThan(0)
+    for (const area of standing.areas) expect(area.value).toBeLessThanOrEqual(standing.comfortable)
+  })
+
   it('reports monthly rent figures and no cash when renting', () => {
     const standing = computeStanding(makeInputs({ tenure: 'rent' }), ENTRIES)!
     expect(standing.cashNeeded).toBeNull()

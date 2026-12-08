@@ -68,7 +68,7 @@ for (const theme of THEMES) {
       await page.goto('/?inc=150000&view=state&state=CO')
       await expect(page.getByRole('heading', { name: 'Colorado', level: 2 })).toBeVisible({ timeout: 20000 })
       await page.getByRole('tab', { name: 'ZIPs' }).click()
-      await page.getByRole('button', { name: 'Expand View' }).click()
+      await page.getByRole('button', { name: 'Expand view' }).click()
       await expect(page.getByRole('dialog').locator('tbody tr').first()).toBeVisible()
       await expectNoViolations(page, 'full table')
     })

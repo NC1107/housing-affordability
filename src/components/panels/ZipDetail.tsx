@@ -139,9 +139,9 @@ export default function ZipDetail({ entry, affordability, hasIncome, backLabel, 
       </div>
 
       {hasIncome && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-900">
-          <span><span className="text-gray-700">Buy: </span><TierBadge tier={buyTier} /></span>
-          <span><span className="text-gray-700">Rent: </span><TierBadge tier={rentTier} /></span>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-900">
+          <span className="whitespace-nowrap"><span className="text-gray-700">Buy: </span><TierBadge tier={buyTier} /></span>
+          <span className="whitespace-nowrap"><span className="text-gray-700">Rent: </span><TierBadge tier={rentTier} /></span>
           <InfoTip term="comfortable-price" label="About these tiers">
             Based on {formatCurrency(affordability.annualIncome ?? 0)} annual income and {affordability.comfortPct}% of take-home pay.
           </InfoTip>
@@ -149,8 +149,8 @@ export default function ZipDetail({ entry, affordability, hasIncome, backLabel, 
       )}
 
       <div className="space-y-1.5">
-        <DataRow label="Median Home Value" value={formatBounded(entry.medianHomeValue, isTopCoded(entry.quality, 'value'))} info={note ? <InfoTip term="hpi" label="About this home value"><span data-testid="hpi-note">{note}</span></InfoTip> : undefined} />
-        <DataRow label="Median Rent" value={formatBounded(entry.medianRent, isTopCoded(entry.quality, 'rent'))} suffix="/mo" />
+        <DataRow label="Median home value" value={formatBounded(entry.medianHomeValue, isTopCoded(entry.quality, 'value'))} info={note ? <InfoTip term="hpi" label="About this home value"><span data-testid="hpi-note">{note}</span></InfoTip> : undefined} />
+        <DataRow label="Median rent" value={formatBounded(entry.medianRent, isTopCoded(entry.quality, 'rent'))} suffix="/mo" />
         {showsAppreciation(entry.hpiLevel) && entry.appreciation5yr != null && (
           <DataRow
             label={appreciationLabel(entry.hpiLevel)}
@@ -159,7 +159,7 @@ export default function ZipDetail({ entry, affordability, hasIncome, backLabel, 
           />
         )}
         {driveMinutes != null && <DataRow label="Drive to work" value={driveMinutes === 0 ? 'Work ZIP' : `${driveMinutes} min`} info={<InfoTip term="drive-time-estimate" />} />}
-        {entry.medianHouseholdIncome != null && <DataRow label="Median Household Income" value={formatCurrency(entry.medianHouseholdIncome)} />}
+        {entry.medianHouseholdIncome != null && <DataRow label="Median household income" value={formatCurrency(entry.medianHouseholdIncome)} />}
         {lowConfidence && (
           <div className="flex items-center gap-1 text-sm text-gray-800">
             Low confidence

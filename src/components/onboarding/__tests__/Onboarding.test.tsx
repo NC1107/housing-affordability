@@ -176,7 +176,7 @@ describe('Where you stand', () => {
     await toStandingStep(user)
     const dialog = screen.getByRole('dialog')
     expect(dialog).toHaveAccessibleName('Where you stand')
-    expect(screen.getByText('Take-home per month')).toBeInTheDocument()
+    expect(screen.getByText('Take-home')).toBeInTheDocument()
     expect(screen.getByText('Comfortable price')).toBeInTheDocument()
     expect(screen.getByText('Lender max')).toBeInTheDocument()
     expect(screen.getByText('Cash needed')).toBeInTheDocument()

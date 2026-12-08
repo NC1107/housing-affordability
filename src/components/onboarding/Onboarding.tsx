@@ -55,7 +55,7 @@ const STEPS = [
 
 const BUTTON = 'inline-flex min-h-10 items-center justify-center rounded-lg px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11'
 const PRIMARY = `${BUTTON} bg-blue-600 text-on-accent hover:bg-accent-hover active:bg-accent-active`
-const SECONDARY = `${BUTTON} border border-gray-300 bg-white text-gray-800 hover:bg-gray-50`
+const SECONDARY = `${BUTTON} border border-edge bg-white text-gray-800 hover:bg-gray-50`
 
 function defaultStorage(): Pick<Storage, 'setItem'> | null {
   try {
@@ -165,7 +165,7 @@ export default function Onboarding({
         aria-labelledby={headingId}
         tabIndex={-1}
         onKeyDown={onKeyDown}
-        className="flex max-h-dvh w-full max-w-xl flex-col overflow-hidden border border-gray-200 bg-white text-gray-900 shadow-2xl sm:rounded-2xl"
+        className="flex h-dvh w-full max-w-xl flex-col overflow-hidden border border-gray-200 bg-white text-gray-900 shadow-2xl sm:h-[40rem] sm:max-h-[calc(100dvh-2rem)] sm:rounded-2xl"
       >
         <header className="flex items-center justify-between gap-3 border-b border-gray-200 px-4 py-3 sm:px-6">
           <div className="min-w-0">
@@ -178,7 +178,7 @@ export default function Onboarding({
         </header>
         <p role="status" className="sr-only">{`${progress}: ${STEPS[step].title}`}</p>
 
-        <div ref={bodyRef} className="overflow-y-auto px-4 py-4 sm:px-6">
+        <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
           <h2 id={headingId} ref={headingRef} tabIndex={-1} className="mb-4 text-xl font-semibold text-gray-900 focus:outline-none">{STEPS[step].title}</h2>
           {step === 0 && <IncomeStep inputs={inputs} onPatch={patch} incomeMissing={incomeMissing} />}
           {step === 1 && <HousingStep inputs={inputs} onPatch={patch} />}

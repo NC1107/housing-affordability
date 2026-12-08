@@ -108,7 +108,7 @@ test.describe('Onboarding', () => {
   test('the last step shows where you stand, limited to the chosen state', async ({ page }) => {
     await reachStanding(page)
     const dialog = dialogOf(page)
-    await expect(dialog).toContainText('Take-home per month')
+    await expect(dialog).toContainText('Take-home')
     await expect(dialog).toContainText('Comfortable price')
     await expect(dialog).toContainText('Over budget')
     await expect(dialog.getByRole('heading', { name: /in Colorado$/ })).toBeVisible()

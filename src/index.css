@@ -6,6 +6,8 @@
   /* Darker than the default so small text stays at 4.5:1 on white and on the tinted cards. */
   --color-gray-500: #566070;
   --color-on-accent: #ffffff;
+  /* Control outlines need 3:1 against the surface they sit on; gray-300 only gives 1.5:1. */
+  --color-edge: #7b8494;
   --topbar-height: 3rem;
   --column-left: 20rem;
   --column-right: 22.5rem;
@@ -39,6 +41,7 @@
   --color-gray-700: #c0cad9;
   --color-gray-800: #d9e0ea;
   --color-gray-900: #eef2f7;
+  --color-edge: #6b7a94;
   --color-blue-50: #0f1f3a;
   --color-blue-100: #14294d;
   --color-blue-200: #1e3a6e;
@@ -291,4 +294,42 @@ body.tool-page {
 .rail-prose ul:not(.wide-list),
 .rail-prose ol:not(.wide-list) {
   max-width: 46rem;
+}
+
+/* The native track is nearly invisible on white, so the onboarding drive-time slider draws its own at control-border contrast. */
+.range-input {
+  appearance: none;
+  background: transparent;
+}
+
+.range-input::-webkit-slider-runnable-track {
+  height: 0.5rem;
+  border-radius: 9999px;
+  background: var(--color-edge);
+}
+
+.range-input::-moz-range-track {
+  height: 0.5rem;
+  border-radius: 9999px;
+  background: var(--color-edge);
+}
+
+.range-input::-webkit-slider-thumb {
+  appearance: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-top: -0.5rem;
+  border-radius: 9999px;
+  border: 2px solid var(--color-white);
+  background: var(--color-blue-600);
+  box-shadow: 0 0 0 1px var(--color-blue-700);
+}
+
+.range-input::-moz-range-thumb {
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 9999px;
+  border: 2px solid var(--color-white);
+  background: var(--color-blue-600);
+  box-shadow: 0 0 0 1px var(--color-blue-700);
 }

@@ -25,7 +25,7 @@ import { formatCurrency, formatNumber } from '../utils/format'
 import { isTextEntry, trackInputModality } from '../utils/dom'
 import { stateName } from '../utils/stateNames'
 import { boundsOfPositions, type LngLatBounds } from '../utils/geometry'
-import { findWorkLocation, housingStore, joinNames, requestNational, requestSearch, requestStates, requestTiers, stateKey } from '../services/housingData'
+import { findWorkLocation, getLocalCostTables, housingStore, joinNames, requestNational, requestSearch, requestStates, requestTiers, stateKey } from '../services/housingData'
 import { computeAreaStats } from '../shared/housingStats'
 import { resolveLocalCosts } from '../services/localCosts'
 import { describeCommuteLookup, loadCommuteMeta, lookupCommuteTimes, reachableZips } from '../services/commute'
@@ -464,10 +464,12 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   const handleSearchPick = useCallback(
     (entry: SearchEntry) => {
       const insideArea = commuteActive && reachable?.has(entry.zip)
+      // Looking at another state must not quietly change which state's income tax is used.
+      if (entry.state && entry.state !== autoState && userInputs.residenceState === null && autoState !== null) changeInputs({ residenceState: autoState })
       if (entry.state && !insideArea && entry.state !== selectedState) dispatch({ type: 'SELECT_STATE', stateCode: entry.state })
       setPendingPick(entry.zip)
     },
-    [commuteActive, reachable, selectedState],
+    [commuteActive, reachable, selectedState, autoState, userInputs.residenceState, changeInputs],
   )
   useEffect(() => {
     if (!pendingPick) return
@@ -582,10 +584,10 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
 
   const context = commuteActive ? 'commute' : selectedState ? 'state' : searched ? 'nationwide' : 'none'
   const sectionTitle = commuteActive
-    ? 'Commute Zone Housing Data'
+    ? 'Commute zone data'
     : selectedStateName
-      ? `${selectedStateName} Housing Data`
-      : 'National Housing Data'
+      ? `${selectedStateName} data`
+      : 'National data'
   const scopeText = commuteActive ? `within ${settledMinutes} min of ${workLocation?.zip}` : selectedStateName ? `in ${selectedStateName}` : 'nationwide'
 
   const showChoropleth = searched && !!stateGeoJson && !selectedState && !commuteActive
@@ -708,7 +710,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       onCommuteMinutes={handleCommuteMinutes}
       commuteLoading={work.commute.status === 'loading'}
       commuteMessage={commuteMessage}
-      reachableCount={reachable ? scopeCounts.inArea : null}
+      reachableCount={reachable ? (settledHasIncome ? scopeCounts.withData : scopeCounts.inArea) : null}
       commuteAvailable={commuteAvailable}
       currentZip={currentZip}
       onCurrentZip={setCurrentZip}
@@ -920,7 +922,11 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       const [lookup] = await Promise.all([result.workZip ? lookupCommuteTimes(result.workZip) : null, requestTiers(), requestSearch()])
       const times = lookup?.status === 'ready' ? lookup.times : null
       const { tiers: scored, search: names } = housingStore.getSnapshot()
-      const top = scored && names ? computeStanding(result.inputs, joinNames(scored, names), { commuteTimes: times, maxMinutes: result.commuteMinutes })?.areas[0] : undefined
+      const top = scored && names ? computeStanding(result.inputs, joinNames(scored, names), {
+            commuteTimes: times,
+            maxMinutes: result.commuteMinutes,
+            local: resolveLocalCosts({ state: result.inputs.residenceState ?? undefined }, getLocalCostTables()),
+          })?.areas[0] : undefined
       if (top) handleSearchPick({ zip: top.zip, state: top.state, name: top.name })
       else showAreaTab('zips')
     },
@@ -963,7 +969,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     <TableModal
       isOpen={tableOpen}
       onClose={() => setTableOpen(false)}
-      title={`${sectionTitle} - Full View (${formatNumber(listingCount(listing))} ${listingNoun(listing)})`}
+      title={`${sectionTitle}: full view (${formatNumber(listingCount(listing))} ${listingNoun(listing)})`}
     >
       <ResultsTable listing={listing} full={{ affordability, onPick: () => setTableOpen(false) }} />
     </TableModal>
@@ -1049,7 +1055,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
             <h2 id="you-title" tabIndex={-1} className="text-base font-bold text-gray-900 outline-none">You</h2>
             {youPanel}
           </div>
-          <div className="shrink-0 border-t border-gray-200 bg-white p-3">
+          <div className="relative shrink-0 border-t border-gray-200 bg-white p-3 before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-gradient-to-t before:from-white before:to-transparent">
             <TakeHomeCard budget={budget} />
           </div>
         </section>

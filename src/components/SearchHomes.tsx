@@ -17,7 +17,7 @@ interface SearchHomesProps {
 }
 
 const fieldClass =
-  'min-h-9 w-full rounded-md border border-gray-300 bg-white px-2 text-sm text-gray-900 focus-visible:outline-2 focus-visible:outline-blue-600 pointer-coarse:min-h-11'
+  'min-h-9 w-full rounded-md border border-edge bg-white placeholder:text-gray-500 px-2 text-sm text-gray-900 focus-visible:outline-2 focus-visible:outline-blue-600 pointer-coarse:min-h-11'
 
 function formatPriceInput(price: number | null): string {
   return price === null ? '' : price.toLocaleString('en-US')
@@ -83,21 +83,24 @@ export default function SearchHomes({ zip, comfortablePrice = null }: SearchHome
         </label>
         <label className="text-xs text-gray-700">
           Max price
-          <input
-            type="text"
-            inputMode="numeric"
-            autoComplete="off"
-            placeholder="No limit"
-            value={priceText}
-            onChange={(e) => {
-              edited.current = true
-              setPriceText(e.target.value)
-            }}
-            className={`${fieldClass} mt-0.5`}
-          />
+          <span className="relative mt-0.5 block">
+            <span aria-hidden="true" className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-sm text-gray-700">$</span>
+            <input
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="No limit"
+              value={priceText}
+              onChange={(e) => {
+                edited.current = true
+                setPriceText(e.target.value)
+              }}
+              className={`${fieldClass} pl-5`}
+            />
+          </span>
         </label>
       </div>
-      <ul className="!m-0 mt-2 flex !list-none flex-wrap gap-2 !p-0">
+      <ul className="!m-0 !mt-3 flex !list-none flex-wrap gap-2 !p-0">
         {LISTING_SITES.map((site) => (
           <li key={site.id} className="!m-0">
             <a
@@ -108,6 +111,7 @@ export default function SearchHomes({ zip, comfortablePrice = null }: SearchHome
               className="inline-flex min-h-9 items-center rounded-md border border-gray-300 bg-white px-3 text-sm font-medium text-blue-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-blue-600 pointer-coarse:min-h-11"
             >
               {site.name}
+              <span aria-hidden="true" className="ml-1 text-xs">↗</span>
               <span className="sr-only"> (opens in a new tab)</span>
             </a>
           </li>

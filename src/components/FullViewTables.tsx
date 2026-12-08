@@ -5,6 +5,7 @@ import { useResolvedTheme } from '../theme/useTheme'
 import { formatBounded, formatCurrency } from '../utils/format'
 import { appreciationLabel } from '../utils/hpiNote'
 import { MAP_PALETTES } from '../utils/mapPalette'
+import { useLayoutMode } from '../hooks/useLayoutMode'
 import FullTable, { TIER_OPTIONS, tierRank, type Column } from './FullTable'
 
 const NONE = '-'
@@ -51,6 +52,7 @@ function zipColumns(opts: { tenure: Tenure; showDrive: boolean; showIncome: bool
       label: 'Home value',
       title: 'Median home value',
       align: 'right',
+      ranks: true,
       sort: (r) => r.medianHomeValue,
       csv: (r) => r.medianHomeValue,
       cell: (r) => formatBounded(r.medianHomeValue, r.homeValueTopCoded, NONE),
@@ -79,6 +81,7 @@ function zipColumns(opts: { tenure: Tenure; showDrive: boolean; showIncome: bool
       label: 'Rent',
       title: 'Median monthly rent',
       align: 'right',
+      ranks: true,
       sort: (r) => r.medianRent,
       csv: (r) => r.medianRent,
       cell: (r) => formatBounded(r.medianRent, r.rentTopCoded, NONE),
@@ -144,21 +147,25 @@ interface ZipFullTableProps {
 
 const pinnedRow = (row: ZipRow) => row.pinned
 const tierOf = (row: ZipRow) => row.tier
+const lowConfidenceRow = (row: ZipRow) => row.lowConfidence
 const rowKey = (row: ZipRow) => row.zip
 
 export function ZipFullTable({ entries, tierByZip, affordability, commuteTimes, onZipClick, onPick, pinnedZip }: ZipFullTableProps) {
   const rows = useMemo(() => buildZipRows(entries, tierByZip, affordability, commuteTimes, pinnedZip), [entries, tierByZip, affordability, commuteTimes, pinnedZip])
   const tenure = affordability.tenure
-  const columns = useMemo(
-    () =>
-      zipColumns({
-        tenure,
-        showDrive: commuteTimes !== null,
-        showIncome: rows.some((r) => r.medianHouseholdIncome !== null),
-        showTrend: rows.some((r) => r.appreciation5yr !== null),
-      }),
-    [rows, tenure, commuteTimes],
-  )
+  const narrow = useLayoutMode() === 'narrow'
+  const columns = useMemo(() => {
+    const all = zipColumns({
+      tenure,
+      showDrive: commuteTimes !== null,
+      showIncome: rows.some((r) => r.medianHouseholdIncome !== null),
+      showTrend: rows.some((r) => r.appreciation5yr !== null),
+    })
+    // On a phone only the pinned ZIP column and about one more fit, so the two figures that decide fit come first.
+    if (!narrow) return all
+    const first = ['zip', 'tier', tenure === 'rent' ? 'rent' : 'value', 'payment']
+    return [...first.flatMap((key) => all.filter((c) => c.key === key)), ...all.filter((c) => !first.includes(c.key))]
+  }, [rows, tenure, commuteTimes, narrow])
   const activate = useCallback(
     (row: ZipRow) => {
       onZipClick(row.lat, row.lon, row.zip)
@@ -180,6 +187,7 @@ export function ZipFullTable({ entries, tierByZip, affordability, commuteTimes, 
       csvName="affordzip-zips.csv"
       onRowActivate={activate}
       pinned={pinnedRow}
+      sinkLast={lowConfidenceRow}
       noun={rows.length === 1 ? 'ZIP' : 'ZIPs'}
     />
   )
@@ -196,7 +204,7 @@ function stateColumns(): Column<StateAffordability>[] {
   })
   return [
     { key: 'state', label: 'State', sticky: true, sort: (s) => s.stateName, csv: (s) => s.stateName, cell: (s) => <span className="font-medium text-gray-900">{s.stateName}</span> },
-    { key: 'fit', label: 'Fit', title: 'Share of ZIPs that are affordable or a stretch', csvLabel: 'Percent affordable or stretch', align: 'right', sort: (s) => s.pctAffordable, csv: (s) => s.pctAffordable, cell: (s) => `${s.pctAffordable}%` },
+    { key: 'fit', label: 'Share fitting', title: 'Share of ZIPs that are affordable or a stretch', csvLabel: 'Percent affordable or stretch', align: 'right', sort: (s) => s.pctAffordable, csv: (s) => s.pctAffordable, cell: (s) => `${s.pctAffordable}%` },
     count('affordable', 'Affordable', (s) => s.affordableCount),
     count('stretch', 'Stretch', (s) => s.stretchCount),
     count('over', 'Over budget', (s) => s.unaffordableCount),

@@ -87,14 +87,15 @@ const BottomSheet = forwardRef<BottomSheetHandle, BottomSheetProps>(function Bot
       state.height = Math.min(full, Math.max(peek, state.startHeight - dy))
       setLiveHeight(state.height)
     }
-    const end = () => {
+    const end = (e: globalThis.PointerEvent) => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', end)
       window.removeEventListener('pointercancel', end)
       if (!state.active || state.height === null) return
       const { full, half, peek } = bounds()
-      const recent = samples.filter((s) => s.t >= samples[samples.length - 1].t - VELOCITY_WINDOW_MS)
-      const span = recent[recent.length - 1].t - recent[0].t
+      // A finger that rests before lifting has no fling, so the window ends at release rather than at the last move.
+      const recent = samples.filter((s) => s.t >= e.timeStamp - VELOCITY_WINDOW_MS)
+      const span = recent.length > 1 ? recent[recent.length - 1].t - recent[0].t : 0
       // Finger moving up grows the sheet, so the height velocity is the negative of the pointer's.
       const heightVelocity = span > 0 ? -(recent[recent.length - 1].y - recent[0].y) / span : 0
       const projected = Math.min(full, Math.max(peek, state.height + heightVelocity * FLING_PROJECTION_MS))
@@ -172,6 +173,7 @@ const BottomSheet = forwardRef<BottomSheetHandle, BottomSheetProps>(function Bot
       </div>
       <div
         ref={scrollRef}
+        data-testid="sheet-scroll"
         {...inertProps}
         className={`min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-gray-100 pb-[env(safe-area-inset-bottom)] ${peeking ? 'invisible' : ''}`}
       >

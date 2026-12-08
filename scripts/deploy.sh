@@ -25,5 +25,11 @@ cd "$staging"
 npx -y wrangler@4 pages deploy dist --project-name affordzip --branch main --commit-dirty=true
 
 # A missing commute file does not fail the build, so check the live site for it.
+# New files can answer 404 for a minute or two while Cloudflare propagates the deployment, so only a check that keeps failing counts.
 cd - >/dev/null
-npm run smoke -- "${SMOKE_URL:-https://affordzip.com}"
+for wait in 30 60 120 0; do
+  npm run smoke -- "${SMOKE_URL:-https://affordzip.com}" && exit 0
+  [ "$wait" -eq 0 ] && exit 1
+  echo "Live smoke check failed, retrying in ${wait}s" >&2
+  sleep "$wait"
+done

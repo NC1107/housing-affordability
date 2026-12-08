@@ -30,7 +30,7 @@ interface BottomSheetProps {
   docked?: boolean
   /** The content scrolls back to the top whenever this changes, so a new view never opens mid-page. */
   resetKey: string
-  /** A control that must stay in view while the content scrolls, such as the tab bar. */
+  /** A control that must stay in view while the content scrolls, such as the tab bar. It sits above the scroller. */
   stickyHeader?: ReactNode
 }
 
@@ -171,13 +171,16 @@ const BottomSheet = forwardRef<BottomSheetHandle, BottomSheetProps>(function Bot
         </button>
         <div id={peekId} className="pointer-events-none relative px-4 pb-3 pt-6 text-sm font-semibold leading-snug text-gray-900" data-testid="sheet-peek">{peekLine}</div>
       </div>
+      {stickyHeader && (
+        // Outside the scroller on purpose: a position:sticky layer left a stale white strip over the map after a snap.
+        <div {...inertProps} className={`shrink-0 border-t border-gray-100 bg-white ${peeking ? 'invisible' : ''}`}>{stickyHeader}</div>
+      )}
       <div
         ref={scrollRef}
         data-testid="sheet-scroll"
         {...inertProps}
-        className={`min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-gray-100 pb-[calc(env(safe-area-inset-bottom)+1rem)] ${peeking ? 'invisible' : ''}`}
+        className={`min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[calc(env(safe-area-inset-bottom)+1rem)] ${stickyHeader ? '' : 'border-t border-gray-100'} ${peeking ? 'invisible' : ''}`}
       >
-        {stickyHeader && <div className="sticky top-0 z-10 bg-white">{stickyHeader}</div>}
         {children}
       </div>
     </section>

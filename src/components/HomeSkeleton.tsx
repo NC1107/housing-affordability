@@ -20,7 +20,7 @@ export default function HomeSkeleton() {
         </div>
         <span aria-hidden="true" className="size-9 shrink-0 md:hidden" />
       </header>
-      <div className="flex min-h-0 flex-1">
+      <main id="main" className="flex min-h-0 flex-1">
         <section aria-label="Your budget" className="hidden w-[var(--column-left)] shrink-0 flex-col gap-3 border-r border-gray-200 p-4 md:flex">
           <h2 className="text-base font-bold text-gray-900">You</h2>
           <p className="text-sm text-gray-700">{PROMPT}</p>
@@ -28,7 +28,7 @@ export default function HomeSkeleton() {
         <div className="min-w-0 flex-1">
           <StaticUsMap />
         </div>
-      </div>
+      </main>
       <p className="shrink-0 rounded-t-2xl border-t border-gray-200 bg-white px-4 py-4 text-sm font-semibold text-gray-900 md:hidden">{PROMPT}</p>
     </div>
   )

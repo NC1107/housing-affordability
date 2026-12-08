@@ -37,14 +37,14 @@ export const NEW_BUYER_STATE_RULES: Readonly<Record<string, NewBuyerRule>> = {
 }
 
 const MARYLAND_STATE_RATE_PER_100 = 0.112
-const MARYLAND_SOURCE = 'Maryland Department of Legislative Services, County and Municipal Real Property Tax Rates, fiscal 2025 (https://dls.maryland.gov/pubs/prod/NoPblTabPDF/2025CountyMunicipalPropTaxRate.pdf), plus the fiscal 2026 State rate of $0.112 per $100 set by the Board of Public Works (https://bpw.maryland.gov/Documents/2025/2026%20State%20Tax%20Rate.pdf)'
+const MARYLAND_SOURCE = 'Maryland Department of Legislative Services, Local Real Property Tax Rates in Maryland, fiscal 2026 (https://dls.maryland.gov/pubs/prod/NoPblTabPDF/2026CountyLocalTaxRates.pdf), plus the fiscal 2026 State rate of $0.112 per $100 set by the Board of Public Works (https://bpw.maryland.gov/Documents/2025/2026%20State%20Tax%20Rate.pdf)'
 
-/** County total real property rate (county plus county special rate) in dollars per $100 of assessed value, fiscal 2025. */
+/** County total real property rate (county plus county special rate) in dollars per $100 of assessed value, fiscal 2026. */
 const MARYLAND_COUNTY_RATES: Readonly<Record<string, number>> = {
-  '24001': 0.975, '24003': 0.983, '24005': 1.1, '24009': 0.967, '24011': 0.98, '24013': 1.018,
-  '24015': 0.9824, '24017': 1.205, '24019': 1.0, '24021': 1.11, '24023': 1.056, '24025': 0.9779,
+  '24001': 0.975, '24003': 0.977, '24005': 1.1, '24009': 0.967, '24011': 0.98, '24013': 1.018,
+  '24015': 0.9824, '24017': 1.205, '24019': 1.03, '24021': 1.11, '24023': 1.02, '24025': 0.9779,
   '24027': 1.25, '24029': 1.022, '24031': 1.0392, '24033': 1.374, '24035': 0.83, '24037': 0.8478,
-  '24039': 1.0, '24041': 0.791, '24043': 0.928, '24045': 0.8468, '24047': 0.845, '24510': 2.248,
+  '24039': 1.0, '24041': 0.8032, '24043': 0.928, '24045': 0.8099, '24047': 0.815, '24510': 2.248,
 }
 
 const MARYLAND_NOTE = 'Maryland assesses at full cash value, phases increases in over three years and caps the owner-occupant\'s taxable assessment growth with the Homestead Tax Credit, which ends at a sale. A new buyer pays the county rate plus the State rate of $0.112 per $100 on market value; municipal rates are extra and not included.'

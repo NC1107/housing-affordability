@@ -10,6 +10,7 @@ import {
   HPI_LEVELS,
   QUALITY,
   housingShardKey,
+  isLocalIncomeTaxZip,
   resolveDataFile,
 } from '../src/shared/dataContract'
 import { decodeNationalFile, decodeSearchFile, decodeStateFile, decodeTierFile, shardCodes } from '../src/shared/housingFile'
@@ -125,6 +126,12 @@ describe('local costs and quality flags in the shipped data', () => {
     expect(quality('10583') & QUALITY.TAX_RATE_LOWER_BOUND).toBe(0)
     expect(records.find((r) => r.zip === '10583')!.propertyTaxRate).toBeLessThan(2.72)
     expect(quality('11530') & QUALITY.TAX_RATE_LOWER_BOUND).toBeTruthy()
+  })
+
+  it('flags ZIPs in counties with a local income tax that take-home leaves out', () => {
+    const flagged = (zip: string) => isLocalIncomeTaxZip(records.find((r) => r.zip === zip)!.quality)
+    for (const zip of ['20878', '21201', '20745', '10001', '11201']) expect(flagged(zip), zip).toBe(true)
+    for (const zip of ['43207', '77002', '22201', '10583']) expect(flagged(zip), zip).toBe(false)
   })
 
   it('flags thin business-district ZIPs and retirement communities', () => {

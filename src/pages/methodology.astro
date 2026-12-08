@@ -97,7 +97,7 @@ const percent = (factor: number) => `${((factor - 1) * 100).toFixed(1)} percent`
   </p>
   <p>The estimate is deliberately simple. It does not model:</p>
   <ul>
-    <li>Local and city income taxes, such as New York City, Philadelphia, and many Ohio, Pennsylvania, Indiana, Maryland and Michigan localities.</li>
+    <li>Local and city income taxes, such as New York City, Philadelphia, and many Ohio, Pennsylvania, Indiana, Maryland and Michigan localities. Take-home pay leaves them out. ZIPs in Maryland and New York City are flagged because their county or city levies one (Maryland counties 2.25% to 3.3% of taxable income, New York City 3.1% to 3.9%), and the estimate for a county is available in the code as a note, not subtracted from take-home pay.</li>
     <li>Tax credits, including the child tax credit, the earned income credit and state personal exemption credits.</li>
     <li>Itemized deductions, and the new 2026 federal deductions for tips, overtime, seniors and car loan interest.</li>
     <li>Dependents, retirement contributions and health insurance premiums taken from your paycheck.</li>

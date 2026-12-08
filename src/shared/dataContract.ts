@@ -26,6 +26,7 @@ export interface DataSource {
  * TAX_RATE_ESTIMATED means that floor was replaced by an estimate from published county rates.
  * RETIREMENT_AGE means the ZIP's median age is high enough that it is a retirement or 55+ community,
  * whose prices say little about the housing a typical buyer would find there.
+ * LOCAL_INCOME_TAX means the ZIP's county levies an income tax of its own that the take-home figure leaves out.
  */
 export const QUALITY = {
   LOW_VALUE_PRECISION: 1,
@@ -36,6 +37,7 @@ export const QUALITY = {
   TAX_RATE_LOWER_BOUND: 32,
   TAX_RATE_ESTIMATED: 64,
   RETIREMENT_AGE: 128,
+  LOCAL_INCOME_TAX: 256,
 } as const
 
 export const MAX_MARGIN_SHARE = 0.3
@@ -84,6 +86,10 @@ export function isTaxRateLowerBound(quality: number | undefined): boolean {
 
 export function isTaxRateEstimated(quality: number | undefined): boolean {
   return ((quality ?? 0) & QUALITY.TAX_RATE_ESTIMATED) !== 0
+}
+
+export function isLocalIncomeTaxZip(quality: number | undefined): boolean {
+  return ((quality ?? 0) & QUALITY.LOCAL_INCOME_TAX) !== 0
 }
 
 /** True for ZIPs that must not be named as the cheapest or best pick because their housing is mostly age-restricted. */

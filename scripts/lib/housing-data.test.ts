@@ -210,6 +210,7 @@ describe('buildHousingRecords', () => {
       medianHouseholdIncome: 100000,
       appreciation5yr: 50,
       hpiLevel: 'zip5',
+      quality: QUALITY.LOCAL_INCOME_TAX,
     })
     expect(records['10002'].medianHomeValue).toBe(440000)
     expect(records['10002'].appreciation5yr).toBe(10)
@@ -432,6 +433,19 @@ describe('county and state property tax rates', () => {
       hpiYear: 2025,
     })
     expect(records[0].propertyTaxRate).toBe(3.36)
+  })
+
+  it('flags ZIPs in a county with a local income tax, together with the tax rate flags', () => {
+    const records = buildHousingRecords({
+      acs: new Map([['20878', { medianHomeValue: 800000, homeValueMoe: 10000, medianRent: 2500, rentMoe: 100, medianHouseholdIncome: 140000, population: 20000 }]]),
+      hpi: { zip5: new Map(), zip3: new Map(), county: new Map(), cbsa: new Map(), state: new Map() },
+      placements: new Map([['20878', { state: 'MD', countyFips: '24031' }]]),
+      centroids: new Map([['20878', { lat: 39.1, lon: -77.2 }]]),
+      cbsaByCounty: new Map(),
+      acsVintage: 2024,
+      hpiYear: 2025,
+    })
+    expect(records[0].quality).toBe(QUALITY.LOCAL_INCOME_TAX)
   })
 
   it('prices the City of Miami at its own millage above the county median', () => {

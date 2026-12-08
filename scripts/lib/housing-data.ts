@@ -21,6 +21,7 @@ import {
   type HpiLevel,
   type RentAdjustment,
 } from '../../src/shared/dataContract'
+import { hasLocalIncomeTax } from '../../src/services/tax/localTax'
 import { rentFactorForState } from './cpi'
 import { NEW_BUYER_COUNTY_RULES, NEW_BUYER_PLACE_RULES, NEW_BUYER_STATE_RULES, newBuyerRate, topCodedEstimate, type RateTrend } from './newBuyerTax'
 import { STATE_BY_FIPS } from './stateFips'
@@ -515,9 +516,11 @@ function propertyTaxRate(taxRates: TaxRates | undefined, placement: Placement): 
 }
 
 function taxRateBits(taxRates: TaxRates | undefined, placement: Placement | undefined): number {
-  if (!placement || !taxRates) return 0
-  if (taxRates.estimatedCounties.has(placement.countyFips)) return QUALITY.TAX_RATE_ESTIMATED
-  return taxRates.lowerBoundCounties.has(placement.countyFips) ? QUALITY.TAX_RATE_LOWER_BOUND : 0
+  if (!placement) return 0
+  const localTax = hasLocalIncomeTax(placement.countyFips) ? QUALITY.LOCAL_INCOME_TAX : 0
+  if (!taxRates) return localTax
+  if (taxRates.estimatedCounties.has(placement.countyFips)) return localTax | QUALITY.TAX_RATE_ESTIMATED
+  return localTax | (taxRates.lowerBoundCounties.has(placement.countyFips) ? QUALITY.TAX_RATE_LOWER_BOUND : 0)
 }
 
 function uncertain(estimate: number | null, moe: number | null): boolean {

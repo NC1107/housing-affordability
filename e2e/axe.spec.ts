@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { test, expect } from './fixtures'
 import type { Page } from 'playwright/test'
+import { wakeMap } from './helpers'
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const THEMES = ['light', 'dark'] as const
@@ -25,6 +26,7 @@ for (const theme of THEMES) {
 
     test('home without an income', async ({ page }) => {
       await page.goto('/')
+      await wakeMap(page)
       await settle(page)
       await expectNoViolations(page, 'home')
     })

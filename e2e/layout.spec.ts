@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures'
 import type { Page } from 'playwright/test'
+import { wakeMap } from './helpers'
 
 const map = (page: Page) => page.getByTestId('map')
 const WIDE = { width: 1440, height: 900 }
@@ -30,6 +31,7 @@ test.describe('Desktop three columns', () => {
 
   test('the first view has no placeholder income and prompts for one', async ({ page }) => {
     await page.goto('/')
+    await wakeMap(page)
     await expect(page.getByLabel('Annual income (before tax)')).toHaveValue('')
     await expect(page.getByTestId('map-empty-state')).toContainText('Enter your annual income', { timeout: 20000 })
     await expect(map(page)).toHaveAttribute('data-view', 'choropleth', { timeout: 20000 })

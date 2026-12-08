@@ -198,10 +198,13 @@ interface StandingStepProps {
   workZip: string | null
   minutes: number
   loading: boolean
+  /** The national figures are still downloading, so no number can be shown yet. */
+  dataLoading?: boolean
   note: string | null
 }
 
-export function StandingStep({ standing, inputs, workZip, minutes, loading, note }: StandingStepProps) {
+export function StandingStep({ standing, inputs, workZip, minutes, loading, dataLoading = false, note }: StandingStepProps) {
+  if (dataLoading) return <p role="status" aria-busy="true" className="text-sm text-gray-700">Loading ZIP data...</p>
   if (!standing) return <p className="text-sm text-gray-700">Enter your income to see where you stand.</p>
   const renting = standing.tenure === 'rent'
   const money = (value: number) => (renting ? `${formatCurrency(value)} / month` : formatCurrency(value))

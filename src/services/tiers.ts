@@ -1,4 +1,4 @@
-import type { AffordabilityInputs, AffordabilityTier, HousingDataEntry, StateAffordability } from '../types'
+import type { AffordabilityInputs, AffordabilityTier, StateAffordability, TierEntry } from '../types'
 import { getCostBands, tierForCost } from './costBands'
 import type { LocalCosts } from './localCosts'
 import { getAffordabilityTier } from './mortgage'
@@ -19,7 +19,7 @@ export interface TierResult {
   counts: TierCounts
 }
 
-type EntryValues = Pick<HousingDataEntry, 'medianHomeValue' | 'medianRent'> & Partial<LocalCosts>
+type EntryValues = Pick<TierEntry, 'medianHomeValue' | 'medianRent'> & Partial<LocalCosts>
 
 /** Scores a ZIP by comparing its value with limits solved once per distinct tax and insurance pair. */
 export function createTierClassifier(inputs: AffordabilityInputs): (entry: EntryValues) => AffordabilityTier {
@@ -31,7 +31,7 @@ export function createTierClassifier(inputs: AffordabilityInputs): (entry: Entry
   return (entry) => getAffordabilityTier(entry.medianHomeValue, inputs, entry)
 }
 
-export function classifyEntries(entries: readonly HousingDataEntry[], inputs: AffordabilityInputs): TierResult {
+export function classifyEntries(entries: readonly TierEntry[], inputs: AffordabilityInputs): TierResult {
   const classify = createTierClassifier(inputs)
   const tierByZip = new Map<string, AffordabilityTier>()
   const counts: TierCounts = { total: entries.length, withData: 0, affordable: 0, stretch: 0, unaffordable: 0 }
@@ -55,12 +55,12 @@ export interface ScopeCounts {
 }
 
 /** The one source for "how many ZIPs" so the drive-time, summary and table counts cannot disagree. */
-export function selectScopeCounts(entries: readonly HousingDataEntry[], tiers: TierResult, listed: readonly HousingDataEntry[]): ScopeCounts {
+export function selectScopeCounts(entries: readonly unknown[], tiers: TierResult, listed: readonly unknown[]): ScopeCounts {
   return { inArea: entries.length, withData: tiers.counts.withData, listed: listed.length }
 }
 
-export function groupByState(entries: readonly HousingDataEntry[]): Map<string, HousingDataEntry[]> {
-  const byState = new Map<string, HousingDataEntry[]>()
+export function groupByState<T extends Pick<TierEntry, 'state'>>(entries: readonly T[]): Map<string, T[]> {
+  const byState = new Map<string, T[]>()
   for (const entry of entries) {
     if (!entry.state) continue
     const group = byState.get(entry.state)
@@ -79,7 +79,7 @@ function median(values: number[]): number | null {
 
 /** One row per state, most affordable first, built from tiers that were already computed. */
 export function summarizeStates(
-  byState: ReadonlyMap<string, readonly HousingDataEntry[]>,
+  byState: ReadonlyMap<string, readonly TierEntry[]>,
   tierByZip: ReadonlyMap<string, AffordabilityTier>,
 ): StateAffordability[] {
   const states: StateAffordability[] = []

@@ -1,4 +1,4 @@
-import type { AffordabilityInputs, AffordabilityTier, HousingDataEntry } from '../types'
+import type { AffordabilityInputs, AffordabilityTier, TierEntry } from '../types'
 import { isReliable, isTopCoded } from '../shared/dataContract'
 import { getHousingBudget } from './budget'
 import { reachableZips } from './commute'
@@ -109,21 +109,21 @@ function median(values: number[]): number | undefined {
 }
 
 /** The area's own typical tax and insurance, so the headline price matches how its ZIPs are scored. */
-function typicalLocalCosts(entries: readonly HousingDataEntry[]): Partial<LocalCosts> | undefined {
-  const costs = entries as ReadonlyArray<HousingDataEntry & Partial<LocalCosts>>
+function typicalLocalCosts(entries: readonly TierEntry[]): Partial<LocalCosts> | undefined {
+  const costs = entries as ReadonlyArray<TierEntry & Partial<LocalCosts>>
   const propertyTaxRate = median(costs.flatMap((e) => (e.propertyTaxRate === undefined ? [] : [e.propertyTaxRate])))
   const annualInsurance = median(costs.flatMap((e) => (e.annualInsurance === undefined ? [] : [e.annualInsurance])))
   if (propertyTaxRate === undefined && annualInsurance === undefined) return undefined
   return { propertyTaxRate, annualInsurance }
 }
 
-function scopeEntries(entries: readonly HousingDataEntry[], scope: StandingScope): HousingDataEntry[] {
+function scopeEntries(entries: readonly TierEntry[], scope: StandingScope): TierEntry[] {
   if (!scope.commuteTimes) return [...entries]
   const reachable = reachableZips(scope.commuteTimes, scope.maxMinutes)
   return entries.filter((entry) => reachable.has(entry.zip))
 }
 
-function countTiers(entries: readonly HousingDataEntry[], inputs: AffordabilityInputs): TierCounts {
+function countTiers(entries: readonly TierEntry[], inputs: AffordabilityInputs): TierCounts {
   const classify = createTierClassifier(inputs)
   const counts: TierCounts = { total: entries.length, withData: 0, affordable: 0, stretch: 0, unaffordable: 0 }
   for (const entry of entries) {
@@ -151,16 +151,16 @@ export function toShares(counts: Pick<TierCounts, 'withData' | 'affordable' | 's
   return { affordable: floors[0], stretch: floors[1], unaffordable: floors[2] }
 }
 
-function isReliableValue(entry: HousingDataEntry, kind: 'value' | 'rent'): boolean {
+function isReliableValue(entry: TierEntry, kind: 'value' | 'rent'): boolean {
   return isReliable(entry.quality, kind) && !isTopCoded(entry.quality, kind)
 }
 
-function cityOf(entry: HousingDataEntry): string {
+function cityOf(entry: TierEntry): string {
   return (entry.name ?? '').replace(/,\s*[A-Z]{2}$/, '') || entry.zip
 }
 
 function pickTopAreas(
-  entries: readonly HousingDataEntry[],
+  entries: readonly TierEntry[],
   inputs: AffordabilityInputs,
   commuteTimes: StandingScope['commuteTimes'],
 ): StandingArea[] {
@@ -203,7 +203,7 @@ function plural(count: number, word: string): string {
  * Re-scores the area with more income or more cash and reports the lever that adds the most comfortable
  * ZIPs. Larger steps are tried only when the smaller ones change nothing.
  */
-function findWhatChanges(inputs: AffordabilityInputs, entries: readonly HousingDataEntry[], baseline: number): WhatChanges | null {
+function findWhatChanges(inputs: AffordabilityInputs, entries: readonly TierEntry[], baseline: number): WhatChanges | null {
   const income = inputs.annualIncome ?? 0
   for (const amount of LEVER_STEPS) {
     const gains: Array<{ lever: WhatChangesLever; extra: number }> = [
@@ -232,7 +232,7 @@ function findWhatChanges(inputs: AffordabilityInputs, entries: readonly HousingD
  */
 export function computeStanding(
   inputs: AffordabilityInputs,
-  entries: readonly HousingDataEntry[],
+  entries: readonly TierEntry[],
   scope: StandingScope = EVERYWHERE,
 ): Standing | null {
   const budget = getHousingBudget(inputs)

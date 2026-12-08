@@ -18,7 +18,8 @@ export function calculateStateIncomeTax(
     exemption = Math.max(0, exemption - excess * rule.exemptionPhaseOut.rate)
   }
 
-  const taxable = Math.max(0, incomeTaxWages - rule.standardDeduction[group] - exemption)
+  const deduction = filingStatus === 'head_of_household' && rule.headOfHouseholdDeduction !== undefined ? rule.headOfHouseholdDeduction : rule.standardDeduction[group]
+  const taxable = Math.max(0, incomeTaxWages - deduction - exemption)
   return applyBrackets(taxable, rule.brackets[group])
 }
 

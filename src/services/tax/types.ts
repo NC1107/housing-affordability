@@ -51,6 +51,8 @@ export interface StateTaxRule {
   source: string
   brackets: PerFilingGroup<readonly Bracket[]>
   standardDeduction: PerFilingGroup<number>
+  /** Head of household deduction where the state sets its own amount; otherwise head of household uses the single column. */
+  headOfHouseholdDeduction?: number
   personalExemption: PerFilingGroup<number>
   exemptionPhaseOut?: ExemptionPhaseOut
 }

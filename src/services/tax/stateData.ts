@@ -119,11 +119,13 @@ export const STATE_TAX_RULES: Record<StateCode, StateTaxRule> = {
   DC: {
     name: 'District of Columbia',
     taxYear: 2026,
-    source: 'https://otr.cfo.dc.gov/',
+    source: 'https://otr.cfo.dc.gov/release/notice-oct-1-2026-tax-changes',
     brackets: both(
       rows([0, 4], [10000, 6], [40000, 6.5], [60000, 8.5], [250000, 9.25], [500000, 9.75], [1000000, 10.75])
     ),
-    standardDeduction: pair(16100, 32200),
+    // DC sets its own deduction for 2026 through 2029 instead of following the federal amount
+    standardDeduction: pair(15000, 30000),
+    headOfHouseholdDeduction: 22500,
     personalExemption: NO_AMOUNT,
   },
   FL: noIncomeTax('Florida', 'https://floridarevenue.com/'),

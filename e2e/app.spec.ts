@@ -279,7 +279,8 @@ test.describe('Work ZIP and commute filter', () => {
     await page.goto('/?inc=150000&view=state&state=CO')
     await setWorkZip(page, '80202')
     await expect(page.getByTestId('commute-count')).toBeVisible({ timeout: 20000 })
-    await expect(page.getByLabel('State of residence')).toContainText('Auto (CO from the state you are viewing)')
+    await expect(page.getByLabel('State of residence')).toContainText('Auto (CO)')
+    await expect(page.getByTestId('auto-state-source')).toHaveText('State tax uses CO from the state you are viewing.')
     await expect(page.getByTestId('take-home')).not.toContainText('not included')
   })
 

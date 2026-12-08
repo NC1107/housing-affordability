@@ -42,11 +42,14 @@ async function openMarylandView(page: Page) {
   await page.waitForTimeout(1500)
 }
 
+// Under load the zoom can still be settling, or the dots not yet drawn at the new zoom, when the first click lands, so recompute the point and click again until the ZIP opens.
 async function clickDcWorkZip(page: Page) {
   await zoomInOn(page, DC_WORK_ZIP.lon, DC_WORK_ZIP.lat, 10)
-  const { x, y } = await pointOf(page, DC_WORK_ZIP.lon, DC_WORK_ZIP.lat)
-  await page.mouse.click(x, y)
-  await expect(page.getByTestId('zip-detail')).toContainText(DC_WORK_ZIP.zip)
+  await expect(async () => {
+    const { x, y } = await pointOf(page, DC_WORK_ZIP.lon, DC_WORK_ZIP.lat)
+    await page.mouse.click(x, y)
+    await expect(page.getByTestId('zip-detail')).toContainText(DC_WORK_ZIP.zip, { timeout: 1500 })
+  }).toPass({ timeout: 15000 })
 }
 
 test.describe('Work ZIP in a neighboring state', () => {
@@ -87,7 +90,8 @@ test.describe('Work ZIP in a neighboring state', () => {
     await page.getByRole('button', { name: 'Set', exact: true }).click()
     await expect(page.getByTestId('commute-count')).toBeVisible({ timeout: 20000 })
     await expect(page.getByLabel('State of residence')).toHaveValue('')
-    await expect(page.getByLabel('State of residence')).toContainText('Auto (DC from your work ZIP)')
+    await expect(page.getByLabel('State of residence')).toContainText('Auto (DC)')
+    await expect(page.getByTestId('auto-state-source')).toHaveText('State tax uses DC from your work ZIP.')
     await openTakeHomeBreakdown(page)
     await expect(page.getByTestId('take-home')).not.toContainText('not included')
 

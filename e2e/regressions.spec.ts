@@ -87,3 +87,31 @@ test.describe('Correctness regressions', () => {
     expect(text).toContain('affordzip:onboarding-done')
   })
 })
+
+test.describe('Reloading the page', () => {
+  test('keeps the inputs a share link set, although the link is gone from the address bar', async ({ page }) => {
+    await page.goto('/#inc=95000&cash=40000&cur=21201')
+    await expect(page.getByLabel('Annual income (before tax)')).toHaveValue('95,000')
+    await expect(page).toHaveURL(/\/$/)
+    await page.reload()
+    await expect(page.getByLabel('Annual income (before tax)')).toHaveValue('95,000')
+    await expect(page.getByLabel('State of residence')).toContainText('Auto (MD)')
+  })
+
+  test('keeps inputs typed into the form', async ({ page }) => {
+    await page.goto('/#inc=60000')
+    const income = page.getByLabel('Annual income (before tax)')
+    await income.fill('82000')
+    await income.blur()
+    await expect(income).toHaveValue('82,000')
+    await page.reload()
+    await expect(page.getByLabel('Annual income (before tax)')).toHaveValue('82,000')
+  })
+
+  test('a share link opened later in the tab still wins over the stored inputs', async ({ page }) => {
+    await page.goto('/#inc=95000')
+    await expect(page.getByLabel('Annual income (before tax)')).toHaveValue('95,000')
+    await page.goto('/#inc=140000')
+    await expect(page.getByLabel('Annual income (before tax)')).toHaveValue('140,000')
+  })
+})

@@ -125,7 +125,7 @@ const dollars = (n: number) => `$${n.toLocaleString('en-US')}`
     Neither is sent to a server, and neither contains anything you type into the calculator.
   </p>
   <p>
-    The calculator also keeps your current inputs in this tab's session storage under <code>{SESSION_INPUTS_KEY}</code>, in the same rounded form a share link carries, so the links on the metro guides open the map with them.
+    The calculator also keeps your current inputs in this tab's session storage under <code>{SESSION_INPUTS_KEY}</code>, in the same rounded form a share link carries, so reloading the page keeps them and the links on the metro guides open the map with them.
     We never send it to a server.
     Browsers normally clear session storage when you close the tab, but a browser that restores closed tabs or windows can bring it back, so close the tab and clear site data on a shared computer.
     A share link you open in the tab replaces it with the link's values, and the guide links in that tab then carry the sender's cash, debts, rent and ZIPs.

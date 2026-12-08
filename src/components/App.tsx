@@ -15,13 +15,13 @@ import { TabList, TabPanel, type TabDef } from './layout/Tabs'
 import TopBar, { ShareButton, Stepper, type StepId, type StepState } from './layout/TopBar'
 import ZipSearch from './layout/ZipSearch'
 import { defaultOnboardingSlot } from './onboarding/defaultSlot'
-import { describeTaxStateSource, resolveTaxState } from '../services/taxState'
+import { resolveTaxState } from '../services/taxState'
 import { computeStanding, shouldShowOnboarding } from '../services/onboarding'
 import type { OnboardingAction, OnboardingResult } from './onboarding/Onboarding'
 import type { AppProps } from './onboardingSlot'
 import { applyShareState, buildShareUrl, decodeShareState, describeShareContents, encodeShareState, type ShareState } from '../utils/urlState'
 import { standingLocalCosts } from './onboarding/standingLocal'
-import { saveSessionInputs } from '../utils/sessionInputs'
+import { readSessionInputs, saveSessionInputs } from '../utils/sessionInputs'
 import { escapeOwnedElsewhere } from '../utils/escapeOwner'
 import { readCapturedSearch, reloadOnShareLink } from '../utils/capturedSearch'
 import { useDataRetry } from '../hooks/useDataRetry'
@@ -96,6 +96,19 @@ function safeLocalStorage(): Storage | null {
   }
 }
 
+function safeSessionStorage(): Storage | null {
+  try {
+    return window.sessionStorage
+  } catch {
+    return null
+  }
+}
+
+// The share link is taken out of the address bar as soon as the page opens, so a reload has only this tab's stored inputs to go on.
+function startingInputs(): string {
+  return readCapturedSearch() || readSessionInputs(safeSessionStorage()) || ''
+}
+
 const PUERTO_RICO_TAX_NOTE = 'Puerto Rico income tax is not modeled: take-home shows federal and payroll tax only.'
 
 function asStateCode(code: string | null | undefined): StateCode | null {
@@ -128,7 +141,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   const { national, tiers, search: searchIndex, shards, failed } = housing
 
   const nonce = useRef(0)
-  const [initialShare] = useState(() => decodeShareState(readCapturedSearch(), DEFAULT_AFFORDABILITY))
+  const [initialShare] = useState(() => decodeShareState(startingInputs(), DEFAULT_AFFORDABILITY))
   const [userInputs, setUserInputs] = useState<AffordabilityInputs>(() => applyShareState(DEFAULT_AFFORDABILITY, initialShare))
   const [currentZip, setCurrentZip] = useState<string | null>(initialShare.currentZip)
   const [commuteAvailable, setCommuteAvailable] = useState(false)
@@ -601,7 +614,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   }, [userInputs, searched, selectedState, selectedZip, workLocation, work.minutes, currentZip, compareZips])
 
   useEffect(() => {
-    saveSessionInputs(window.sessionStorage, encodeShareState({ ...shareState, compare: [] }))
+    saveSessionInputs(safeSessionStorage(), encodeShareState({ ...shareState, compare: [] }))
   }, [shareState])
 
   const getShare = useCallback(() => {
@@ -797,7 +810,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     <YouPanel
       userInputs={userInputs}
       formInputs={formInputs}
-      autoStateSource={taxState && userInputs.residenceState === null ? describeTaxStateSource(taxState) : null}
+      autoTaxState={taxState && userInputs.residenceState === null ? taxState : null}
       taxNote={taxNote}
       maxPrice={maxPrice}
       local={localView}

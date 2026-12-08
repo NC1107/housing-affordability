@@ -78,8 +78,10 @@ test.describe('Phone sheet behaviour', () => {
     await page.getByRole('button', { name: 'Expand view' }).click({ timeout: 30000 })
     await expect(sheet(page)).toHaveAttribute('data-snap', 'full')
     const table = sheet(page).getByRole('table', { name: /full view/ })
-    const headers = (await table.locator('thead th').allInnerTexts()).map((h) => h.replace(/[↑↓]/g, '').trim())
-    expect(headers.slice(0, 3)).toEqual(['ZIP', 'Home value', 'Tier'])
+    await expect(table.locator('tbody tr').first()).toBeVisible()
+    await expect
+      .poll(async () => (await table.locator('thead th').allInnerTexts()).map((h) => h.replace(/[↑↓]/g, '').trim()).slice(0, 3))
+      .toEqual(['ZIP', 'Home value', 'Tier'])
     await expect(sheet(page).getByTestId('table-scroll-cue')).toBeVisible()
     const header = table.locator('thead th').nth(2).getByRole('button')
     expect((await header.boundingBox())!.height).toBeGreaterThanOrEqual(44)

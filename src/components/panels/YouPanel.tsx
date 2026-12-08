@@ -5,6 +5,7 @@ import type { LocalCosts } from '../../services/localCosts'
 import { STATE_CODES, type FilingStatus, type StateCode } from '../../services/tax'
 import { formatCurrency } from '../../utils/format'
 import { stateName } from '../../utils/stateNames'
+import { describeTaxStateSource, type TaxStateChoice } from '../../services/taxState'
 import { FIELD_CLASS, MoneyField, NumberField } from '../form/fields'
 import AdvancedFields from '../form/AdvancedFields'
 import IncomeField from '../form/IncomeField'
@@ -24,7 +25,8 @@ export interface YouPanelProps {
   userInputs: AffordabilityInputs
   /** Inputs with the state of residence resolved from the open state or work ZIP. */
   formInputs: AffordabilityInputs
-  autoStateSource: string | null
+  /** The state used for tax while the visitor leaves the state on Auto, and where it came from. */
+  autoTaxState: TaxStateChoice | null
   /** Explains a state whose tax is not modeled, such as Puerto Rico. */
   taxNote?: string | null
   maxPrice: number | null
@@ -132,7 +134,7 @@ export function TakeHomeCard({ budget }: { budget: HousingBudget | null }) {
 }
 
 export default function YouPanel(props: YouPanelProps) {
-  const { userInputs: inputs, formInputs, autoStateSource, maxPrice, local, onInputsChange: onChange } = props
+  const { userInputs: inputs, formInputs, autoTaxState, maxPrice, local, onInputsChange: onChange } = props
   const [advanced, setAdvanced] = useState(false)
   const isRent = inputs.tenure === 'rent'
 
@@ -155,12 +157,19 @@ export default function YouPanel(props: YouPanelProps) {
             value={inputs.residenceState ?? ''}
             onChange={(e) => onChange({ residenceState: (e.target.value || null) as StateCode | null })}
             className={FIELD_CLASS}
+            aria-describedby={autoTaxState ? 'auto-state-source' : undefined}
           >
-            <option value="">{autoStateSource ? `Auto (${autoStateSource})` : 'Auto'}</option>
+            <option value="">{autoTaxState ? `Auto (${autoTaxState.state})` : 'Auto'}</option>
             {STATE_CODES.map((code) => <option key={code} value={code}>{stateName(code)}</option>)}
           </select>
         </div>
       </div>
+
+      {autoTaxState && (
+        <p id="auto-state-source" data-testid="auto-state-source" className="-mt-2 text-xs text-gray-700">
+          State tax uses {describeTaxStateSource(autoTaxState)}.
+        </p>
+      )}
 
       {props.taxNote && <p data-testid="tax-note" className="text-xs text-gray-700">{props.taxNote}</p>}
 

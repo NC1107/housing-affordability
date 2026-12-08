@@ -88,7 +88,7 @@ export function ShareButton({ getShare, compact = false }: ShareButtonProps) {
         </svg>
         {!compact && 'Share'}
       </button>
-      <div role="status" aria-live="polite" className={status.kind === 'idle' ? 'sr-only' : 'fixed bottom-6 left-1/2 z-50 w-[min(28rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-lg border border-gray-500 bg-white p-3 text-sm text-gray-900 shadow-lg'}>
+      <div role="status" aria-live="polite" className={status.kind === 'idle' ? 'sr-only' : `fixed left-1/2 z-50 w-[min(28rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-lg border border-gray-500 bg-white p-3 text-sm text-gray-900 shadow-lg ${compact ? 'top-[calc(var(--topbar-height)+0.5rem)]' : 'bottom-16'}`}>
         {status.kind === 'copied' && status.summary}
         {status.kind === 'failed' && 'Could not copy the link. Your browser blocked clipboard access.'}
       </div>

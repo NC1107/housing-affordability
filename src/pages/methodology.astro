@@ -286,10 +286,10 @@ const percent = (factor: number) => `${((factor - 1) * 100).toFixed(1)} percent`
 
   <h2 id="break-even">Rent versus buy break-even</h2>
   <p>
-    The ZIP card also says after about how many years buying beats renting, or that it does not within {be.horizonYears} years.
+    The ZIP card also says after about how long buying beats renting, or that it does not within {be.horizonYears} years.
     The model compares, for a sale at the end of each month up to {be.horizonYears} years, the total cost of renting the ZIP's median rent against the total cost of buying its median home with your cash and loan settings.
     Buying costs the down payment and closing costs, every loan payment, property tax and insurance, mortgage insurance until the balance falls to 80 percent of the price, upkeep and HOA dues, plus the return the cash would have earned elsewhere, less what the sale returns after selling costs and the loan balance.
-    The first month buying comes out ahead is rounded to a whole year.
+    The first month buying comes out ahead is reported in months under two years and in whole years, rounded up, from two years on, so the time is never understated.
     Where the ZIP has no median rent, home value or enough cash to close, the card says so instead of guessing.
   </p>
   <ul>
@@ -314,6 +314,12 @@ const percent = (factor: number) => `${((factor - 1) * 100).toFixed(1)} percent`
     <li>
       <strong>Other costs:</strong> property tax follows the home's value, and insurance and HOA dues grow {be.otherCostGrowthPct} percent a year, near general inflation.
       The loan, tax and insurance figures are the same ones the rest of the page uses.
+    </li>
+    <li>
+      <strong>Rent compared:</strong> the median rent of all rentals in the ZIP, which includes apartments and is usually lower than the rent of a home comparable to the median home value, so the result leans against buying.
+    </li>
+    <li>
+      <strong>Renter's savings:</strong> the renter is assumed not to invest the monthly difference when renting costs less than owning, which leans toward buying.
     </li>
     <li>
       <strong>Left out:</strong> mortgage interest and property tax deductions, refinancing, renter's insurance and moving costs.

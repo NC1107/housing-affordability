@@ -84,6 +84,8 @@ export interface Standing {
   tenure: AffordabilityInputs['tenure']
   takeHomeMonthly: number
   stateTaxIncluded: boolean
+  /** Set when a local income tax applies in the chosen state but no current ZIP says which locality, so the take-home leaves it out. */
+  localTaxNote: string | null
   /** Set when the state income tax came from the work ZIP because the visitor named no state, so the summary can say so. */
   workZipTaxState: string | null
   /** Price when buying, monthly rent when renting. */
@@ -267,6 +269,7 @@ export function computeStanding(
     tenure: inputs.tenure,
     takeHomeMonthly: budget.takeHome.takeHomeMonthly,
     stateTaxIncluded: budget.stateTaxIncluded,
+    localTaxNote: budget.takeHome.localTax ? null : budget.localTaxNote,
     workZipTaxState: taxState?.source === 'work-zip' ? taxState.state : null,
     comfortable,
     lenderMax,

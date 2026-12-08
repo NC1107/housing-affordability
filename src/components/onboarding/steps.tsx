@@ -256,6 +256,12 @@ export function StandingStep({ standing, inputs, workZip, minutes, loading, data
         </p>
       )}
 
+      {standing.localTaxNote && (
+        <p className="text-xs text-gray-700" data-testid="local-tax-note">
+          Take-home may be optimistic. {standing.localTaxNote}
+        </p>
+      )}
+
       <section aria-labelledby="onb-bar-title">
         <h3 id="onb-bar-title" className="mb-2 text-sm font-semibold text-gray-900">ZIPs {scope}</h3>
         {loading ? (

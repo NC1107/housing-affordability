@@ -114,6 +114,11 @@ describe('computeStanding', () => {
     expect(standing.counts.unaffordable).toBeGreaterThan(0)
   })
 
+  it('says so when a local income tax applies but no current ZIP says which locality', () => {
+    expect(computeStanding(makeInputs({ residenceState: 'MD' }), ENTRIES)!.localTaxNote).toMatch(/Maryland county tax/)
+    expect(computeStanding(makeInputs({ residenceState: 'TX' }), ENTRIES)!.localTaxNote).toBeNull()
+  })
+
   it('reports prices, take-home and cash needed when buying', () => {
     const standing = computeStanding(makeInputs(), ENTRIES)!
     expect(standing.takeHomeMonthly).toBeGreaterThan(4000)

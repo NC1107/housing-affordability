@@ -320,7 +320,7 @@ function MapCanvas(props: MapViewProps) {
     if (suppressPopup) interactionsRef.current?.popup.remove()
   }, [suppressPopup])
 
-  useMapCamera(map, { focusZip, zctaGeoJson, stateGeoJson, selectedState, fitTarget, inset })
+  useMapCamera(map, { focusZip, zctaGeoJson, stateGeoJson, selectedState, fitTarget, openZip: highlightedZip, inset })
 
   return (
     <>

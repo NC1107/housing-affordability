@@ -70,7 +70,7 @@ export interface UsedAssumptions extends BreakEvenAssumptions {
 }
 
 export type BreakEven =
-  | { kind: 'years'; years: number; used: UsedAssumptions }
+  | { kind: 'months'; months: number; used: UsedAssumptions }
   | { kind: 'not-within-horizon'; horizonYears: number; used: UsedAssumptions }
   | { kind: 'no-rent' | 'no-price' | 'short-cash' }
 
@@ -93,7 +93,7 @@ function balanceAfter(loan: number, annualRatePct: number, termMonths: number, m
 const compound = (pct: number, months: number) => (1 + pct / 100) ** (months / 12)
 
 /**
- * First month in which selling the home leaves the buyer ahead of a renter in a comparable home, rounded to whole years.
+ * First month in which selling the home leaves the buyer ahead of a renter in a comparable home.
  * Buying costs the cash up front, every monthly cost and the cash's forgone return, less what the sale returns after the loan and selling costs.
  * Mortgage interest and property tax deductions are left out, so the answer leans slightly against buying for itemizers.
  */
@@ -126,16 +126,22 @@ export function estimateBreakEven(input: BreakEvenInput): BreakEven {
     const proceeds = price * compound(appreciation.pct, month) * (1 - a.sellingCostPct / 100) - balanceAfter(buy.loan, inputs.interestRate, termMonths, month)
     const forgoneReturn = upfront * (compound(a.opportunityRatePct, month) - 1)
     if (upfront + ownerPaid + forgoneReturn - proceeds <= rentPaid) {
-      return { kind: 'years', years: Math.max(1, Math.round(month / 12)), used }
+      return { kind: 'months', months: month, used }
     }
   }
   return { kind: 'not-within-horizon', horizonYears: a.horizonYears, used }
 }
 
+/** Months under two years, where a year of rounding would hide most of the answer; whole years above, rounded up so the time is never understated. */
+export function formatBreakEvenSpan(months: number): string {
+  if (months < 24) return `${months} ${months === 1 ? 'month' : 'months'}`
+  return `${Math.ceil(months / 12)} years`
+}
+
 export function breakEvenLine(result: BreakEven): string {
   switch (result.kind) {
-    case 'years':
-      return `Buying beats renting here after about ${result.years} ${result.years === 1 ? 'year' : 'years'}`
+    case 'months':
+      return `Buying beats renting here after about ${formatBreakEvenSpan(result.months)}`
     case 'not-within-horizon':
       return `Buying does not beat renting here within ${result.horizonYears} years`
     case 'no-rent':

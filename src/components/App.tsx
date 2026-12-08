@@ -42,6 +42,8 @@ import { describeVerdict } from '../services/verdict'
 import { STATE_CODES, type StateCode } from '../services/tax'
 import { appReducer, initialAppState } from '../state/appReducer'
 import { useShareRestore } from '../hooks/useShareRestore'
+import { useHistoryNav } from '../hooks/useHistoryNav'
+import type { NavSnapshot } from '../utils/navHistory'
 import { useZctaBoundaries } from '../hooks/useZctaBoundaries'
 import { useFirstInteraction } from '../hooks/useFirstInteraction'
 import { useLayoutMode, useSideDockedSheet } from '../hooks/useLayoutMode'
@@ -151,6 +153,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [compareZips, setCompareZips] = useState<string[]>(() => initialShare.compare ?? [])
   const [onboardingOpen, setOnboardingOpen] = useState(() => shouldShowOnboarding({ search: readCapturedSearch() }, safeLocalStorage()))
+  const [onboardingStage, setOnboardingStage] = useState<StepId | null>(null)
   const [onboardingDone, setOnboardingDone] = useState(() => isOnboardingDone(safeLocalStorage()))
   useEffect(() => {
     // The dialog records completion when it closes, so reading storage then picks up a finish or skip in this session.
@@ -480,18 +483,6 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     [nextNonce, openZipUi],
   )
 
-  const handleCloseZip = useCallback(() => {
-    const zip = selectedZip
-    dispatch({ type: 'CLOSE_ZIP_INFO' })
-    if (mode === 'narrow') setSnap('half')
-    // The list remounts after the card closes, so focus goes back to the row that opened it.
-    requestAnimationFrame(() => {
-      const row = zip ? document.querySelector<HTMLElement>(`[data-zip-row="${zip}"]`) : null
-      const fallback = document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
-      ;(row ?? fallback)?.focus()
-    })
-  }, [selectedZip, mode])
-
   // Esc closes the open drawer wherever focus is, unless something smaller (a tip, the legend, the search list or a dialog) owns that Esc.
   useEffect(() => {
     if (!drawerOpen) return
@@ -523,7 +514,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     [handleWorkZipSubmit],
   )
 
-  useShareRestore({
+  const shareRestore = useShareRestore({
     share: initialShare,
     ready: national !== null,
     stateOfZip,
@@ -569,6 +560,48 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     if (!code || settledStates.has(code)) setPendingPick(null)
     else void requestStates([code])
   }, [pendingPick, entryByZip, stateOfZip, settledStates, handleZipSelect])
+
+  const navSnapshot = useMemo<NavSnapshot>(
+    () => ({ state: selection.stateIsWorkFallback ? null : selectedState, zip: selectedZip, areaTab, sheetTab }),
+    [selection.stateIsWorkFallback, selectedState, selectedZip, areaTab, sheetTab],
+  )
+  // The row that opened a card gets focus back once the list has remounted, whichever way the card was closed.
+  const returnFocusZip = useRef<string | null>(null)
+  const focusClosedCardRow = useCallback(() => {
+    const zip = returnFocusZip.current
+    returnFocusZip.current = null
+    // Focus only moves back for the card's own Back button; the browser's Back leaves it where the visitor had it.
+    if (!zip) return
+    requestAnimationFrame(() => {
+      const row = document.querySelector<HTMLElement>(`[data-zip-row="${zip}"]`)
+      const fallback = document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+      ;(row ?? fallback)?.focus()
+    })
+  }, [])
+  const restoreNav = useCallback(
+    (snap: NavSnapshot) => {
+      setAreaTab(snap.areaTab as AreaTab)
+      setSheetTab(snap.sheetTab as SheetTab)
+      if (snap.state !== navSnapshot.state) dispatch(snap.state ? { type: 'SELECT_STATE', stateCode: snap.state } : { type: 'BACK_TO_STATES' })
+      if (snap.zip) {
+        setPendingPick(snap.zip)
+        return
+      }
+      dispatch({ type: 'CLOSE_ZIP_INFO' })
+      if (narrow) setSnap('half')
+      focusClosedCardRow()
+    },
+    [navSnapshot.state, narrow, focusClosedCardRow],
+  )
+  const { closeCardWithBack } = useHistoryNav({ snapshot: navSnapshot, onRestore: restoreNav, isSettling: shareRestore.isSettling })
+
+  const handleCloseZip = useCallback(() => {
+    returnFocusZip.current = selectedZip
+    if (closeCardWithBack()) return
+    dispatch({ type: 'CLOSE_ZIP_INFO' })
+    if (narrow) setSnap('half')
+    focusClosedCardRow()
+  }, [selectedZip, narrow, closeCardWithBack, focusClosedCardRow])
 
   const toggleCompare = useCallback((zip: string) => {
     setCompareZips((zips) => (zips.includes(zip) ? zips.filter((z) => z !== zip) : [...zips.slice(-(MAX_COMPARED - 1)), zip]))
@@ -862,7 +895,9 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     { id: 'results', label: 'Results' },
   ]
   // Results is wherever the ZIP list or one ZIP's card is showing; Area is the summary of the place in view.
-  const currentStep: StepId = !hasIncome ? 'you' : selectedZip || areaTab !== 'summary' ? 'results' : 'area'
+  const viewStep: StepId = !hasIncome ? 'you' : selectedZip || areaTab !== 'summary' ? 'results' : 'area'
+  // Behind the guided setup the stepper follows the dialog: the questions are the You stage, and only the last step shows the Area.
+  const currentStep: StepId = onboardingOpen && onboardingStage ? onboardingStage : viewStep
 
   function onStep(id: StepId) {
     if (id === 'you') {
@@ -1015,6 +1050,8 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     </div>
   )
 
+  const handleOnboardingStep = useCallback((step: number, stepCount: number) => setOnboardingStage(step === stepCount - 1 ? 'area' : 'you'), [])
+
   const handleOnboardingWork = useCallback(
     ({ zip, minutes }: { zip: string | null; minutes: number }) => {
       handleCommuteMinutes(minutes)
@@ -1089,6 +1126,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
         commuteMinutes: work.minutes,
         onApply: changeInputs,
         onWorkChange: handleOnboardingWork,
+        onStepChange: handleOnboardingStep,
         onFinish: (action, result) => void handleOnboardingFinish(action, result),
         onSkip: closeOnboarding,
       })

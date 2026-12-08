@@ -5,6 +5,12 @@ import { geometryBounds } from '../utils/geometry'
 import type { FitTarget } from './types'
 
 const FLY_DURATION_MS = 900
+const NARROW_MAP_MAX_WIDTH = 640
+
+// A fixed desktop padding eats a quarter of a phone-width map, so narrow maps fit edge to edge.
+function fitPadding(map: MapLibreMap, desktop: number): number {
+  return map.getContainer().clientWidth <= NARROW_MAP_MAX_WIDTH ? Math.min(desktop, 12) : desktop
+}
 
 function featureWithProperty(
   collection: GeoJSON.FeatureCollection | null,
@@ -35,7 +41,7 @@ export function useMapCamera(map: MapLibreMap | null, targets: CameraTargets): v
     lastFocus.current = key
 
     const bounds = geometryBounds(featureWithProperty(zctaGeoJson, 'zip', focusZip.zip)?.geometry)
-    if (bounds) map.fitBounds(bounds, { padding: 60, maxZoom: 13, duration: FLY_DURATION_MS })
+    if (bounds) map.fitBounds(bounds, { padding: fitPadding(map, 60), maxZoom: 13, duration: FLY_DURATION_MS })
     else map.flyTo({ center: [focusZip.lon, focusZip.lat], zoom: 10.5, duration: FLY_DURATION_MS })
   }, [map, focusZip, zctaGeoJson])
 
@@ -44,12 +50,12 @@ export function useMapCamera(map: MapLibreMap | null, targets: CameraTargets): v
     if (!map || !stateGeoJson || !selectedState || lastState.current === selectedState) return
     lastState.current = selectedState
     const bounds = geometryBounds(featureWithProperty(stateGeoJson, 'STUSPS', selectedState)?.geometry)
-    if (bounds) map.fitBounds(bounds, { padding: 40, duration: FLY_DURATION_MS })
+    if (bounds) map.fitBounds(bounds, { padding: fitPadding(map, 40), duration: FLY_DURATION_MS })
   }, [map, stateGeoJson, selectedState])
 
   useEffect(() => {
     if (!map || !fitTarget || fitTarget.key === lastFit.current) return
     lastFit.current = fitTarget.key
-    map.fitBounds(fitTarget.bounds, { padding: 50, maxZoom: 11, duration: FLY_DURATION_MS })
+    map.fitBounds(fitTarget.bounds, { padding: fitPadding(map, 50), maxZoom: 11, duration: FLY_DURATION_MS })
   }, [map, fitTarget])
 }

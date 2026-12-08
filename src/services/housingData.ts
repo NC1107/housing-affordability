@@ -1,6 +1,14 @@
-import type { HousingDataEntry, HousingStats, DataMeta, WorkLocation } from '../types'
-import type { LocalCostTables } from '../shared/dataContract'
-import { decodeHousingFile } from '../shared/housingFile'
+import type { HousingDataEntry, SearchEntry, TierEntry, WorkLocation } from '../types'
+import {
+  HOUSING_NATIONAL_KEY,
+  HOUSING_SEARCH_KEY,
+  HOUSING_TIERS_KEY,
+  housingShardKey,
+  type DataMeta,
+  type HousingRecord,
+  type LocalCostTables,
+} from '../shared/dataContract'
+import { decodeNationalFile, decodeSearchFile, decodeStateFile, decodeTierFile, type NationalFile, type ZipRouter } from '../shared/housingFile'
 import { dataUrl } from './dataUrl'
 import { withLocalCosts } from './localCosts'
 
@@ -19,76 +27,145 @@ export async function loadZctaBoundaries(stateCode: string): Promise<GeoJSON.Fea
   }
 }
 
-let metaCache: DataMeta | null = null
-
-/** The local tax and insurance tables, once the housing data has loaded. */
-export function getLocalCostTables(): LocalCostTables | undefined {
-  return metaCache?.localCosts
+export interface NationalData {
+  meta: DataMeta
+  stats: NationalFile['stats']
+  states: NationalFile['states']
+  router: ZipRouter
 }
 
-interface Dataset {
-  rows: HousingDataEntry[]
-  byZip: Map<string, HousingDataEntry>
+/** What has been loaded so far. Each field fills in as the visitor's actions need it. */
+export interface HousingSnapshot {
+  national: NationalData | null
+  /** Every ZIP with a value, carrying only what tier counts need. Null until requested and loaded. */
+  tiers: readonly TierEntry[] | null
+  /** Every ZIP with a value, by code and place name. Null until the search box is used. */
+  search: readonly SearchEntry[] | null
+  /** Full entries for each state opened so far, with local costs resolved. */
+  shards: ReadonlyMap<string, HousingDataEntry[]>
+  /** Keys ("national", "tiers", "search" or a state code) whose file could not be loaded. */
+  failed: ReadonlySet<string>
 }
 
-const EMPTY_DATASET: Dataset = { rows: [], byZip: new Map() }
+const EMPTY: HousingSnapshot = { national: null, tiers: null, search: null, shards: new Map(), failed: new Set() }
 
-let datasetPromise: Promise<Dataset> | null = null
+let snapshot: HousingSnapshot = EMPTY
+const listeners = new Set<() => void>()
 
-function loadDataset(): Promise<Dataset> {
-  datasetPromise ??= (async () => {
-    try {
-      const res = await fetch(dataUrl('housing-data'))
-      if (!res.ok) throw new Error('Housing data not found')
-      const { meta, records } = decodeHousingFile(await res.json())
-      metaCache = meta
-      return { rows: records, byZip: new Map(records.map((record) => [record.zip, record])) }
-    } catch {
-      console.warn('Housing data not available. Run: npm run fetch-data')
-      return EMPTY_DATASET
+function update(patch: Partial<HousingSnapshot>) {
+  snapshot = { ...snapshot, ...patch }
+  for (const listener of listeners) listener()
+}
+
+export const housingStore = {
+  subscribe(listener: () => void) {
+    listeners.add(listener)
+    return () => {
+      listeners.delete(listener)
     }
-  })()
-  return datasetPromise
+  },
+  getSnapshot: (): HousingSnapshot => snapshot,
+  /** Forgets everything loaded; tests start each case from a clean store. */
+  reset() {
+    pending.clear()
+    shardRecords.clear()
+    snapshot = EMPTY
+    for (const listener of listeners) listener()
+  },
 }
 
-function median(values: number[]): number | null {
-  if (!values.length) return null
-  const sorted = [...values].sort((a, b) => a - b)
-  const mid = Math.floor(sorted.length / 2)
-  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
+const pending = new Map<string, Promise<void>>()
+
+async function fetchJson(key: string): Promise<unknown> {
+  const res = await fetch(dataUrl(key))
+  if (!res.ok) throw new Error(`${key} responded ${res.status}`)
+  return res.json()
 }
 
-export function buildStats(entries: HousingDataEntry[]): HousingStats {
-  const homeValues = entries.map((e) => e.medianHomeValue).filter((v): v is number => v !== null)
-  const rents = entries.map((e) => e.medianRent).filter((v): v is number => v !== null)
-
-  return {
-    zipCount: entries.length,
-    medianHomeValue: median(homeValues),
-    medianRent: median(rents),
-    minHomeValue: homeValues.length ? homeValues.reduce((a, b) => Math.min(a, b), Infinity) : null,
-    maxHomeValue: homeValues.length ? homeValues.reduce((a, b) => Math.max(a, b), -Infinity) : null,
-    minRent: rents.length ? rents.reduce((a, b) => Math.min(a, b), Infinity) : null,
-    maxRent: rents.length ? rents.reduce((a, b) => Math.max(a, b), -Infinity) : null,
-    entries,
-    meta: metaCache ?? undefined,
-  }
+/** Runs one load at a time per key, records a failure instead of throwing, and never retries a failed key by itself. */
+function once(key: string, load: () => Promise<void>): Promise<void> {
+  const existing = pending.get(key)
+  if (existing) return existing
+  const started = load().catch((error: unknown) => {
+    console.warn(`Housing data "${key}" could not be loaded`, error)
+    update({ failed: new Set(snapshot.failed).add(key) })
+  })
+  pending.set(key, started)
+  return started
 }
 
-let entriesPromise: Promise<HousingDataEntry[]> | null = null
-
-/** Every ZIP with at least one housing value. */
-export function loadAllEntries(): Promise<HousingDataEntry[]> {
-  entriesPromise ??= loadDataset().then(({ rows }) =>
-    withLocalCosts(rows.filter((row) => row.medianHomeValue !== null || row.medianRent !== null), metaCache?.localCosts),
-  )
-  return entriesPromise
+export function requestNational(): Promise<void> {
+  return once('national', async () => {
+    const { file, router } = decodeNationalFile(await fetchJson(HOUSING_NATIONAL_KEY))
+    update({ national: { meta: file.meta, stats: file.stats, states: file.states, router } })
+  })
 }
 
-/** Validates a work ZIP against every ZIP that has a centroid, whether or not it has housing values. */
+/** The cost tables every entry is scored with; without the national file they would silently fall back to a flat rate. */
+async function nationalTables(): Promise<LocalCostTables | undefined> {
+  await requestNational()
+  if (!snapshot.national) throw new Error('The national housing data is unavailable')
+  return snapshot.national.meta.localCosts
+}
+
+export function requestTiers(): Promise<void> {
+  return once('tiers', async () => {
+    const [tables, raw] = await Promise.all([nationalTables(), fetchJson(HOUSING_TIERS_KEY)])
+    update({ tiers: withLocalCosts(decodeTierFile(raw), tables) })
+  })
+}
+
+export function requestSearch(): Promise<void> {
+  return once('search', async () => {
+    update({ search: decodeSearchFile(await fetchJson(HOUSING_SEARCH_KEY)) })
+  })
+}
+
+/** Every ZIP of a loaded state, including those without values, for validating a typed ZIP. */
+const shardRecords = new Map<string, ReadonlyMap<string, HousingRecord>>()
+
+function requestShard(code: string): Promise<void> {
+  return once(`state:${code}`, async () => {
+    const [tables, raw] = await Promise.all([nationalTables(), fetchJson(housingShardKey(code))])
+    const records = decodeStateFile(raw)
+    shardRecords.set(code, new Map(records.map((record) => [record.zip, record])))
+    const entries = withLocalCosts(records.filter((r) => r.medianHomeValue !== null || r.medianRent !== null), tables)
+    update({ shards: new Map(snapshot.shards).set(code, entries) })
+  })
+}
+
+/** Starts loading each state's file; resolves when all have settled. A state that fails is listed in the snapshot's failed set. */
+export async function requestStates(codes: readonly string[]): Promise<void> {
+  await Promise.all(codes.map((code) => requestShard(code)))
+}
+
+export function stateKey(code: string): string {
+  return `state:${code}`
+}
+
+/** The local tax and insurance tables, once the national file has loaded. */
+export function getLocalCostTables(): LocalCostTables | undefined {
+  return snapshot.national?.meta.localCosts
+}
+
+let namedFrom: { tiers: readonly TierEntry[]; search: readonly SearchEntry[]; result: TierEntry[] } | null = null
+
+/** The tier entries with their place names, for the summary that names areas. Remembers the last pairing so repeated calls are free. */
+export function joinNames(tiers: readonly TierEntry[], search: readonly SearchEntry[]): TierEntry[] {
+  if (namedFrom?.tiers === tiers && namedFrom.search === search) return namedFrom.result
+  const names = new Map(search.map((entry) => [entry.zip, entry.name]))
+  const result = tiers.map((entry) => ({ ...entry, name: names.get(entry.zip) }))
+  namedFrom = { tiers, search, result }
+  return result
+}
+
+/** Validates a work ZIP against every ZIP that has a centroid, whether or not it has housing values. Loads only that ZIP's state file. */
 export async function findWorkLocation(zip: string): Promise<WorkLocation | null> {
-  const record = (await loadDataset()).byZip.get(zip)
+  await requestNational()
+  const code = snapshot.national?.router.stateOf(zip)
+  if (!code) return null
+  await requestShard(code)
+  const record = shardRecords.get(code)?.get(zip)
   if (!record) return null
   return { zip, lat: record.lat, lon: record.lon, state: record.state ?? null, name: record.name }
 }
-

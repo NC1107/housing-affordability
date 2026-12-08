@@ -4,8 +4,13 @@ import type { ShareState } from '../utils/urlState'
 
 interface ShareRestoreOptions {
   share: ShareState
-  entriesReady: boolean
+  /** True once the national file is loaded, so a ZIP can be traced to its state. */
+  ready: boolean
+  stateOfZip: (zip: string) => string | null
+  /** Every ZIP of the states loaded so far. */
   entryByZip: ReadonlyMap<string, HousingDataEntry>
+  /** Codes of the states whose file has loaded or failed to. */
+  settledStates: ReadonlySet<string>
   selectedState: string | null
   onSelectState: (stateCode: string) => void
   onSelectZip: (entry: HousingDataEntry) => void
@@ -13,11 +18,13 @@ interface ShareRestoreOptions {
   onWorkZip: (zip: string) => Promise<unknown>
 }
 
-/** Replays the view captured from a share link once the housing data is available. */
+/** Replays the view captured from a share link once the data it points at is available. */
 export function useShareRestore({
   share,
-  entriesReady,
+  ready,
+  stateOfZip,
   entryByZip,
+  settledStates,
   selectedState,
   onSelectState,
   onSelectZip,
@@ -28,24 +35,28 @@ export function useShareRestore({
   const workRestored = useRef(false)
 
   useEffect(() => {
-    if (!entriesReady || !share.workZip || workRestored.current) return
+    if (!ready || !share.workZip || workRestored.current) return
     workRestored.current = true
     onCommuteMinutes(share.commuteMinutes)
     void onWorkZip(share.workZip)
-  }, [entriesReady, share, onCommuteMinutes, onWorkZip])
+  }, [ready, share, onCommuteMinutes, onWorkZip])
 
   useEffect(() => {
     const pending = pendingView.current
-    if (!pending || !entriesReady) return
+    if (!pending || !ready) return
 
-    const zipEntry = pending.zip ? entryByZip.get(pending.zip) : undefined
-    const targetState = pending.workZip ? null : pending.state ?? zipEntry?.state ?? null
-
+    const zipState = pending.zip ? stateOfZip(pending.zip) : null
+    const targetState = pending.workZip ? null : pending.state ?? zipState
     if (targetState && selectedState !== targetState) {
       onSelectState(targetState)
       return
     }
-    if (zipEntry) onSelectZip(zipEntry)
+    if (pending.zip && zipState) {
+      const entry = entryByZip.get(pending.zip)
+      if (!entry) {
+        if (!settledStates.has(zipState)) return
+      } else onSelectZip(entry)
+    }
     pendingView.current = null
-  }, [entriesReady, entryByZip, selectedState, onSelectState, onSelectZip])
+  }, [ready, stateOfZip, entryByZip, settledStates, selectedState, onSelectState, onSelectZip])
 }

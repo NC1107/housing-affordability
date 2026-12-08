@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import MapView, { type FitTarget } from './Map'
 import MapLegend from './MapLegend'
 import MapNotices from './MapNotices'
@@ -25,7 +25,8 @@ import { formatCurrency, formatNumber } from '../utils/format'
 import { isTextEntry, trackInputModality } from '../utils/dom'
 import { stateName } from '../utils/stateNames'
 import { boundsOfPositions, type LngLatBounds } from '../utils/geometry'
-import { buildStats, findWorkLocation, getLocalCostTables, loadAllEntries } from '../services/housingData'
+import { findWorkLocation, housingStore, joinNames, requestNational, requestSearch, requestStates, requestTiers, stateKey } from '../services/housingData'
+import { computeAreaStats } from '../shared/housingStats'
 import { resolveLocalCosts } from '../services/localCosts'
 import { describeCommuteLookup, loadCommuteMeta, lookupCommuteTimes, reachableZips } from '../services/commute'
 import { DEFAULT_AFFORDABILITY } from '../services/defaults'
@@ -38,11 +39,12 @@ import { STATE_CODES, type StateCode } from '../services/tax'
 import { appReducer, initialAppState } from '../state/appReducer'
 import { useShareRestore } from '../hooks/useShareRestore'
 import { useZctaBoundaries } from '../hooks/useZctaBoundaries'
+import { useFirstInteraction } from '../hooks/useFirstInteraction'
 import { useLayoutMode, useSideDockedSheet } from '../hooks/useLayoutMode'
 import { deriveMapView } from '../map/types'
 import { FOOTER_LINKS, SITE } from '../data/site'
 import { formatAttribution } from '../data/attribution'
-import type { AffordabilityInputs, AffordabilityTier, HousingDataEntry, WorkLocation, ZipMarker } from '../types'
+import type { AffordabilityInputs, AffordabilityTier, HousingDataEntry, HousingStats, SearchEntry, TierEntry, WorkLocation, ZipMarker } from '../types'
 
 const CONTIGUOUS_US_BOUNDS: LngLatBounds = [[-125, 24], [-66, 50]]
 
@@ -54,6 +56,18 @@ const DRAWER_WIDTH_PX = 360
 const DOCKED_SHEET_WIDTH_PX = 384
 const DOCKED_SHEET_MAX_SHARE = 0.55
 const MAX_COMPARED = 4
+
+const requestSearchIndex = () => {
+  void requestSearch()
+}
+
+const requestOnboardingEntries = () => {
+  void requestTiers()
+  void requestSearch()
+}
+
+const NO_ENTRIES: HousingDataEntry[] = []
+const NO_TIER_ENTRIES: readonly TierEntry[] = []
 
 const NO_TIERS: TierResult = {
   tierByZip: new Map(),
@@ -90,11 +104,11 @@ export default function App(props: AppProps) {
 
 function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   const [state, dispatch] = useReducer(appReducer, initialAppState)
-  const { allEntries, stateGeoJson, zcta, selection, work, showUnaffordable } = state
+  const { stateGeoJson, zcta, selection, work, showUnaffordable } = state
   const { state: selectedState, zip: selectedZip, highlightedZip, focusZip } = selection
-  const searching = state.search.status === 'loading'
-  const searched = state.search.status === 'ready'
   const mode = useLayoutMode()
+  const housing = useSyncExternalStore(housingStore.subscribe, housingStore.getSnapshot)
+  const { national, tiers, search: searchIndex, shards, failed } = housing
 
   const nonce = useRef(0)
   const [initialShare] = useState(() => decodeShareState(readCapturedSearch(), DEFAULT_AFFORDABILITY))
@@ -140,8 +154,15 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     [settledInputs, autoState],
   )
 
-  const entryByZip = useMemo(() => new Map(allEntries.map((e) => [e.zip, e])), [allEntries])
-  const entriesByState = useMemo(() => groupByState(allEntries), [allEntries])
+  // Entries exist only for states that have been opened, so nothing below may treat this as the whole country.
+  const loadedEntries = useMemo(() => [...shards.values()].flat(), [shards])
+  const entryByZip = useMemo(() => new Map(loadedEntries.map((e) => [e.zip, e])), [loadedEntries])
+  const settledStates = useMemo(() => {
+    const codes = new Set(shards.keys())
+    for (const key of failed) if (key.startsWith('state:')) codes.add(key.slice('state:'.length))
+    return codes
+  }, [shards, failed])
+  const stateOfZip = useCallback((zip: string) => national?.router.stateOf(zip) ?? null, [national])
 
   const commuteTimes =
     work.commute.status === 'loaded' && work.commute.lookup.status === 'ready' ? work.commute.lookup.times : null
@@ -151,28 +172,52 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     [commuteTimes, settledMinutes],
   )
 
+  const nationScope = !selectedState && !reachable
+  const commuteStates = useMemo(() => {
+    if (!reachable || !national) return []
+    const codes = new Set<string>()
+    for (const zip of reachable) {
+      const code = national.router.stateOf(zip)
+      if (code) codes.add(code)
+    }
+    return [...codes].sort()
+  }, [reachable, national])
+  const scopeStates = useMemo(() => (reachable ? commuteStates : selectedState ? [selectedState] : []), [reachable, commuteStates, selectedState])
+  const scopeStatesKey = scopeStates.join(',')
+
   const scopeEntries = useMemo<HousingDataEntry[]>(() => {
-    if (reachable) return allEntries.filter((e) => reachable.has(e.zip))
-    if (selectedState) return entriesByState.get(selectedState) ?? []
-    return allEntries
-  }, [allEntries, entriesByState, reachable, selectedState])
+    if (reachable) return loadedEntries.filter((e) => reachable.has(e.zip))
+    if (selectedState) return shards.get(selectedState) ?? NO_ENTRIES
+    return NO_ENTRIES
+  }, [loadedEntries, shards, reachable, selectedState])
+
+  // The national numbers need every state's tier inputs, and an area needs its own state files; until they are in, a loading state stands in for counts.
+  const scopeFailed = scopeStates.some((code) => failed.has(stateKey(code))) || (nationScope && settledHasIncome && failed.has('tiers'))
+  const dataFailed = failed.has('national') || scopeFailed
+  const scopeReady = nationScope ? !settledHasIncome || tiers !== null : scopeStates.every((code) => settledStates.has(code))
+  const searched = national !== null && scopeReady && !dataFailed
+  const searching = !searched && !dataFailed
 
   const nationwideTiers = useMemo(
-    () => (settledHasIncome ? classifyEntries(allEntries, nationwideInputs) : NO_TIERS),
-    [allEntries, nationwideInputs, settledHasIncome],
+    () => (settledHasIncome && tiers ? classifyEntries(tiers, nationwideInputs) : NO_TIERS),
+    [tiers, nationwideInputs, settledHasIncome],
   )
   const scopeTiers = useMemo(() => {
     if (!settledHasIncome) return NO_TIERS
-    if (scopeEntries === allEntries && affordability === nationwideInputs) return nationwideTiers
+    if (nationScope) return nationwideTiers
     return classifyEntries(scopeEntries, affordability)
-  }, [settledHasIncome, scopeEntries, allEntries, affordability, nationwideInputs, nationwideTiers])
+  }, [settledHasIncome, nationScope, scopeEntries, affordability, nationwideTiers])
 
+  const entriesByState = useMemo(() => groupByState(tiers ?? NO_TIER_ENTRIES), [tiers])
   const stateData = useMemo(
-    () => (settledHasIncome ? summarizeStates(entriesByState, nationwideTiers.tierByZip) : []),
-    [settledHasIncome, entriesByState, nationwideTiers],
+    () => (settledHasIncome && tiers ? summarizeStates(entriesByState, nationwideTiers.tierByZip) : []),
+    [settledHasIncome, tiers, entriesByState, nationwideTiers],
   )
 
-  const housingStats = useMemo(() => (searched ? buildStats(scopeEntries) : null), [searched, scopeEntries])
+  const housingStats = useMemo<HousingStats | null>(() => {
+    if (!searched || !national) return null
+    return { ...(nationScope ? national.stats : computeAreaStats(scopeEntries)), meta: national.meta }
+  }, [searched, national, nationScope, scopeEntries])
   const counts = settledHasIncome && searched ? scopeTiers.counts : null
 
   const zipMarkers = useMemo<ZipMarker[]>(() => {
@@ -205,7 +250,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     }
   }, [])
 
-  const costTables = useMemo(() => (searched ? getLocalCostTables() : undefined), [searched])
+  const costTables = national?.meta.localCosts
   const localView = useMemo(
     () => resolveLocalCosts({ state: formInputs.residenceState ?? selectedState ?? workLocation?.state ?? undefined }, costTables),
     [formInputs.residenceState, selectedState, workLocation, costTables],
@@ -240,25 +285,40 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   const budget = useMemo(() => (hasIncome ? getHousingBudget(formInputs) : null), [hasIncome, formInputs])
 
   const nextNonce = useCallback(() => ++nonce.current, [])
-  const searchRef = useRef<Promise<void> | null>(null)
 
-  const ensureSearch = useCallback(() => {
-    searchRef.current ??= (async () => {
-      dispatch({ type: 'SEARCH_STARTED' })
-      try {
-        const [entries, outlines] = await Promise.all([loadAllEntries(), loadStateOutlines()])
-        dispatch({ type: 'SEARCH_SUCCEEDED', allEntries: entries, stateGeoJson: outlines })
-      } catch (err) {
-        searchRef.current = null
-        dispatch({ type: 'SEARCH_FAILED', message: err instanceof Error ? err.message : 'Search failed' })
-      }
-    })()
-    return searchRef.current
+  useEffect(() => {
+    void requestNational()
   }, [])
 
   useEffect(() => {
-    void ensureSearch()
-  }, [ensureSearch])
+    if (hasIncome) void requestTiers()
+  }, [hasIncome])
+
+  useEffect(() => {
+    if (scopeStatesKey) void requestStates(scopeStatesKey.split(','))
+  }, [scopeStatesKey])
+
+  // A pinned or shared ZIP is shown from its own state's file even when that state is not the one in view.
+  useEffect(() => {
+    if (!national) return
+    const codes = [currentZip, initialShare.zip].flatMap((zip) => (zip ? [national.router.stateOf(zip)] : []))
+    void requestStates(codes.filter((code): code is string => code !== null))
+  }, [national, currentZip, initialShare.zip])
+
+  const interacted = useFirstInteraction()
+  // A visit that has not touched anything keeps the static map and downloads no map code; a shared view or an entered income needs the real one at once.
+  const mapWanted = interacted || hasIncome || initialShare.view !== null || initialShare.workZip !== null
+
+  useEffect(() => {
+    if (!mapWanted) return
+    let cancelled = false
+    void loadStateOutlines().then((outlines) => {
+      if (!cancelled) dispatch({ type: 'OUTLINES_LOADED', stateGeoJson: outlines })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [mapWanted])
 
   useEffect(() => trackInputModality(), [])
 
@@ -268,13 +328,12 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     async (location: WorkLocation) => {
       workZipRef.current = location.zip
       dispatch({ type: 'SET_WORK_LOCATION', location })
-      await ensureSearch()
       const lookup = await lookupCommuteTimes(location.zip)
       if (workZipRef.current === location.zip) {
         dispatch({ type: 'COMMUTE_LOADED', zip: location.zip, lookup, nonce: nextNonce() })
       }
     },
-    [ensureSearch, nextNonce],
+    [nextNonce],
   )
 
   const handleWorkZipSubmit = useCallback(
@@ -380,8 +439,10 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
 
   useShareRestore({
     share: initialShare,
-    entriesReady: allEntries.length > 0,
+    ready: national !== null,
+    stateOfZip,
     entryByZip,
+    settledStates,
     selectedState,
     onSelectState: handleStateClick,
     onSelectZip: restoreZip,
@@ -391,22 +452,35 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
 
   const neededStatesKey = useMemo(() => {
     if (!reachable) return selectedState ?? ''
-    const states = new Set<string>()
+    const states = new Set(commuteStates)
     if (workLocation?.state) states.add(workLocation.state)
-    for (const e of scopeEntries) if (e.state) states.add(e.state)
     return [...states].sort().join(',')
-  }, [reachable, scopeEntries, workLocation, selectedState])
+  }, [reachable, commuteStates, workLocation, selectedState])
 
   useZctaBoundaries(neededStatesKey, dispatch)
 
+  // A picked ZIP is opened once its state's file has brought its coordinates.
+  const [pendingPick, setPendingPick] = useState<string | null>(null)
   const handleSearchPick = useCallback(
-    (entry: HousingDataEntry) => {
+    (entry: SearchEntry) => {
       const insideArea = commuteActive && reachable?.has(entry.zip)
       if (entry.state && !insideArea && entry.state !== selectedState) dispatch({ type: 'SELECT_STATE', stateCode: entry.state })
-      handleZipSelect(entry.lat, entry.lon, entry.zip)
+      setPendingPick(entry.zip)
     },
-    [commuteActive, reachable, selectedState, handleZipSelect],
+    [commuteActive, reachable, selectedState],
   )
+  useEffect(() => {
+    if (!pendingPick) return
+    const entry = entryByZip.get(pendingPick)
+    if (entry) {
+      handleZipSelect(entry.lat, entry.lon, entry.zip)
+      setPendingPick(null)
+      return
+    }
+    const code = stateOfZip(pendingPick)
+    if (!code || settledStates.has(code)) setPendingPick(null)
+    else void requestStates([code])
+  }, [pendingPick, entryByZip, stateOfZip, settledStates, handleZipSelect])
 
   const toggleCompare = useCallback((zip: string) => {
     setCompareZips((zips) => (zips.includes(zip) ? zips.filter((z) => z !== zip) : [...zips.slice(-(MAX_COMPARED - 1)), zip]))
@@ -454,21 +528,38 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   }, [nationView])
 
   const fieldActive = searched && !nationView
-  const fieldTiers = useMemo(() => {
-    if (!fieldActive || !settledHasIncome) return NO_TIERS.tierByZip
-    return affordability === nationwideInputs ? nationwideTiers.tierByZip : classifyEntries(allEntries, affordability).tierByZip
-  }, [fieldActive, settledHasIncome, affordability, nationwideInputs, nationwideTiers, allEntries])
-  const fieldEntries = useMemo<HousingDataEntry[]>(() => {
-    if (!fieldActive) return []
+  const fieldRing = useMemo(() => {
+    if (!fieldActive) return null
     const bounds = boundsOfPositions(scopeEntries.map((e): [number, number] => [e.lon, e.lat]))
-    if (!bounds) return []
+    if (!bounds) return null
     const [[minLon, minLat], [maxLon, maxLat]] = bounds
     const latPad = FIELD_RING_KM / KM_PER_DEGREE
     const lonPad = latPad / Math.cos((((minLat + maxLat) / 2) * Math.PI) / 180)
-    return allEntries.filter(
-      (e) => e.lat >= minLat - latPad && e.lat <= maxLat + latPad && e.lon >= minLon - lonPad && e.lon <= maxLon + lonPad,
-    )
-  }, [fieldActive, scopeEntries, allEntries])
+    return { west: minLon - lonPad, south: minLat - latPad, east: maxLon + lonPad, north: maxLat + latPad }
+  }, [fieldActive, scopeEntries])
+
+  // The context dots around an open area come from the neighboring states' files, fetched after the area itself.
+  const ringStatesKey = useMemo(() => {
+    if (!fieldRing || !national) return ''
+    const { west, south, east, north } = fieldRing
+    return national.states
+      .filter(({ bounds: [w, s, e, n] }) => w <= east && e >= west && s <= north && n >= south)
+      .map((s) => s.code)
+      .join(',')
+  }, [fieldRing, national])
+  useEffect(() => {
+    if (ringStatesKey) void requestStates(ringStatesKey.split(','))
+  }, [ringStatesKey])
+
+  const fieldEntries = useMemo<HousingDataEntry[]>(() => {
+    if (!fieldRing) return []
+    const { west, south, east, north } = fieldRing
+    return loadedEntries.filter((e) => e.lat >= south && e.lat <= north && e.lon >= west && e.lon <= east)
+  }, [fieldRing, loadedEntries])
+  const fieldTiers = useMemo(
+    () => (fieldActive && settledHasIncome ? classifyEntries(fieldEntries, affordability).tierByZip : NO_TIERS.tierByZip),
+    [fieldActive, settledHasIncome, fieldEntries, affordability],
+  )
   const fieldScope = useMemo(
     () => (fieldActive ? new Set(scopeEntries.map((e) => e.zip)) : null),
     [fieldActive, scopeEntries],
@@ -520,6 +611,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   )
 
   const mapMessage = useMemo(() => {
+    if (dataFailed) return 'Housing data could not be loaded. Check your connection and reload the page.'
     if (!searched) return null
     if (!hasIncome) return 'Enter your annual income to see which ZIPs fit your budget.'
     if (commuteActive && scopeEntries.length === 0) return `No ZIPs are within a ${settledMinutes} minute drive. Try a longer drive time.`
@@ -527,20 +619,20 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       return 'No ZIPs fit this budget. Try a higher income or a larger comfortable budget share.'
     }
     return null
-  }, [searched, hasIncome, commuteActive, scopeEntries.length, settledMinutes, counts])
+  }, [dataFailed, searched, hasIncome, commuteActive, scopeEntries.length, settledMinutes, counts])
 
   const verdict = useMemo(
     () =>
       describeVerdict({
         hasIncome: settledHasIncome,
-        loading: searching || state.search.status === 'idle',
+        loading: searching,
         tenure: settledInputs.tenure,
         withData: counts?.withData ?? 0,
         affordable: counts?.affordable ?? 0,
         stretch: counts?.stretch ?? 0,
         scope: scopeText,
       }),
-    [settledHasIncome, searching, state.search.status, settledInputs.tenure, counts, scopeText],
+    [settledHasIncome, searching, settledInputs.tenure, counts, scopeText],
   )
   const peekLine = settledHasIncome && searched ? `${formatCurrency(settledInputs.annualIncome ?? 0)}: ${verdict.compact}` : verdict.compact
 
@@ -670,7 +762,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   }, [])
 
   const stepper = narrow ? null : <Stepper steps={steps} current={currentStep} onStep={onStep} />
-  const search = <ZipSearch entries={allEntries} onPick={handleSearchPick} />
+  const search = <ZipSearch entries={searchIndex} onActivate={requestSearchIndex} onPick={handleSearchPick} />
 
   const dockedSheetWidth = Math.min(DOCKED_SHEET_WIDTH_PX, Math.round(window.innerWidth * DOCKED_SHEET_MAX_SHARE))
   // The camera frames what the sheet leaves visible; the full snap frames like half because the map is hidden behind it.
@@ -718,6 +810,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       style={mapInsetStyle}
     >
       <MapView
+        wanted={mapWanted}
         stateGeoJson={stateGeoJson}
         stateData={stateData}
         showChoropleth={showChoropleth}
@@ -824,14 +917,14 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
         showAreaTab('compare')
         return
       }
-      const lookup = result.workZip ? await lookupCommuteTimes(result.workZip) : null
+      const [lookup] = await Promise.all([result.workZip ? lookupCommuteTimes(result.workZip) : null, requestTiers(), requestSearch()])
       const times = lookup?.status === 'ready' ? lookup.times : null
-      const top = computeStanding(result.inputs, allEntries, { commuteTimes: times, maxMinutes: result.commuteMinutes })?.areas[0]
-      const entry = top ? entryByZip.get(top.zip) : undefined
-      if (entry) handleSearchPick(entry)
+      const { tiers: scored, search: names } = housingStore.getSnapshot()
+      const top = scored && names ? computeStanding(result.inputs, joinNames(scored, names), { commuteTimes: times, maxMinutes: result.commuteMinutes })?.areas[0] : undefined
+      if (top) handleSearchPick({ zip: top.zip, state: top.state, name: top.name })
       else showAreaTab('zips')
     },
-    [narrow, allEntries, entryByZip, handleSearchPick, showAreaTab, settleFocus],
+    [narrow, handleSearchPick, showAreaTab, settleFocus],
   )
 
   const closeOnboarding = useCallback(() => {
@@ -839,10 +932,14 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     settleFocus()
   }, [settleFocus])
 
+  const onboardingEntries = useMemo(() => (onboardingOpen && tiers && searchIndex ? joinNames(tiers, searchIndex) : null), [onboardingOpen, tiers, searchIndex])
+
   const onboardingNode = onboardingOpen
     ? onboarding({
         inputs: userInputs,
-        entries: allEntries,
+        entries: onboardingEntries ?? NO_TIER_ENTRIES,
+        entriesLoading: onboardingEntries === null,
+        onNeedEntries: requestOnboardingEntries,
         workZip: workLocation?.zip ?? null,
         commuteMinutes: work.minutes,
         onApply: changeInputs,

@@ -5,6 +5,14 @@ export const INCOME_LABEL = 'Annual income (before tax)'
 
 export const mapOf = (page: Page) => page.getByTestId('map')
 
+/** The map library loads on the first sign of a visitor, so a bare page load keeps the static map; this is that sign. */
+export async function wakeMap(page: Page) {
+  // The page ignores gestures until the tool has mounted, so wait for it first.
+  await expect(page.getByLabel(INCOME_LABEL)).toBeVisible()
+  await page.mouse.move(40, 40)
+  await page.mouse.move(60, 60)
+}
+
 export async function typeIncome(page: Page, amount: string) {
   const income = page.getByLabel(INCOME_LABEL)
   await income.fill(amount)

@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures'
 import type { Page } from 'playwright/test'
-import { INCOME_LABEL, mapOf as map, openFullTable, openTakeHomeBreakdown, setWorkZip, takeHomeMonthly, typeIncome } from './helpers'
+import { INCOME_LABEL, mapOf as map, openFullTable, openTakeHomeBreakdown, setWorkZip, takeHomeMonthly, typeIncome, wakeMap } from './helpers'
 
 const COMMUTE_NOTE = "Estimated from OpenStreetMap routing without traffic. Times run longer than mapping apps' no-traffic estimates and shorter than rush hour."
 
@@ -22,6 +22,7 @@ test.describe('App loads and renders', () => {
 
   test('renders a MapLibre map with OpenFreeMap attribution', async ({ page }) => {
     await page.goto('/')
+    await wakeMap(page)
     await expect(map(page)).toHaveAttribute('data-map-ready', 'true', { timeout: 20000 })
     await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible()
     const attribution = page.locator('.maplibregl-ctrl-attrib')
@@ -35,6 +36,7 @@ test.describe('App loads and renders', () => {
     const requests: string[] = []
     page.on('request', (req) => requests.push(req.url()))
     await page.goto('/')
+    await wakeMap(page)
     await expect(map(page)).toHaveAttribute('data-map-ready', 'true', { timeout: 20000 })
     expect(requests.filter((url) => /geoapify/i.test(url))).toHaveLength(0)
     await expect(page.getByText(/API key/i)).toHaveCount(0)
@@ -48,6 +50,7 @@ test.describe('App loads and renders', () => {
     page.on('pageerror', (err) => errors.push(err.message))
     page.on('console', (msg) => msg.type() === 'error' && errors.push(msg.text()))
     await page.goto('/')
+    await wakeMap(page)
     await expect(map(page)).toHaveAttribute('data-map-ready', 'true', { timeout: 20000 })
     expect(errors).toEqual([])
   })

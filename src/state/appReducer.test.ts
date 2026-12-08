@@ -6,7 +6,6 @@ const denver: WorkLocation = { zip: '80202', lat: 39.75, lon: -104.99, state: 'C
 
 const drilled: AppState = {
   ...initialAppState,
-  search: { status: 'ready', error: null },
   selection: { state: 'CA', zip: '90001', highlightedZip: '90001', focusZip: null, stateIsWorkFallback: false },
   zcta: { loading: false, geoJson: { type: 'FeatureCollection', features: [] }, error: null },
 }
@@ -22,12 +21,13 @@ describe('appReducer work location', () => {
     expect(next.zcta.geoJson).toBe(drilled.zcta.geoJson)
   })
 
-  it('clearing the work ZIP resets the commute state but keeps the search', () => {
-    const withWork = appReducer(drilled, { type: 'SET_WORK_LOCATION', location: denver })
+  it('clearing the work ZIP resets the commute state but keeps the state outlines', () => {
+    const outlined = appReducer(drilled, { type: 'OUTLINES_LOADED', stateGeoJson: { type: 'FeatureCollection', features: [] } })
+    const withWork = appReducer(outlined, { type: 'SET_WORK_LOCATION', location: denver })
     const next = appReducer(withWork, { type: 'CLEAR_WORK_LOCATION' })
     expect(next.work.location).toBeNull()
     expect(next.work.commute).toEqual({ status: 'idle' })
-    expect(next.search.status).toBe('ready')
+    expect(next.stateGeoJson).toBe(outlined.stateGeoJson)
   })
 
   it('keeps the commute minutes across work ZIP changes', () => {
@@ -102,22 +102,11 @@ describe('appReducer drill-down', () => {
   })
 })
 
-describe('appReducer search and ZIP boundaries', () => {
-  it('tracks the search lifecycle', () => {
-    const loading = appReducer(initialAppState, { type: 'SEARCH_STARTED' })
-    expect(loading.search).toEqual({ status: 'loading', error: null })
-    const failed = appReducer(loading, { type: 'SEARCH_FAILED', message: 'boom' })
-    expect(failed.search).toEqual({ status: 'failed', error: 'boom' })
-    const retry = appReducer(failed, { type: 'SEARCH_STARTED' })
-    expect(retry.search.error).toBeNull()
-    const done = appReducer(retry, { type: 'SEARCH_SUCCEEDED', allEntries: [], stateGeoJson: null })
-    expect(done.search.status).toBe('ready')
-  })
-
-  it('keeps the previous state outlines when a search returns none', () => {
+describe('appReducer state outlines and ZIP boundaries', () => {
+  it('keeps the previous state outlines when a load returns none', () => {
     const geo: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] }
-    const first = appReducer(initialAppState, { type: 'SEARCH_SUCCEEDED', allEntries: [], stateGeoJson: geo })
-    expect(appReducer(first, { type: 'SEARCH_SUCCEEDED', allEntries: [], stateGeoJson: null }).stateGeoJson).toBe(geo)
+    const first = appReducer(initialAppState, { type: 'OUTLINES_LOADED', stateGeoJson: geo })
+    expect(appReducer(first, { type: 'OUTLINES_LOADED', stateGeoJson: null }).stateGeoJson).toBe(geo)
   })
 
   it('loads and clears ZIP boundaries', () => {

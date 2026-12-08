@@ -4,6 +4,7 @@ import { getHousingBudget } from './budget'
 import { reachableZips } from './commute'
 import type { LocalCosts } from './localCosts'
 import { calculateComfortablePrice, calculateMaxHomePrice, financePurchase } from './mortgage'
+import { resolveTaxState, toStateCode } from './taxState'
 import { createTierClassifier, type TierCounts } from './tiers'
 import { formatCurrency } from '../utils/format'
 
@@ -94,6 +95,8 @@ export interface StandingScope {
   /** Drive minutes from the work ZIP; null shows every ZIP. */
   commuteTimes: Readonly<Record<string, number>> | null
   maxMinutes: number
+  /** The work ZIP behind the commute, whose state is taxed when the visitor named none, exactly as the map does. */
+  workZip?: string | null
   /** The tool's own local tax and insurance for the visitor's place, so this summary quotes the same prices as the panel behind it. */
   local?: Partial<LocalCosts>
 }
@@ -234,10 +237,13 @@ function findWhatChanges(inputs: AffordabilityInputs, entries: readonly TierEntr
  * Entries are scored with the same classifier the map and tables use, so the bar agrees with them.
  */
 export function computeStanding(
-  inputs: AffordabilityInputs,
+  chosenInputs: AffordabilityInputs,
   entries: readonly TierEntry[],
   scope: StandingScope = EVERYWHERE,
 ): Standing | null {
+  const workState = scope.workZip ? toStateCode(entries.find((entry) => entry.zip === scope.workZip)?.state) : null
+  const taxState = resolveTaxState({ chosen: chosenInputs.residenceState, currentZipState: null, viewedState: null, workZipState: workState })
+  const inputs = taxState ? { ...chosenInputs, residenceState: taxState.state } : chosenInputs
   const budget = getHousingBudget(inputs)
   if (!budget) return null
   const inScope = scopeEntries(entries, scope)
@@ -245,7 +251,7 @@ export function computeStanding(
   const renting = inputs.tenure === 'rent'
   const local = scope.local ?? typicalLocalCosts(inScope)
   // Without a work ZIP, a visitor who named a state wants options there, not the priciest ZIPs in the country.
-  const areasState = scope.commuteTimes ? null : inputs.residenceState
+  const areasState = scope.commuteTimes ? null : chosenInputs.residenceState
   const areaPool = areasState ? inScope.filter((entry) => entry.state === areasState) : inScope
   const comfortable = renting ? budget.comfortableMonthly : calculateComfortablePrice(inputs, local)
   const lenderMax = renting ? budget.lenderMaxMonthly : calculateMaxHomePrice(inputs, local)

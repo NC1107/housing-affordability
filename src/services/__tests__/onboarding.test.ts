@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { QUALITY } from '../../shared/dataContract'
 import type { HousingDataEntry } from '../../types'
+import { getHousingBudget } from '../budget'
+import { resolveTaxState } from '../taxState'
 import { classifyEntries } from '../tiers'
 import {
   ONBOARDING_STORAGE_KEY,
@@ -71,6 +73,31 @@ describe('toShares', () => {
 
   it('is null without data', () => {
     expect(toShares({ withData: 0, affordable: 0, stretch: 0, unaffordable: 0 })).toBeNull()
+  })
+})
+
+describe('computeStanding tax state', () => {
+  const dc: HousingDataEntry = { zip: '20024', name: 'Washington, DC', state: 'DC', lat: 38.9, lon: -77, medianHomeValue: 600_000, medianRent: 2500 }
+  const entries = [dc, ...ENTRIES]
+
+  it('taxes a skipped state at the work ZIP state, as the map does', () => {
+    const skipped = makeInputs({ annualIncome: 165_000, filingStatus: 'head_of_household', residenceState: null })
+    const mapState = resolveTaxState({ chosen: null, currentZipState: null, viewedState: null, workZipState: 'DC' })!.state
+    const onMap = getHousingBudget({ ...skipped, residenceState: mapState })!
+    const standing = computeStanding(skipped, entries, { commuteTimes: { '20024': 0 }, maxMinutes: 45, workZip: '20024' })!
+    expect(standing.stateTaxIncluded).toBe(true)
+    expect(standing.takeHomeMonthly).toBe(onMap.takeHome.takeHomeMonthly)
+  })
+
+  it('leaves the state untaxed when it was skipped and there is no work ZIP', () => {
+    const skipped = makeInputs({ residenceState: null })
+    expect(computeStanding(skipped, entries)!.stateTaxIncluded).toBe(false)
+  })
+
+  it('lets a chosen state win over the work ZIP state', () => {
+    const chosen = makeInputs({ annualIncome: 165_000, residenceState: 'TX' })
+    const standing = computeStanding(chosen, entries, { commuteTimes: null, maxMinutes: 45, workZip: '20024' })!
+    expect(standing.takeHomeMonthly).toBe(getHousingBudget(chosen)!.takeHome.takeHomeMonthly)
   })
 })
 

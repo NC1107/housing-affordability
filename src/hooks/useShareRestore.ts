@@ -50,6 +50,14 @@ export function useShareRestore({
     if (pending.workZip && workOutcome === null) return
 
     const zipState = pending.zip ? stateOfZip(pending.zip) : null
+    // The router places any five digits in some state, so a bare ZIP is trusted only once that state's file lists it.
+    if (pending.zip && zipState && !pending.state) {
+      if (!settledStates.has(zipState)) return
+      if (!entryByZip.has(pending.zip)) {
+        pendingView.current = null
+        return
+      }
+    }
     // A commute filter frames its own area; if it had to be dropped, the link's state view is still worth restoring.
     const targetState = pending.workZip && workOutcome !== 'dropped' ? null : pending.state ?? zipState
     if (targetState && selectedState !== targetState) {

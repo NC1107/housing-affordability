@@ -220,7 +220,10 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   }, [loadedEntries, shards, reachable, selectedState])
 
   // The national numbers need every state's tier inputs, and an area needs its own state files; until they are in, a loading state stands in for counts.
-  const scopeFailed = scopeStates.some((code) => failed.has(stateKey(code))) || (nationScope && settledHasIncome && failed.has('tiers'))
+  // A commute area can span several states; one that failed to load is named in a notice while the others still count.
+  const failedScopeStates = useMemo(() => scopeStates.filter((code) => failed.has(stateKey(code))), [scopeStates, failed])
+  const scopePartial = failedScopeStates.length > 0 && failedScopeStates.length < scopeStates.length
+  const scopeFailed = (failedScopeStates.length > 0 && !scopePartial) || (nationScope && settledHasIncome && failed.has('tiers'))
   const dataFailed = failed.has('national') || scopeFailed
   const scopeReady = nationScope ? !settledHasIncome || tiers !== null : scopeStates.every((code) => settledStates.has(code))
   const searched = national !== null && scopeReady && !dataFailed
@@ -339,12 +342,12 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     if (scopeStatesKey) void requestStates(scopeStatesKey.split(','))
   }, [scopeStatesKey])
 
-  // A pinned or shared ZIP is shown from its own state's file even when that state is not the one in view.
+  // A pinned, shared or compared ZIP is shown from its own state's file even when that state is not the one in view.
   useEffect(() => {
     if (!national) return
-    const codes = [currentZip, initialShare.zip].flatMap((zip) => (zip ? [national.router.stateOf(zip)] : []))
+    const codes = [currentZip, initialShare.zip, ...compareZips].flatMap((zip) => (zip ? [national.router.stateOf(zip)] : []))
     void requestStates(codes.filter((code): code is string => code !== null))
-  }, [national, currentZip, initialShare.zip])
+  }, [national, currentZip, initialShare.zip, compareZips])
 
   const interacted = useFirstInteraction()
   // A visit that has not touched anything keeps the static map and downloads no map code; a shared view or an entered income needs the real one at once.
@@ -694,13 +697,14 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   const mapMessage = useMemo(() => {
     if (dataFailed) return 'Housing data could not be loaded. Check your connection and try again.'
     if (!searched) return null
+    if (scopePartial) return `${failedScopeStates.map(stateName).join(' and ')} could not be loaded, so these counts leave ${failedScopeStates.length > 1 ? 'them' : 'it'} out.`
     if (!hasIncome) return 'Enter your annual income to see which ZIPs fit your budget.'
     if (commuteActive && scopeEntries.length === 0) return `No ZIPs are within a ${settledMinutes} minute drive. Try a longer drive time.`
     if (counts && counts.withData > 0 && counts.affordable + counts.stretch === 0) {
       return 'No ZIPs fit this budget. Try a higher income or a larger comfortable budget share.'
     }
     return null
-  }, [dataFailed, searched, hasIncome, commuteActive, scopeEntries.length, settledMinutes, counts])
+  }, [dataFailed, searched, scopePartial, failedScopeStates, hasIncome, commuteActive, scopeEntries.length, settledMinutes, counts])
 
   const verdict = useMemo(
     () =>
@@ -940,7 +944,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
         stateName={selectedStateName && !commuteActive ? selectedStateName : null}
         onBackToStates={handleBackToStates}
         message={narrow && !hasIncome ? null : mapMessage}
-        onRetry={dataFailed ? retryData : undefined}
+        onRetry={dataFailed || scopePartial ? retryData : undefined}
         reserveLegend={phoneLegend}
       />
       <div className={phoneLegend ? 'absolute right-3 top-3 z-10' : `absolute left-3 z-10 ${medium ? 'bottom-10' : 'bottom-3'}`}>

@@ -65,18 +65,17 @@ test.describe('Metro pages', () => {
     await expect(page.locator('main')).not.toContainText(/at at least/)
   })
 
-  test('map links keep the cash, debts, rent and work ZIP the visitor entered', async ({ page }) => {
+  test('map links stay free of inputs on the page and keep them when followed', async ({ page }) => {
     await page.goto('/?inc=78000&fst=OH&cash=25000&debt=350&rent=1400&work=43215&mins=30')
     await expect(page.getByLabel(/Work ZIP code/)).toHaveValue('43215')
     await page.goto('/metro/denver-co')
     for (const link of await page.locator('a[data-tool-link]').all()) {
       const params = new URLSearchParams(new URL((await link.getAttribute('href'))!, 'http://localhost').hash.slice(1))
-      expect(params.get('cash')).toBe('25000')
-      expect(params.get('debt')).toBe('350')
-      expect(params.get('rent')).toBe('1400')
-      expect(params.get('work')).toBe('43215')
+      for (const key of ['cash', 'debt', 'rent', 'work']) expect(params.has(key), `${key} written into an href`).toBe(false)
       expect(params.get('state')).toBe('CO')
-      expect(params.get('fst')).toBe('OH')
     }
+    await page.locator('a[data-tool-link]').first().click()
+    await expect(page.getByLabel(/Work ZIP code/)).toHaveValue('43215', { timeout: 20000 })
+    await expect(page.getByLabel('Cash for down payment and closing costs')).toHaveValue('25,000')
   })
 })

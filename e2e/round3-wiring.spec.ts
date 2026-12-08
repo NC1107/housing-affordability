@@ -46,8 +46,9 @@ test.describe('Share links and guide links', () => {
     await expect(page.getByTestId('local-income-tax-note')).toContainText('Maryland counties')
   })
 
-  test('an age-restricted ZIP says so on its detail card', async ({ page }) => {
+  test('a ZIP with an older population says so without claiming an age restriction', async ({ page }) => {
     await page.goto('/?inc=150000&view=zip&state=AZ&zip=85118')
-    await expect(page.getByTestId('age-restricted-note')).toContainText('55+')
+    await expect(page.getByTestId('age-restricted-note')).toContainText('Median resident age 65 or older')
+    await expect(page.getByTestId('age-restricted-note')).not.toContainText('Age-restricted')
   })
 })

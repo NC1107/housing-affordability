@@ -92,7 +92,7 @@ export function isLocalIncomeTaxZip(quality: number | undefined): boolean {
   return ((quality ?? 0) & QUALITY.LOCAL_INCOME_TAX) !== 0
 }
 
-/** True for ZIPs that must not be named as the cheapest or best pick because their housing is mostly age-restricted. */
+/** True for ZIPs with a median resident age of 65 or more; they are kept out of the cheapest picks because 55+ communities may sit among them. */
 export function isRetirementCommunity(quality: number | undefined): boolean {
   return ((quality ?? 0) & QUALITY.RETIREMENT_AGE) !== 0
 }

@@ -176,7 +176,7 @@ export default function ZipDetail({ entry, affordability, hasIncome, backLabel, 
         {entry.medianHouseholdIncome != null && <DataRow label="Median household income" value={formatCurrency(entry.medianHouseholdIncome)} />}
         {isRetirementCommunity(entry.quality) && (
           <div data-testid="age-restricted-note" className="text-sm text-gray-800">
-            Age-restricted (55+) community: much of the housing here is limited to older buyers, so these prices may not apply to you.
+            Median resident age 65 or older: this ZIP may include 55+ communities where much of the housing is limited to older buyers.
           </div>
         )}
         {lowConfidence && (

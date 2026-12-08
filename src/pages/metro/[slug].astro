@@ -351,15 +351,36 @@ const stats = [
   import { mergeToolHref, readSessionInputs } from '../../utils/sessionInputs'
 
   // A guide link sets only the income band and the state to look at; the rest comes from what this visitor already entered.
-  let stored: string | null = null
-  try {
-    stored = readSessionInputs(window.sessionStorage)
-  } catch {
-    stored = null
-  }
-  if (stored) {
-    for (const link of document.querySelectorAll<HTMLAnchorElement>('a[data-tool-link]')) {
-      link.setAttribute('href', mergeToolHref(link.getAttribute('href') ?? '', stored))
+  // The merge happens on activation so no input value is ever written into a link another script could read.
+  function storedInputs(): string | null {
+    try {
+      return readSessionInputs(window.sessionStorage)
+    } catch {
+      return null
     }
   }
+
+  function toolLinkOf(event: Event): HTMLAnchorElement | null {
+    return event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[data-tool-link]') : null
+  }
+
+  document.addEventListener('click', (event) => {
+    const link = toolLinkOf(event)
+    const stored = link && storedInputs()
+    if (!link || !stored || event.defaultPrevented || event.button !== 0) return
+    const href = mergeToolHref(link.getAttribute('href') ?? '', stored)
+    // A modified click keeps the browser's own behaviour, so it opens the plain link.
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || link.target === '_blank') return
+    event.preventDefault()
+    window.location.assign(href)
+  })
+
+  // A middle click opens a new tab without a click event, so it gets the same merge.
+  document.addEventListener('auxclick', (event) => {
+    const link = toolLinkOf(event)
+    const stored = link && storedInputs()
+    if (!link || !stored || event.button !== 1) return
+    event.preventDefault()
+    window.open(mergeToolHref(link.getAttribute('href') ?? '', stored), '_blank')
+  })
 </script>

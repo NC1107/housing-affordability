@@ -4,7 +4,7 @@ export interface GeocodedLocation {
   displayName: string
 }
 
-export type HpiLevel = 'zip5' | 'zip3' | 'county' | 'state'
+export type HpiLevel = 'zip5' | 'zip3' | 'county' | 'cbsa' | 'state'
 
 export interface HousingDataEntry {
   zip: string

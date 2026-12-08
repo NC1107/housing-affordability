@@ -18,9 +18,9 @@ export interface Placement {
   name?: string
 }
 
-export type HpiLevel = 'zip5' | 'zip3' | 'county' | 'state'
+export type HpiLevel = 'zip5' | 'zip3' | 'county' | 'cbsa' | 'state'
 
-export const HPI_LEVELS: readonly HpiLevel[] = ['zip5', 'zip3', 'county', 'state']
+export const HPI_LEVELS: readonly HpiLevel[] = ['zip5', 'zip3', 'county', 'cbsa', 'state']
 
 export type HpiIndex = Record<HpiLevel, Map<string, HpiSeries>>
 
@@ -60,6 +60,11 @@ export function normalizeZip3(raw: string): string | null {
 export function normalizeCountyFips(raw: string): string | null {
   const digits = raw.trim()
   return /^\d{4,5}$/.test(digits) ? digits.padStart(5, '0') : null
+}
+
+export function normalizeCbsaCode(raw: string): string | null {
+  const digits = raw.trim()
+  return /^\d{5}$/.test(digits) ? digits : null
 }
 
 export function normalizeStateAbbr(raw: string): string | null {
@@ -180,7 +185,7 @@ export function appreciation5yr(hpi: HpiSeries | undefined, latestYear: number):
 }
 
 /**
- * First level in the chain (ZIP5, ZIP3, county, state) whose index covers every
+ * First level in the chain (ZIP5, ZIP3, county, CBSA, state) whose index covers every
  * year the adjustment and the appreciation figure need.
  */
 export function selectHpi(
@@ -194,6 +199,31 @@ export function selectHpi(
     if (series && years.every((year) => series[year] !== undefined)) return { level, series }
   }
   return null
+}
+
+/**
+ * Maps county FIPS to CBSA code from the Census delineation file (list 1).
+ * Metropolitan division codes are not used because the FHFA CBSA index is
+ * published for whole CBSAs only.
+ */
+export function parseCbsaCrosswalk(rows: Array<Array<unknown>>): Map<string, string> {
+  const headerIndex = rows.findIndex((row) => row.includes('CBSA Code'))
+  if (headerIndex < 0) throw new Error('CBSA delineation header row not found')
+  const header = rows[headerIndex].map((cell) => String(cell ?? ''))
+  const cbsaCol = header.indexOf('CBSA Code')
+  const stateCol = header.indexOf('FIPS State Code')
+  const countyCol = header.indexOf('FIPS County Code')
+  if ([stateCol, countyCol].some((c) => c < 0)) {
+    throw new Error('CBSA delineation file is missing FIPS code columns')
+  }
+
+  const crosswalk = new Map<string, string>()
+  for (const row of rows.slice(headerIndex + 1)) {
+    const cbsa = normalizeCbsaCode(String(row[cbsaCol] ?? ''))
+    const county = normalizeCountyFips(`${String(row[stateCol] ?? '').trim()}${String(row[countyCol] ?? '').trim()}`)
+    if (cbsa && county) crosswalk.set(county, cbsa)
+  }
+  return crosswalk
 }
 
 interface RelationshipRow {
@@ -285,13 +315,14 @@ export interface BuildInput {
   acs: Map<string, AcsRecord>
   hpi: HpiIndex
   placements: Map<string, Placement>
+  cbsaByCounty: Map<string, string>
   acsVintage: number
   hpiYear: number
 }
 
 /** Combines the sources into per-ZIP records with sorted keys so output is byte-stable. */
 export function buildHousingRecords(input: BuildInput): Record<string, HousingRecord> {
-  const { acs, hpi, placements, acsVintage, hpiYear } = input
+  const { acs, hpi, placements, cbsaByCounty, acsVintage, hpiYear } = input
   const { midpoint } = acsWindow(acsVintage)
   const requiredYears = [midpoint, hpiYear - APPRECIATION_YEARS, hpiYear]
   const records: Record<string, HousingRecord> = {}
@@ -303,7 +334,13 @@ export function buildHousingRecords(input: BuildInput): Record<string, HousingRe
     const placement = placements.get(zip)
     const selected = selectHpi(
       hpi,
-      { zip5: zip, zip3: zip.slice(0, 3), county: placement?.countyFips, state: placement?.state },
+      {
+        zip5: zip,
+        zip3: zip.slice(0, 3),
+        county: placement?.countyFips,
+        cbsa: placement ? cbsaByCounty.get(placement.countyFips) : undefined,
+        state: placement?.state,
+      },
       requiredYears,
     )
 

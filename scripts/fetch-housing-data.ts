@@ -22,12 +22,14 @@ import {
   buildPlacements,
   HPI_LEVELS,
   mergeAcsFields,
+  normalizeCbsaCode,
   normalizeCountyFips,
   normalizeStateAbbr,
   normalizeZip,
   normalizeZip3,
   parseAcsApiResponse,
   parseAcsBulkTable,
+  parseCbsaCrosswalk,
   type AcsField,
   type HpiIndex,
   type HpiLevel,
@@ -49,6 +51,9 @@ const ACS_TABLES: Record<AcsField, string> = {
 const REL_BASE = 'https://www2.census.gov/geo/docs/maps-data/data/rel2020/zcta520'
 const REL_COUNTY_URL = `${REL_BASE}/tab20_zcta520_county20_natl.txt`
 const REL_PLACE_URL = `${REL_BASE}/tab20_zcta520_place20_natl.txt`
+
+// Census July 2023 CBSA delineation (latest), maps each county to its CBSA
+const CBSA_DELINEATION_URL = 'https://www2.census.gov/programs-surveys/metro-micro/geographies/reference-files/2023/delineation-files/list1_2023.xlsx'
 
 // Census Bureau ZCTA Gazetteer (tab-delimited inside a ZIP archive, has lat/lon centroids)
 const GAZETTEER_URL = 'https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2023_Gazetteer/2023_Gaz_zcta_national.zip'
@@ -166,14 +171,19 @@ const HPI_FILES: Record<HpiLevel, HpiFile> = {
   zip5: { url: 'https://www.fhfa.gov/hpi/download/annual/hpi_at_zip5.xlsx', label: 'five-digit ZIP', keyHeader: 'Five-Digit ZIP Code', normalizeKey: normalizeZip },
   zip3: { url: 'https://www.fhfa.gov/hpi/download/annual/hpi_at_zip3.xlsx', label: 'three-digit ZIP', keyHeader: 'Three-Digit ZIP Code', normalizeKey: normalizeZip3 },
   county: { url: 'https://www.fhfa.gov/hpi/download/annual/hpi_at_county.xlsx', label: 'county', keyHeader: 'FIPS code', normalizeKey: normalizeCountyFips },
+  cbsa: { url: 'https://www.fhfa.gov/hpi/download/annual/hpi_at_cbsa.xlsx', label: 'metro area (CBSA)', keyHeader: 'CBSA', normalizeKey: normalizeCbsaCode },
   state: { url: 'https://www.fhfa.gov/hpi/download/annual/hpi_at_state.xlsx', label: 'state', keyHeader: 'Abbreviation', normalizeKey: normalizeStateAbbr },
 }
 
-async function fetchHpiLevel(file: HpiFile) {
-  const buffer = await fetchBuffer(file.url, `FHFA annual ${file.label} HPI`)
+async function fetchWorkbookRows(url: string, label: string): Promise<unknown[][]> {
+  const buffer = await fetchBuffer(url, label)
   const workbook = XLSX.read(buffer, { type: 'buffer' })
   const sheet = workbook.Sheets[workbook.SheetNames[0]]
-  const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, blankrows: false })
+  return XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, blankrows: false })
+}
+
+async function fetchHpiLevel(file: HpiFile) {
+  const rows = await fetchWorkbookRows(file.url, `FHFA annual ${file.label} HPI`)
   const headerIndex = rows.findIndex((r) => r.includes(file.keyHeader))
   if (headerIndex < 0) throw new Error(`FHFA ${file.label} workbook header row not found`)
   const header = rows[headerIndex] as string[]
@@ -277,8 +287,11 @@ async function main() {
     await fetchText(REL_PLACE_URL, 'Census ZCTA-place relationship file'),
   )
 
+  const cbsaByCounty = parseCbsaCrosswalk(await fetchWorkbookRows(CBSA_DELINEATION_URL, 'Census CBSA delineation file'))
+  console.log(`  Mapped ${cbsaByCounty.size} counties to CBSAs`)
+
   // --- 4. Merge into housing-data.json ---
-  const records = buildHousingRecords({ acs, hpi, placements, acsVintage, hpiYear })
+  const records = buildHousingRecords({ acs, hpi, placements, cbsaByCounty, acsVintage, hpiYear })
   const zips = Object.keys(records)
   const values = Object.values(records)
   console.log('\nCoverage')
@@ -308,12 +321,12 @@ async function main() {
           license: 'Public domain (U.S. Government work)',
         },
         {
-          name: `FHFA House Price Index, annual ZIP5 with ZIP3, county and state fallbacks, through ${hpiYear}`,
+          name: `FHFA House Price Index, annual ZIP5 with ZIP3, county, metro area and state fallbacks, through ${hpiYear}`,
           url: 'https://www.fhfa.gov/data/hpi/datasets',
           license: 'Public domain (U.S. Government work)',
         },
         {
-          name: 'U.S. Census Bureau, 2020 ZCTA relationship files and Gazetteer',
+          name: 'U.S. Census Bureau, 2020 ZCTA relationship files, 2023 CBSA delineation and Gazetteer',
           url: 'https://www.census.gov/geographies/reference-files.html',
           license: 'Public domain (U.S. Government work)',
         },

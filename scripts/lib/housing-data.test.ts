@@ -12,6 +12,7 @@ import {
   parseAcsApiResponse,
   parseAcsBulkTable,
   parseAcsNumber,
+  parseCbsaCrosswalk,
 } from './housing-data'
 
 describe('parseAcsNumber', () => {
@@ -133,16 +134,18 @@ describe('selectHpi', () => {
     zip5: new Map([['10001', { 2020: 1, 2025: 2 }]]),
     zip3: new Map([['100', { 2020: 1, 2022: 1, 2025: 2 }]]),
     county: new Map([['36061', { 2020: 1, 2022: 1, 2025: 3 }]]),
+    cbsa: new Map([['35620', { 2020: 1, 2022: 1, 2025: 5 }]]),
     state: new Map([['NY', { 2020: 1, 2022: 1, 2025: 4 }]]),
   }
   const years = [2022, 2020, 2025]
 
   it('skips levels that lack a required year and falls through the chain', () => {
-    const keys = { zip5: '10001', zip3: '100', county: '36061', state: 'NY' }
+    const keys = { zip5: '10001', zip3: '100', county: '36061', cbsa: '35620', state: 'NY' }
     expect(selectHpi(index, keys, years)?.level).toBe('zip3')
     expect(selectHpi(index, { ...keys, zip3: '999' }, years)?.level).toBe('county')
-    expect(selectHpi(index, { ...keys, zip3: '999', county: undefined }, years)?.level).toBe('state')
-    expect(selectHpi(index, { zip5: '1', zip3: '2', county: undefined, state: 'ZZ' }, years)).toBeNull()
+    expect(selectHpi(index, { ...keys, zip3: '999', county: '99999' }, years)?.level).toBe('cbsa')
+    expect(selectHpi(index, { ...keys, zip3: '999', county: undefined, cbsa: undefined }, years)?.level).toBe('state')
+    expect(selectHpi(index, { zip5: '1', zip3: '2', county: undefined, cbsa: undefined, state: 'ZZ' }, years)).toBeNull()
   })
 })
 
@@ -157,15 +160,19 @@ describe('buildHousingRecords', () => {
     zip5: new Map([['10001', { 2020: 100, 2022: 125, 2025: 150 }]]),
     zip3: new Map([['100', { 2020: 100, 2022: 100, 2025: 110 }]]),
     county: new Map(),
+    cbsa: new Map([['35620', { 2020: 100, 2022: 100, 2025: 120 }]]),
     state: new Map(),
   }
   const placements = new Map([
     ['10001', { state: 'NY', countyFips: '36061', name: 'New York, NY' }],
     ['10002', { state: 'NY', countyFips: '36061' }],
+    ['20002', { state: 'NY', countyFips: '36047' }],
+    ['30003', { state: 'NJ', countyFips: '34013' }],
   ])
+  const cbsaByCounty = new Map([['36047', '35620']])
 
   it('uses the finest HPI level available, leaves the rest unadjusted, drops empty ZIPs', () => {
-    const records = buildHousingRecords({ acs, hpi, placements, acsVintage: 2024, hpiYear: 2025 })
+    const records = buildHousingRecords({ acs, hpi, placements, cbsaByCounty, acsVintage: 2024, hpiYear: 2025 })
     expect(Object.keys(records)).toEqual(['10001', '10002', '20002'])
     expect(records['10001']).toEqual({
       state: 'NY',
@@ -179,7 +186,38 @@ describe('buildHousingRecords', () => {
     expect(records['10002'].medianHomeValue).toBe(440000)
     expect(records['10002'].appreciation5yr).toBe(10)
     expect(records['10002'].hpiLevel).toBe('zip3')
-    expect(records['20002'].medianHomeValue).toBe(300000)
-    expect(records['20002'].hpiLevel).toBeUndefined()
+    expect(records['20002'].medianHomeValue).toBe(360000)
+    expect(records['20002'].appreciation5yr).toBe(20)
+    expect(records['20002'].hpiLevel).toBe('cbsa')
+  })
+
+  it('leaves values unadjusted when no level covers the ZIP', () => {
+    const acsOnly = new Map([['99999', { medianHomeValue: 100000, medianRent: null, medianHouseholdIncome: null }]])
+    const records = buildHousingRecords({ acs: acsOnly, hpi, placements, cbsaByCounty, acsVintage: 2024, hpiYear: 2025 })
+    expect(records['99999'].medianHomeValue).toBe(100000)
+    expect(records['99999'].hpiLevel).toBeUndefined()
+  })
+})
+
+describe('parseCbsaCrosswalk', () => {
+  const header = ['CBSA Code', 'Metropolitan Division Code', 'CSA Code', 'CBSA Title', 'Metropolitan/Micropolitan Statistical Area', 'Metropolitan Division Title', 'CSA Title', 'County/County Equivalent', 'State Name', 'FIPS State Code', 'FIPS County Code', 'Central/Outlying County']
+  const rows = [
+    ['Table with row headers in column A and column headers in row 3'],
+    ['List 1. CORE BASED STATISTICAL AREAS'],
+    header,
+    ['35620', '35614', '408', 'New York-Newark-Jersey City, NY-NJ', 'Metropolitan Statistical Area', 'New York-Jersey City-White Plains, NY-NJ', 'New York-Newark, NY-NJ-CT-PA', 'New York County', 'New York', '36', '061', 'Central'],
+    ['10100', undefined, undefined, 'Aberdeen, SD', 'Micropolitan Statistical Area', undefined, undefined, 'Brown County', 'South Dakota', '46', '013', 'Central'],
+    ['Note: footer text'],
+  ]
+
+  it('maps state plus county FIPS to the CBSA code and ignores title and footer rows', () => {
+    const crosswalk = parseCbsaCrosswalk(rows)
+    expect(crosswalk.get('36061')).toBe('35620')
+    expect(crosswalk.get('46013')).toBe('10100')
+    expect(crosswalk.size).toBe(2)
+  })
+
+  it('rejects a file without the delineation header', () => {
+    expect(() => parseCbsaCrosswalk([['nothing here']])).toThrow(/header/)
   })
 })

@@ -276,8 +276,8 @@ export default function App() {
       const bounds = boundsOfPositions(positions)
       return bounds ? { key: `${workLocation.zip}-${settledMinutes}-${reachable.size}`, bounds } : null
     }
-    // The first visit is the initial camera; later visits come back from a state and must zoom out again.
-    if (nationView && nationVisits > 1) return { key: `nation-${nationVisits}`, bounds: CONTIGUOUS_US_BOUNDS }
+    // The initial camera is not tuned for the sidebar, and returning from a state must zoom out again.
+    if (nationView && nationVisits > 0) return { key: `nation-${nationVisits}`, bounds: CONTIGUOUS_US_BOUNDS }
     return null
   }, [commuteActive, workLocation, reachable, scopeEntries, settledMinutes, nationView, nationVisits])
 

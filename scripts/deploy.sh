@@ -22,6 +22,9 @@ trap 'rm -rf "$staging"' EXIT
 cp -r dist "$staging/dist"
 # Wrangler looks for Pages Functions in ./functions next to the directory it uploads, so the address lookup ships only if it is copied too.
 cp -r functions "$staging/functions"
+# The functions import code shared with the app from src/shared, so it has to sit at the same relative path.
+mkdir -p "$staging/src"
+cp -r src/shared "$staging/src/shared"
 
 cd "$staging"
 npx -y wrangler@4 pages deploy dist --project-name affordzip --branch main --commit-dirty=true

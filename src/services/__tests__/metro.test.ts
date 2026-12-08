@@ -1,0 +1,192 @@
+import { describe, it, expect } from 'vitest'
+import { getHousingBudget } from '../budget'
+import { calculateFullMonthlyPayment, getAffordabilityTier } from '../mortgage'
+import { incomeNeeded, makeMetroInputs, median, nearestMetros, summarizeMetro, type MetroZip, type TierSide } from '../metro'
+import { describeFinding, describeTierSide, formatShare } from '../metroCopy'
+
+const zips: MetroZip[] = [
+  { zip: '80001', name: 'Alpha, TX', medianHomeValue: 120_000, medianRent: 900 },
+  { zip: '80002', name: 'Beta, TX', medianHomeValue: 260_000, medianRent: 1300 },
+  { zip: '80003', name: 'Gamma, TX', medianHomeValue: 420_000, medianRent: 1700 },
+  { zip: '80004', name: 'Delta, TX', medianHomeValue: 900_000, medianRent: 2600 },
+  { zip: '80005', name: 'Epsilon, TX', medianHomeValue: null, medianRent: 1100 },
+  { zip: '80006', name: 'Zeta, TX', medianHomeValue: 300_000, medianRent: null },
+]
+
+describe('summarizeMetro', () => {
+  const summary = summarizeMetro(zips, 'TX')
+
+  it('counts only ZIPs that have a value for the tenure', () => {
+    const at75 = summary.incomes.find((i) => i.income === 75_000)!
+    expect(at75.buy.total).toBe(5)
+    expect(at75.rent.total).toBe(5)
+    expect(at75.buy.affordable + at75.buy.stretch + at75.buy.outOfReach).toBe(5)
+  })
+
+  it('agrees with the app tiering for every ZIP', () => {
+    for (const row of summary.incomes) {
+      const inputs = makeMetroInputs(row.income, 'TX')
+      const expected = zips
+        .filter((z) => z.medianHomeValue !== null)
+        .map((z) => getAffordabilityTier(z.medianHomeValue, inputs))
+      expect(row.buy.affordable).toBe(expected.filter((t) => t === 'affordable').length)
+      expect(row.buy.stretch).toBe(expected.filter((t) => t === 'stretch').length)
+      expect(row.buy.outOfReach).toBe(expected.filter((t) => t === 'unaffordable').length)
+    }
+  })
+
+  it('uses the app budget for the comfortable monthly amount', () => {
+    const row = summary.incomes[0]
+    expect(row.comfortableMonthly).toBe(getHousingBudget(makeMetroInputs(row.income, 'TX'))!.comfortableMonthly)
+  })
+
+  it('never shrinks the affordable count as income rises', () => {
+    const counts = summary.incomes.map((i) => i.buy.affordable)
+    expect(counts).toEqual([...counts].sort((a, b) => a - b))
+  })
+
+  it('lists the cheapest affordable and stretch ZIPs in price order', () => {
+    const top = summary.incomes[3]
+    const prices = top.buy.affordablePicks.map((p) => p.value)
+    expect(prices).toEqual([...prices].sort((a, b) => a - b))
+    expect(top.buy.cheapest?.zip).toBe('80001')
+    const stretchOnly = summary.incomes[1].buy.stretchPicks
+    expect(stretchOnly.every((p) => getAffordabilityTier(p.value, makeMetroInputs(75_000, 'TX')) === 'stretch')).toBe(true)
+  })
+
+  it('ranks the five cheapest ZIPs with the income that makes each comfortable', () => {
+    expect(summary.cheapestZips.map((z) => z.zip)).toEqual(['80001', '80002', '80006', '80003', '80004'])
+    const first = summary.cheapestZips[0]
+    expect(first.medianRent).toBe(900)
+    const needed = first.incomeToBuy!
+    expect(getAffordabilityTier(first.value, makeMetroInputs(needed, 'TX'))).toBe('affordable')
+    expect(getAffordabilityTier(first.value, makeMetroInputs(needed - 2000, 'TX'))).not.toBe('affordable')
+  })
+
+  it('reports medians across ZIPs', () => {
+    expect(summary.medianHomeValue).toBe(300_000)
+    expect(summary.medianRent).toBe(1300)
+    expect(summary.zipCount).toBe(6)
+  })
+})
+
+describe('finding selection', () => {
+  it('picks the income needed when the median home is expensive', () => {
+    const rich = summarizeMetro(
+      [{ zip: '1', medianHomeValue: 1_500_000, medianRent: 3000 }, { zip: '2', medianHomeValue: 1_700_000, medianRent: 3400 }],
+      'CA',
+    )
+    expect(rich.finding.kind).toBe('income-to-buy')
+    expect(rich.finding.incomeToBuyMedian).toBeGreaterThan(150_000)
+  })
+
+  it('picks the rent versus buy gap when owning costs much more than renting', () => {
+    const gap = summarizeMetro(
+      [{ zip: '1', medianHomeValue: 300_000, medianRent: 1000 }, { zip: '2', medianHomeValue: 320_000, medianRent: 1100 }],
+      'TX',
+    )
+    expect(gap.finding.kind).toBe('rent-vs-buy')
+    const cost = calculateFullMonthlyPayment(310_000, makeMetroInputs(50_000, 'TX')).total
+    expect(gap.finding.monthlyCostOfMedianHome).toBeCloseTo(cost)
+  })
+
+  it('picks the cheapest ZIP when it costs under half the median', () => {
+    const wide = summarizeMetro(
+      [
+        { zip: '1', medianHomeValue: 90_000, medianRent: 1500 },
+        { zip: '2', medianHomeValue: 280_000, medianRent: 1500 },
+        { zip: '3', medianHomeValue: 300_000, medianRent: 1500 },
+        { zip: '4', medianHomeValue: 320_000, medianRent: 1500 },
+      ],
+      'TX',
+    )
+    expect(wide.finding.kind).toBe('cheapest-zip')
+    expect(wide.finding.cheapest?.zip).toBe('1')
+  })
+
+  it('handles a metro with no home values', () => {
+    const empty = summarizeMetro([{ zip: '1', medianHomeValue: null, medianRent: 1200 }], 'TX')
+    expect(empty.medianHomeValue).toBeNull()
+    expect(empty.incomes[0].buy.total).toBe(0)
+    expect(empty.finding.kind).toBe('income-to-buy')
+  })
+})
+
+describe('incomeNeeded', () => {
+  it('returns null when no searched income qualifies', () => {
+    expect(incomeNeeded('TX', () => false)).toBeNull()
+  })
+
+  it('finds the threshold to the nearest thousand', () => {
+    expect(incomeNeeded('TX', (inputs) => (inputs.annualIncome ?? 0) >= 83_400)).toBe(84_000)
+  })
+})
+
+describe('median', () => {
+  it('averages the middle pair for even counts', () => {
+    expect(median([1, 3, 5, 7])).toBe(4)
+    expect(median([])).toBeNull()
+  })
+})
+
+describe('nearestMetros', () => {
+  const metros = [
+    { slug: 'a', lat: 40, lon: -105 },
+    { slug: 'b', lat: 41, lon: -105 },
+    { slug: 'c', lat: 33, lon: -112 },
+    { slug: 'd', lat: 40, lon: -104 },
+  ]
+
+  it('orders other metros by distance and excludes itself', () => {
+    expect(nearestMetros(metros, 'a', 2).map((m) => m.slug)).toEqual(['d', 'b'])
+    expect(nearestMetros(metros, 'zzz', 2)).toEqual([])
+  })
+})
+
+describe('copy', () => {
+  const cheapest = { zip: '80001', name: 'Alpha, TX', value: 120_000 }
+  const side = (over: Partial<TierSide>): TierSide => ({
+    total: 10,
+    affordable: 0,
+    stretch: 0,
+    outOfReach: 10,
+    affordablePicks: [],
+    stretchPicks: [],
+    cheapest,
+    ...over,
+  })
+
+  it('says plainly when nothing is affordable', () => {
+    const text = describeTierSide(side({}), 50_000, 'buy')
+    expect(text).toContain('none of the 10 ZIPs')
+    expect(text).toContain('Alpha, TX 80001 at $120,000')
+  })
+
+  it('names the first stretch ZIP when none is comfortable', () => {
+    const stretchPick = { zip: '80002', name: 'Beta, TX', value: 260_000 }
+    const text = describeTierSide(side({ stretch: 3, outOfReach: 7, stretchPicks: [stretchPick] }), 75_000, 'buy')
+    expect(text).toContain('no ZIP is comfortably affordable to buy')
+    expect(text).toContain('3 of 10 (30%) are a stretch')
+    expect(text).toContain('Beta, TX 80002')
+  })
+
+  it('varies wording with the data and agrees in number', () => {
+    expect(describeTierSide(side({ affordable: 7, stretch: 2, outOfReach: 1 }), 100_000, 'rent')).toContain('broadly within reach')
+    expect(describeTierSide(side({ affordable: 1, stretch: 0, outOfReach: 9 }), 100_000, 'buy')).toContain('1 of 10 ZIPs (10%) is comfortably')
+    expect(describeTierSide(side({ affordable: 10, outOfReach: 0 }), 150_000, 'rent')).toContain('all 10 ZIPs')
+  })
+
+  it('formats tiny and near-total shares without rounding to 0 or 100', () => {
+    expect(formatShare(1, 400)).toBe('<1%')
+    expect(formatShare(399, 400)).toBe('>99%')
+    expect(formatShare(0, 400)).toBe('0%')
+  })
+
+  it('words each finding kind with its numbers', () => {
+    const summary = summarizeMetro(zips, 'TX')
+    const copy = describeFinding({ ...summary.finding, kind: 'income-to-buy' }, 'Test metro')
+    expect(copy.title).toMatch(/^About \$[\d,]+ a year to buy the median home$/)
+    expect(describeFinding({ ...summary.finding, kind: 'rent-vs-buy' }, 'Test metro').text).toContain('times the rent')
+    expect(describeFinding({ ...summary.finding, kind: 'cheapest-zip' }, 'Test metro').text).toContain('Alpha, TX 80001')
+  })
+})

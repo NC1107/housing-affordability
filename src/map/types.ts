@@ -1,5 +1,6 @@
 import type {
   AffordabilityInputs,
+  AffordabilityTier,
   FocusZip,
   HousingDataEntry,
   StateAffordability,
@@ -33,6 +34,12 @@ export interface MapViewProps {
   affordability: AffordabilityInputs
   tenure?: Tenure
   suppressPopup?: boolean
+  /** Every ZIP, drawn as a faded dot so neighboring states stay visible and clickable beside an open state or commute zone. */
+  fieldEntries: HousingDataEntry[]
+  fieldTiers: Map<string, AffordabilityTier>
+  fieldActive: boolean
+  /** ZIPs the open state or commute zone already draws itself, so their field dots are hidden. */
+  fieldScope: ReadonlySet<string> | null
 }
 
 export type MapViewKind = 'choropleth' | 'zip-polygons' | 'zip-dots' | 'empty'

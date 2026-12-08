@@ -28,9 +28,9 @@ Find affordable homes nationwide based on your income and commute preferences.
 - Rent mode applies the same tiers to median rent
 
 **Commute Filter**
-- Enter a work ZIP code, or click a ZIP on the map, to keep only ZIPs within a free-flow drive (10-60 minutes)
+- Enter a work ZIP code, or click a ZIP on the map, to keep only ZIPs within a typical off-peak drive (10-60 minutes)
 - Drive times are precomputed static files (`npm run precompute-commute`), loaded lazily per work ZIP prefix
-- Free-flow time without traffic, so rush-hour commutes take longer
+- Typical off-peak drive times from OpenStreetMap routing, so rush-hour commutes take longer
 
 **Affordability Calculator**
 - Comprehensive mortgage calculator with customizable parameters

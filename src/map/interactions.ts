@@ -1,7 +1,7 @@
 import { Popup } from 'maplibre-gl'
 import type { Map as MapLibreMap, MapGeoJSONFeature, MapLayerMouseEvent } from 'maplibre-gl'
 import type { StateAffordability, ZipTier } from '../types'
-import { SOURCE } from './constants'
+import { FIELD_LAYER, SOURCE } from './constants'
 import { statePopupContent, zipPopupContent } from './popupContent'
 import type { MapViewProps } from './types'
 
@@ -9,6 +9,7 @@ export interface InteractionContext {
   props: MapViewProps
   tierByZip: Map<string, ZipTier>
   stateByCode: Map<string, StateAffordability>
+  fieldTiers: Map<string, ZipTier>
 }
 
 export interface Interactions {
@@ -41,6 +42,7 @@ export function bindInteractions(map: MapLibreMap, context: { current: Interacti
   const popup = new Popup({ closeButton: false, closeOnClick: false, offset: 12, className: 'affordzip-popup' })
   const stateHover = createHoverTracker(map, SOURCE.states)
   const zipHover = createHoverTracker(map, SOURCE.zcta)
+  const fieldHover = createHoverTracker(map, SOURCE.field)
 
   const setPointer = () => { map.getCanvas().style.cursor = 'pointer' }
   const resetPointer = () => { map.getCanvas().style.cursor = '' }
@@ -54,9 +56,14 @@ export function bindInteractions(map: MapLibreMap, context: { current: Interacti
     popup.setLngLat(e.lngLat).setDOMContent(content).addTo(map)
   }
 
+  // Overlapping layers all receive the same pointer event, so the layer drawn on top takes it and the rest stand down.
+  const hitsLayer = (e: MapLayerMouseEvent, layer: string) =>
+    map.getLayer(layer) !== undefined && map.queryRenderedFeatures(e.point, { layers: [layer] }).length > 0
+  const dotHidesState = (e: MapLayerMouseEvent) => hitsLayer(e, FIELD_LAYER)
+
   map.on('mousemove', 'states-fill', (e) => {
     const code = featureId(e.features?.[0])
-    if (!code) return
+    if (!code || dotHidesState(e)) return
     if (stateHover.set(code)) {
       const info = context.current.stateByCode.get(code)
       showPopup(e, info ? statePopupContent(info) : null)
@@ -72,7 +79,7 @@ export function bindInteractions(map: MapLibreMap, context: { current: Interacti
   map.on('mouseenter', 'states-fill', setPointer)
   map.on('click', 'states-fill', (e) => {
     const code = featureId(e.features?.[0])
-    if (code && context.current.stateByCode.has(code)) context.current.props.onStateClick(code)
+    if (code && !dotHidesState(e) && context.current.stateByCode.has(code)) context.current.props.onStateClick(code)
   })
 
   map.on('mousemove', 'zcta-fill', (e) => {
@@ -101,6 +108,29 @@ export function bindInteractions(map: MapLibreMap, context: { current: Interacti
     if (zip) context.current.props.onZipClick(zip)
   })
 
+  const fieldZipAt = (e: MapLayerMouseEvent) => (hitsLayer(e, 'zcta-fill') ? null : featureId(e.features?.[0]))
+
+  map.on('mousemove', FIELD_LAYER, (e) => {
+    const zip = fieldZipAt(e)
+    if (!zip) return
+    if (fieldHover.set(zip)) {
+      const { props, fieldTiers } = context.current
+      showPopup(e, zipPopupContent({ zip, name: props.entryByZip.get(zip)?.name, tier: fieldTiers.get(zip), minutes: undefined }))
+    } else if (popup.isOpen()) {
+      popup.setLngLat(e.lngLat)
+    }
+  })
+  map.on('mouseleave', FIELD_LAYER, () => {
+    fieldHover.clear()
+    hidePopup()
+    resetPointer()
+  })
+  map.on('mouseenter', FIELD_LAYER, setPointer)
+  map.on('click', FIELD_LAYER, (e) => {
+    const zip = fieldZipAt(e)
+    if (zip) context.current.props.onZipClick(zip)
+  })
+
   map.on('click', 'zip-dots', (e) => {
     const zip = e.features?.[0]?.properties?.zip as string | undefined
     if (zip) context.current.props.onZipClick(zip)
@@ -113,6 +143,7 @@ export function bindInteractions(map: MapLibreMap, context: { current: Interacti
     clearHover: () => {
       stateHover.clear()
       zipHover.clear()
+      fieldHover.clear()
       hidePopup()
     },
   }

@@ -7,19 +7,19 @@ const denver: WorkLocation = { zip: '80202', lat: 39.75, lon: -104.99, state: 'C
 const drilled: AppState = {
   ...initialAppState,
   search: { status: 'ready', error: null },
-  selection: { state: 'CA', zip: '90001', highlightedZip: '90001', focusZip: null },
+  selection: { state: 'CA', zip: '90001', highlightedZip: '90001', focusZip: null, stateIsWorkFallback: false },
   zcta: { loading: false, geoJson: { type: 'FeatureCollection', features: [] }, error: null },
 }
 
 describe('appReducer work location', () => {
-  it('setting a work ZIP leaves any state drill-down, starts loading commute times and does not fly yet', () => {
+  it('setting a work ZIP keeps the open state, closes the ZIP info, starts loading commute times and does not fly yet', () => {
     const next = appReducer(drilled, { type: 'SET_WORK_LOCATION', location: denver })
     expect(next.work.location).toEqual(denver)
     expect(next.work.commute).toEqual({ status: 'loading' })
-    expect(next.selection.state).toBeNull()
+    expect(next.selection.state).toBe('CA')
     expect(next.selection.zip).toBeNull()
     expect(next.selection.focusZip).toBeNull()
-    expect(next.zcta.geoJson).toBeNull()
+    expect(next.zcta.geoJson).toBe(drilled.zcta.geoJson)
   })
 
   it('clearing the work ZIP resets the commute state but keeps the search', () => {
@@ -37,18 +37,34 @@ describe('appReducer work location', () => {
   })
 
   it('available commute times keep the commute view without selecting a state', () => {
-    const withWork = appReducer(drilled, { type: 'SET_WORK_LOCATION', location: denver })
+    const nationwide = { ...drilled, selection: { ...drilled.selection, state: null } }
+    const withWork = appReducer(nationwide, { type: 'SET_WORK_LOCATION', location: denver })
     const next = appReducer(withWork, { type: 'COMMUTE_LOADED', zip: '80202', lookup: { status: 'ready', times: { '80202': 0 } }, nonce: 1 })
     expect(next.work.commute.status).toBe('loaded')
     expect(next.selection.state).toBeNull()
     expect(next.selection.focusZip).toBeNull()
   })
 
-  it('missing commute times fall back to the work ZIP state view and fly to the work ZIP', () => {
-    const withWork = appReducer(drilled, { type: 'SET_WORK_LOCATION', location: denver })
+  it('missing commute times fall back to the work ZIP state view, flagged so it never sets the residence', () => {
+    const nationwide = { ...drilled, selection: { ...drilled.selection, state: null } }
+    const withWork = appReducer(nationwide, { type: 'SET_WORK_LOCATION', location: denver })
     const next = appReducer(withWork, { type: 'COMMUTE_LOADED', zip: '80202', lookup: { status: 'unavailable' }, nonce: 7 })
     expect(next.selection.state).toBe('CO')
+    expect(next.selection.stateIsWorkFallback).toBe(true)
     expect(next.selection.focusZip).toEqual({ lat: 39.75, lon: -104.99, zip: '80202', _t: 7 })
+  })
+
+  it('missing commute times keep a state the user opened and stay out of the residence rule', () => {
+    const withWork = appReducer(drilled, { type: 'SET_WORK_LOCATION', location: denver })
+    const next = appReducer(withWork, { type: 'COMMUTE_LOADED', zip: '80202', lookup: { status: 'unavailable' }, nonce: 7 })
+    expect(next.selection.state).toBe('CA')
+    expect(next.selection.stateIsWorkFallback).toBe(false)
+  })
+
+  it('choosing a state clears the work fallback flag', () => {
+    const fallback = { ...drilled, selection: { ...drilled.selection, state: 'CO', stateIsWorkFallback: true } }
+    expect(appReducer(fallback, { type: 'SELECT_STATE', stateCode: 'CO' }).selection.stateIsWorkFallback).toBe(false)
+    expect(appReducer(fallback, { type: 'BACK_TO_STATES' }).selection.stateIsWorkFallback).toBe(false)
   })
 
   it('ignores commute results for a work ZIP that is no longer set', () => {

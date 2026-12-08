@@ -1,4 +1,5 @@
-import type { AffordabilityTier, HousingDataEntry, StateAffordability, Tenure } from '../types'
+import type { AffordabilityInputs, AffordabilityTier, HousingDataEntry, StateAffordability, Tenure } from '../types'
+import { StateFullTable, ZipFullTable } from './FullViewTables'
 import HousingTable from './HousingTable'
 import StateRankingTable from './StateRankingTable'
 
@@ -22,7 +23,27 @@ export function listingNoun(listing: ResultsListing): string {
   return listing.kind === 'states' ? `state${count === 1 ? '' : 's'}` : `ZIP${count === 1 ? '' : 's'}`
 }
 
-export default function ResultsTable({ listing, heightClass }: { listing: ResultsListing; heightClass?: string }) {
+interface FullViewProps {
+  affordability: AffordabilityInputs
+  /** Called after a row opens its place on the map, so the full view can close. */
+  onPick: () => void
+}
+
+export default function ResultsTable({ listing, heightClass, full }: { listing: ResultsListing; heightClass?: string; full?: FullViewProps }) {
+  if (full) {
+    return listing.kind === 'states' ? (
+      <StateFullTable states={listing.states} onStateClick={listing.onStateClick} onPick={full.onPick} />
+    ) : (
+      <ZipFullTable
+        entries={listing.entries}
+        tierByZip={listing.tierByZip}
+        affordability={full.affordability}
+        commuteTimes={listing.commuteTimes}
+        onZipClick={listing.onZipClick}
+        onPick={full.onPick}
+      />
+    )
+  }
   if (listing.kind === 'states') {
     return <StateRankingTable states={listing.states} tenure={listing.tenure} onStateClick={listing.onStateClick} heightClass={heightClass} />
   }

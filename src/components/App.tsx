@@ -6,6 +6,7 @@ import ResultsPanel from './ResultsPanel'
 import ResultsTable, { listingCount, listingNoun, type ResultsListing } from './ResultsTable'
 import StateCard from './StateCard'
 import TableModal from './TableModal'
+import ThemeToggle from './ThemeToggle'
 import ZipInfoBox from './ZipInfoBox'
 import { applyShareState, buildShareUrl, decodeShareState } from '../utils/urlState'
 import { readCapturedSearch } from '../utils/capturedSearch'
@@ -330,12 +331,13 @@ export default function App() {
           <div className="text-base font-bold leading-tight text-gray-900">AffordZip</div>
           <div className="truncate text-xs text-gray-600">Find ZIPs that fit your income</div>
         </div>
+        <ThemeToggle />
         <button
           type="button"
           onClick={() => setSheetOpen(true)}
           aria-label="Open filters"
           aria-expanded={sheetOpen}
-          className="shrink-0 rounded-full bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700"
+          className="shrink-0 rounded-full bg-blue-600 px-4 py-2 text-sm font-medium text-on-accent shadow-sm hover:bg-accent-hover"
         >
           {filtersLabel}
         </button>
@@ -366,7 +368,10 @@ export default function App() {
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 md:p-5">
           <div className="hidden md:block">
-            <h1 className="text-xl font-bold text-gray-900">AffordZip</h1>
+            <div className="flex items-center justify-between gap-2">
+              <h1 className="text-xl font-bold text-gray-900">AffordZip</h1>
+              <ThemeToggle />
+            </div>
             <p className="mt-0.5 text-sm text-gray-600">Enter your income to see which ZIPs fit your budget.</p>
           </div>
 
@@ -474,7 +479,7 @@ export default function App() {
         onClose={() => setTableOpen(false)}
         title={`${sectionTitle} - Full View (${formatNumber(listingCount(listing))} ${listingNoun(listing)})`}
       >
-        <ResultsTable listing={listing} heightClass="max-h-[calc(88dvh-8.5rem)]" />
+        <ResultsTable listing={listing} full={{ affordability, onPick: () => setTableOpen(false) }} />
       </TableModal>
     </div>
   )

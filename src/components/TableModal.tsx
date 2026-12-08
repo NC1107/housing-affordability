@@ -54,7 +54,7 @@ export default function TableModal({ isOpen, onClose, title, children }: TableMo
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="flex h-[88dvh] w-full max-w-6xl flex-col rounded-lg bg-white shadow-2xl"
+        className="flex h-[88dvh] w-full max-w-[90rem] flex-col rounded-lg bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-gray-200 p-4">
@@ -70,7 +70,7 @@ export default function TableModal({ isOpen, onClose, title, children }: TableMo
             </svg>
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-auto p-4">{children}</div>
+        <div className="min-h-0 flex-1 p-3 md:p-4">{children}</div>
       </div>
     </div>
   )

@@ -11,7 +11,7 @@ import { applyShareState, buildShareUrl, decodeShareState } from '../utils/urlSt
 import { readCapturedSearch } from '../utils/capturedSearch'
 import { formatCurrency, formatNumber } from '../utils/format'
 import { stateName } from '../utils/stateNames'
-import { boundsOfPositions } from '../utils/geometry'
+import { boundsOfPositions, type LngLatBounds } from '../utils/geometry'
 import { buildStats, findWorkLocation, loadAllEntries } from '../services/housingData'
 import { describeCommuteLookup, lookupCommuteTimes, reachableZips } from '../services/commute'
 import { DEFAULT_AFFORDABILITY } from '../services/defaults'
@@ -24,6 +24,8 @@ import { appReducer, initialAppState } from '../state/appReducer'
 import { useShareRestore } from '../hooks/useShareRestore'
 import { useZctaBoundaries } from '../hooks/useZctaBoundaries'
 import type { AffordabilityInputs, HousingDataEntry, WorkLocation, ZipMarker } from '../types'
+
+const CONTIGUOUS_US_BOUNDS: LngLatBounds = [[-125, 24], [-66, 50]]
 
 const NO_TIERS: TierResult = {
   tierByZip: new Map(),
@@ -259,13 +261,25 @@ export default function App() {
   const selectedStateName = selectedState ? stateName(selectedState) : null
   const selectedZipInfo = selectedZip ? entryByZip.get(selectedZip) ?? null : null
 
+  const nationView = searched && !selectedState && !commuteActive
+  const [nationVisits, setNationVisits] = useState(0)
+  const wasNationView = useRef(false)
+  useEffect(() => {
+    if (nationView && !wasNationView.current) setNationVisits((n) => n + 1)
+    wasNationView.current = nationView
+  }, [nationView])
+
   const fitTarget = useMemo<FitTarget | null>(() => {
-    if (!commuteActive || !workLocation || !reachable) return null
-    const positions: [number, number][] = [[workLocation.lon, workLocation.lat]]
-    for (const e of scopeEntries) positions.push([e.lon, e.lat])
-    const bounds = boundsOfPositions(positions)
-    return bounds ? { key: `${workLocation.zip}-${settledMinutes}-${reachable.size}`, bounds } : null
-  }, [commuteActive, workLocation, reachable, scopeEntries, settledMinutes])
+    if (commuteActive && workLocation && reachable) {
+      const positions: [number, number][] = [[workLocation.lon, workLocation.lat]]
+      for (const e of scopeEntries) positions.push([e.lon, e.lat])
+      const bounds = boundsOfPositions(positions)
+      return bounds ? { key: `${workLocation.zip}-${settledMinutes}-${reachable.size}`, bounds } : null
+    }
+    // The first visit is the initial camera; later visits come back from a state and must zoom out again.
+    if (nationView && nationVisits > 1) return { key: `nation-${nationVisits}`, bounds: CONTIGUOUS_US_BOUNDS }
+    return null
+  }, [commuteActive, workLocation, reachable, scopeEntries, settledMinutes, nationView, nationVisits])
 
   const commuteMessage =
     workLocation && work.commute.status === 'loaded' ? describeCommuteLookup(work.commute.lookup, workLocation.zip) : null
@@ -279,7 +293,7 @@ export default function App() {
 
   const showChoropleth = searched && !!stateGeoJson && stateData.length > 0 && !selectedState && !commuteActive
   const stateCardVisible = !!selectedState && !commuteActive
-  const showStateRanking = searched && !selectedState && !commuteActive
+  const showStateRanking = nationView
 
   const listing = useMemo<ResultsListing>(
     () =>
@@ -333,7 +347,7 @@ export default function App() {
         role="complementary"
         aria-label="Search and filters"
         className={`fixed inset-x-0 bottom-0 z-[1200] flex h-[82dvh] flex-col overflow-hidden rounded-t-2xl border-t border-gray-200 bg-white shadow-2xl
-          transition-transform duration-300 ease-in-out
+          transition-transform duration-300 ease-in-out motion-reduce:transition-none
           md:relative md:inset-auto md:z-auto md:h-auto md:w-[360px] md:min-w-[360px] md:translate-y-0 md:rounded-none md:border-r md:border-t-0 md:shadow-none
           ${sheetOpen ? 'translate-y-0' : 'translate-y-full'}`}
       >
@@ -363,7 +377,6 @@ export default function App() {
               tenure={settledInputs.tenure}
               loadingBoundaries={zcta.loading}
               boundaryError={zcta.error}
-              onBack={handleBackToStates}
             />
           )}
 

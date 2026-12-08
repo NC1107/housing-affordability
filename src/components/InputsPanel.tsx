@@ -65,7 +65,6 @@ export default function InputsPanel({
         workLocation={workLocation}
         onWorkZipSubmit={onWorkZipSubmit}
         onWorkZipClear={onWorkZipClear}
-        disabled={searching}
       />
 
       {workLocation && (

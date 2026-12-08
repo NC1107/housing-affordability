@@ -1,0 +1,989 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - generic [ref=e5]:
+    - complementary "Search and filters" [ref=e6]:
+      - generic [ref=e7]:
+        - generic [ref=e8]:
+          - heading "AffordZip" [level=1] [ref=e9]
+          - paragraph [ref=e10]: Enter your income to see which ZIPs fit your budget.
+        - generic [ref=e11]:
+          - generic [ref=e12]: Colorado
+          - generic [ref=e13]: 190 affordable + 100 stretch of 471 ZIPs with home value data (478 ZIPs in all)
+          - generic [ref=e14]: ZIPs without data are marked as no data on the map.
+          - generic [ref=e15]: Loading ZIP boundaries...
+        - generic [ref=e16]:
+          - generic [ref=e17]:
+            - generic [ref=e18]:
+              - generic [ref=e19]: Annual income (before tax)
+              - generic [ref=e20]:
+                - generic: $
+                - textbox "Annual income (before tax)" [ref=e21]:
+                  - /placeholder: 100,000
+                  - text: 150,000
+              - generic [ref=e22]: "Monthly gross: $12,500"
+            - button "Search by Income" [ref=e23]
+          - generic [ref=e24]:
+            - generic [ref=e25]: Work ZIP code (optional)
+            - generic [ref=e26]:
+              - textbox "Work ZIP code (optional)" [ref=e28]:
+                - /placeholder: e.g. 80202
+              - button "Set" [disabled] [ref=e29]
+            - paragraph [ref=e30]: Filter by drive time to work, or click a ZIP on the map to set it.
+          - separator [ref=e31]
+          - generic [ref=e32]:
+            - button "Toggle Affordability section" [expanded] [ref=e33]:
+              - generic [ref=e34]: Affordability
+              - generic [ref=e35]: ▾
+            - generic [ref=e37]:
+              - generic [ref=e38]:
+                - generic [ref=e39]:
+                  - generic [ref=e40]: Filing status
+                  - combobox "Filing status" [ref=e41]:
+                    - option "Single" [selected]
+                    - option "Married filing jointly"
+                    - option "Head of household"
+                - generic [ref=e42]:
+                  - generic [ref=e43]: State of residence
+                  - combobox "State of residence" [ref=e44]:
+                    - option "Auto (CO)" [selected]
+                    - option "Alabama"
+                    - option "Alaska"
+                    - option "Arizona"
+                    - option "Arkansas"
+                    - option "California"
+                    - option "Colorado"
+                    - option "Connecticut"
+                    - option "Delaware"
+                    - option "District of Columbia"
+                    - option "Florida"
+                    - option "Georgia"
+                    - option "Hawaii"
+                    - option "Idaho"
+                    - option "Illinois"
+                    - option "Indiana"
+                    - option "Iowa"
+                    - option "Kansas"
+                    - option "Kentucky"
+                    - option "Louisiana"
+                    - option "Maine"
+                    - option "Maryland"
+                    - option "Massachusetts"
+                    - option "Michigan"
+                    - option "Minnesota"
+                    - option "Mississippi"
+                    - option "Missouri"
+                    - option "Montana"
+                    - option "Nebraska"
+                    - option "Nevada"
+                    - option "New Hampshire"
+                    - option "New Jersey"
+                    - option "New Mexico"
+                    - option "New York"
+                    - option "North Carolina"
+                    - option "North Dakota"
+                    - option "Ohio"
+                    - option "Oklahoma"
+                    - option "Oregon"
+                    - option "Pennsylvania"
+                    - option "Rhode Island"
+                    - option "South Carolina"
+                    - option "South Dakota"
+                    - option "Tennessee"
+                    - option "Texas"
+                    - option "Utah"
+                    - option "Vermont"
+                    - option "Virginia"
+                    - option "Washington"
+                    - option "West Virginia"
+                    - option "Wisconsin"
+                    - option "Wyoming"
+              - generic [ref=e45]:
+                - generic [ref=e46]:
+                  - generic [ref=e47]: Estimated take-home
+                  - generic [ref=e48]: $8,992/mo
+                - generic [ref=e49]:
+                  - generic [ref=e50]: Federal income tax
+                  - generic [ref=e51]: $24,734/yr
+                - generic [ref=e52]:
+                  - generic [ref=e53]: Social Security and Medicare
+                  - generic [ref=e54]: $11,475/yr
+                - generic [ref=e55]:
+                  - generic [ref=e56]: State income tax
+                  - generic [ref=e57]: $5,892/yr
+                - generic [ref=e58]: 28% of gross goes to tax. Local taxes, credits and deductions are not modeled.
+              - generic [ref=e59]:
+                - generic [ref=e60]: Looking to
+                - group "Looking to" [ref=e61]:
+                  - button "Buy" [pressed] [ref=e62]
+                  - button "Rent" [ref=e63]
+              - group "Down payment" [ref=e64]:
+                - generic [ref=e65]: Down payment
+                - generic [ref=e66]:
+                  - generic [ref=e67]:
+                    - generic [ref=e68]: Percent
+                    - generic [ref=e69]:
+                      - spinbutton "Percent" [ref=e70]: "20"
+                      - generic: "%"
+                  - generic [ref=e71]:
+                    - generic [ref=e72]: Amount
+                    - generic [ref=e73]:
+                      - generic: $
+                      - textbox "Amount" [ref=e74]: 113,005
+                - slider "Down payment percentage slider" [ref=e75] [cursor=pointer]: "20"
+                - generic [ref=e76]:
+                  - generic [ref=e77]: 3%
+                  - generic [ref=e78]: 20%
+                  - generic [ref=e79]: 50%
+                - paragraph [ref=e80]: Type a percent or an amount, or drag the slider. 20% or more avoids mortgage insurance (PMI).
+                - paragraph [ref=e81]: 20% of $565,023 is $113,005
+              - generic [ref=e82]:
+                - generic [ref=e83]: Mortgage interest rate
+                - generic [ref=e84]:
+                  - spinbutton "Mortgage interest rate" [ref=e85]: "6.5"
+                  - generic: "%"
+              - generic [ref=e86]:
+                - generic [ref=e87]: Loan term
+                - group "Loan term" [ref=e88]:
+                  - button "30 yr" [pressed] [ref=e89]
+                  - button "15 yr" [ref=e90]
+              - button "Show Advanced Settings" [ref=e91]: Show Advanced Settings▼
+              - generic [ref=e92]:
+                - generic [ref=e93]:
+                  - generic [ref=e94]: Comfortable price
+                  - generic [ref=e95]: $430,671
+                - generic [ref=e96]: "30% of take-home: $2,697/mo"
+                - generic [ref=e98] [cursor=pointer]:
+                  - checkbox "Set max price manually" [ref=e99]
+                  - generic [ref=e100]: Set max price manually
+                - generic [ref=e101]:
+                  - generic [ref=e102]: Lender max price
+                  - generic [ref=e103]: $565,023
+                - generic [ref=e104]:
+                  - generic [ref=e105]: Monthly at max
+                  - generic [ref=e106]: $3,500/mo
+                - generic [ref=e107]:
+                  - generic [ref=e108]:
+                    - generic [ref=e109]: Principal & interest
+                    - generic [ref=e110]: $2,857
+                  - generic [ref=e111]:
+                    - generic [ref=e112]: Property tax
+                    - generic [ref=e113]: $518
+                  - generic [ref=e114]:
+                    - generic [ref=e115]: Insurance
+                    - generic [ref=e116]: $125
+                - generic [ref=e117]: The lender max uses 28% (housing) and 36% (housing plus debts) of gross income. Affordable means within 30% of take-home pay.
+          - generic [ref=e118]:
+            - button "Copy link" [ref=e119]:
+              - img [ref=e120]
+              - text: Copy link
+            - status [ref=e122]
+        - separator [ref=e123]
+        - generic [ref=e124]:
+          - button "Toggle Colorado Housing Data section" [expanded] [ref=e125]:
+            - generic [ref=e126]:
+              - text: Colorado Housing Data
+              - generic [ref=e127]: "478"
+            - generic [ref=e128]: ▾
+          - generic [ref=e129]:
+            - generic [ref=e130]:
+              - generic [ref=e131]:
+                - generic [ref=e132]:
+                  - generic [ref=e133]: Median Home Value
+                  - generic [ref=e134]: $493,100
+                  - generic [ref=e135]: $57,200 – $2,377,600
+                - generic [ref=e136]:
+                  - generic [ref=e137]: Median Rent
+                  - generic [ref=e138]: $1,534
+                  - generic [ref=e139]: $424 – $3,501
+                - generic [ref=e140]:
+                  - generic [ref=e141]: ZIP Codes
+                  - generic [ref=e142]: "478"
+                  - generic [ref=e143]: in Colorado
+                - generic [ref=e144]:
+                  - generic [ref=e145]: Data Coverage
+                  - generic [ref=e146]: 471/478
+                  - generic [ref=e147]: ZIPs with home value data
+                - generic [ref=e148]:
+                  - generic [ref=e149]: Comfortable Price
+                  - generic [ref=e150]: $430,671
+                  - generic [ref=e151]: 30% of take-home pay
+                - generic [ref=e152]:
+                  - generic [ref=e153]: Max Home Price
+                  - generic [ref=e154]: $565,023
+                  - generic [ref=e155]: lender max, 28/36 DTI
+                - generic [ref=e156]:
+                  - generic [ref=e157]: Affordable ZIPs
+                  - generic [ref=e158]: 190/471
+                  - generic [ref=e159]: 100 more are a stretch
+                - generic [ref=e160]:
+                  - generic [ref=e161]: 5-Year Appreciation
+                  - generic [ref=e162]: +40.9%
+                  - generic [ref=e163]: median across ZIPs
+              - generic [ref=e164]: "Source: U.S. Census Bureau ACS 5-year 2020-2024; FHFA HPI 2025"
+            - generic [ref=e165]:
+              - generic [ref=e166] [cursor=pointer]:
+                - checkbox "Show unaffordable ZIPs" [checked] [ref=e167]
+                - generic [ref=e168]: Show unaffordable ZIPs
+              - generic [ref=e169]: All 478 ZIPs shown
+            - generic [ref=e170]:
+              - generic [ref=e171]: 478 ZIPs
+              - button "Expand View" [ref=e172]:
+                - img [ref=e173]
+                - text: Expand View
+            - generic [ref=e175]:
+              - table "Housing data by ZIP code" [ref=e177]:
+                - rowgroup [ref=e178]:
+                  - row "ZIP Value ↑ Rent Income" [ref=e179]:
+                    - columnheader "ZIP" [ref=e180]:
+                      - button "ZIP" [ref=e181]
+                    - columnheader "Value ↑" [ref=e182]:
+                      - button "Value ↑" [ref=e183]
+                    - columnheader "Rent" [ref=e184]:
+                      - button "Rent" [ref=e185]
+                    - columnheader "Income" [ref=e186]:
+                      - button "Income" [ref=e187]
+                - rowgroup [ref=e188]:
+                  - row "81027 Branson, CO $57,200 $775 $46,458" [ref=e189] [cursor=pointer]:
+                    - cell "81027 Branson, CO" [ref=e190]:
+                      - text: "81027"
+                      - generic [ref=e191]: Branson, CO
+                    - cell "$57,200" [ref=e192]
+                    - cell "$775" [ref=e193]
+                    - cell "$46,458" [ref=e194]
+                  - row "81084 Two Buttes, CO $57,600 - -" [ref=e195] [cursor=pointer]:
+                    - cell "81084 Two Buttes, CO" [ref=e196]:
+                      - text: "81084"
+                      - generic [ref=e197]: Two Buttes, CO
+                    - cell "$57,600" [ref=e198]
+                    - cell "-" [ref=e199]
+                    - cell "-" [ref=e200]
+                  - row "81033 Crowley, CO $81,200 $933 $41,250" [ref=e201] [cursor=pointer]:
+                    - cell "81033 Crowley, CO" [ref=e202]:
+                      - text: "81033"
+                      - generic [ref=e203]: Crowley, CO
+                    - cell "$81,200" [ref=e204]
+                    - cell "$933" [ref=e205]
+                    - cell "$41,250" [ref=e206]
+                  - row "81124 Capulin, CO $94,100 - $88,793" [ref=e207] [cursor=pointer]:
+                    - cell "81124 Capulin, CO" [ref=e208]:
+                      - text: "81124"
+                      - generic [ref=e209]: Capulin, CO
+                    - cell "$94,100" [ref=e210]
+                    - cell "-" [ref=e211]
+                    - cell "$88,793" [ref=e212]
+                  - row "81087 Vilas, CO $95,200 $464 -" [ref=e213] [cursor=pointer]:
+                    - cell "81087 Vilas, CO" [ref=e214]:
+                      - text: "81087"
+                      - generic [ref=e215]: Vilas, CO
+                    - cell "$95,200" [ref=e216]
+                    - cell "$464" [ref=e217]
+                    - cell "-" [ref=e218]
+                  - row "81020 Lynn, CO $109,700 $836 $30,685" [ref=e219] [cursor=pointer]:
+                    - cell "81020 Lynn, CO" [ref=e220]:
+                      - text: "81020"
+                      - generic [ref=e221]: Lynn, CO
+                    - cell "$109,700" [ref=e222]
+                    - cell "$836" [ref=e223]
+                    - cell "$30,685" [ref=e224]
+                  - row "81030 Cheraw, CO $112,400 $1,083 $40,625" [ref=e225] [cursor=pointer]:
+                    - cell "81030 Cheraw, CO" [ref=e226]:
+                      - text: "81030"
+                      - generic [ref=e227]: Cheraw, CO
+                    - cell "$112,400" [ref=e228]
+                    - cell "$1,083" [ref=e229]
+                    - cell "$40,625" [ref=e230]
+                  - row "81045 Haswell, CO $114,200 $850 -" [ref=e231] [cursor=pointer]:
+                    - cell "81045 Haswell, CO" [ref=e232]:
+                      - text: "81045"
+                      - generic [ref=e233]: Haswell, CO
+                    - cell "$114,200" [ref=e234]
+                    - cell "$850" [ref=e235]
+                    - cell "-" [ref=e236]
+                  - row "81076 Sugar, CO $115,500 $838 $48,563" [ref=e237] [cursor=pointer]:
+                    - cell "81076 Sugar, CO" [ref=e238]:
+                      - text: "81076"
+                      - generic [ref=e239]: Sugar, CO
+                    - cell "$115,500" [ref=e240]
+                    - cell "$838" [ref=e241]
+                    - cell "$48,563" [ref=e242]
+                  - row "81063 Ordway, CO $116,000 $995 $49,375" [ref=e243] [cursor=pointer]:
+                    - cell "81063 Ordway, CO" [ref=e244]:
+                      - text: "81063"
+                      - generic [ref=e245]: Ordway, CO
+                    - cell "$116,000" [ref=e246]
+                    - cell "$995" [ref=e247]
+                    - cell "$49,375" [ref=e248]
+                  - row "81041 Granada, CO $123,900 $585 $48,500" [ref=e249] [cursor=pointer]:
+                    - cell "81041 Granada, CO" [ref=e250]:
+                      - text: "81041"
+                      - generic [ref=e251]: Granada, CO
+                    - cell "$123,900" [ref=e252]
+                    - cell "$585" [ref=e253]
+                    - cell "$48,500" [ref=e254]
+                  - row "80732 $124,200 - $17,679" [ref=e255] [cursor=pointer]:
+                    - cell "80732" [ref=e256]
+                    - cell "$124,200" [ref=e257]
+                    - cell "-" [ref=e258]
+                    - cell "$17,679" [ref=e259]
+                  - row "81062 Olney Springs, CO $129,300 $1,092 $56,250" [ref=e260] [cursor=pointer]:
+                    - cell "81062 Olney Springs, CO" [ref=e261]:
+                      - text: "81062"
+                      - generic [ref=e262]: Olney Springs, CO
+                    - cell "$129,300" [ref=e263]
+                    - cell "$1,092" [ref=e264]
+                    - cell "$56,250" [ref=e265]
+                  - row "81044 Hasty, CO $132,000 $1,063 $58,500" [ref=e266] [cursor=pointer]:
+                    - cell "81044 Hasty, CO" [ref=e267]:
+                      - text: "81044"
+                      - generic [ref=e268]: Hasty, CO
+                    - cell "$132,000" [ref=e269]
+                    - cell "$1,063" [ref=e270]
+                    - cell "$58,500" [ref=e271]
+                  - row "81073 Springfield, CO $133,900 $626 $47,167" [ref=e272] [cursor=pointer]:
+                    - cell "81073 Springfield, CO" [ref=e273]:
+                      - text: "81073"
+                      - generic [ref=e274]: Springfield, CO
+                    - cell "$133,900" [ref=e275]
+                    - cell "$626" [ref=e276]
+                    - cell "$47,167" [ref=e277]
+                  - row "80802 Arapahoe, CO $135,200 $1,167 $48,571" [ref=e278] [cursor=pointer]:
+                    - cell "80802 Arapahoe, CO" [ref=e279]:
+                      - text: "80802"
+                      - generic [ref=e280]: Arapahoe, CO
+                    - cell "$135,200" [ref=e281]
+                    - cell "$1,167" [ref=e282]
+                    - cell "$48,571" [ref=e283]
+                  - row "80744 Ovid, CO $137,500 $890 $50,588" [ref=e284] [cursor=pointer]:
+                    - cell "80744 Ovid, CO" [ref=e285]:
+                      - text: "80744"
+                      - generic [ref=e286]: Ovid, CO
+                    - cell "$137,500" [ref=e287]
+                    - cell "$890" [ref=e288]
+                    - cell "$50,588" [ref=e289]
+                  - row "81039 Fowler, CO $138,000 $816 $47,143" [ref=e290] [cursor=pointer]:
+                    - cell "81039 Fowler, CO" [ref=e291]:
+                      - text: "81039"
+                      - generic [ref=e292]: Fowler, CO
+                    - cell "$138,000" [ref=e293]
+                    - cell "$816" [ref=e294]
+                    - cell "$47,143" [ref=e295]
+                  - row "80727 Eckley, CO $141,100 $935 $58,125" [ref=e296] [cursor=pointer]:
+                    - cell "80727 Eckley, CO" [ref=e297]:
+                      - text: "80727"
+                      - generic [ref=e298]: Eckley, CO
+                    - cell "$141,100" [ref=e299]
+                    - cell "$935" [ref=e300]
+                    - cell "$58,125" [ref=e301]
+                  - row "81152 San Luis, CO $142,800 $731 $31,875" [ref=e302] [cursor=pointer]:
+                    - cell "81152 San Luis, CO" [ref=e303]:
+                      - text: "81152"
+                      - generic [ref=e304]: San Luis, CO
+                    - cell "$142,800" [ref=e305]
+                    - cell "$731" [ref=e306]
+                    - cell "$31,875" [ref=e307]
+                  - row "81058 Manzanola, CO $143,900 $782 $48,636" [ref=e308] [cursor=pointer]:
+                    - cell "81058 Manzanola, CO" [ref=e309]:
+                      - text: "81058"
+                      - generic [ref=e310]: Manzanola, CO
+                    - cell "$143,900" [ref=e311]
+                    - cell "$782" [ref=e312]
+                    - cell "$48,636" [ref=e313]
+                  - row "80822 Joes, CO $146,500 $1,175 $63,750" [ref=e314] [cursor=pointer]:
+                    - cell "80822 Joes, CO" [ref=e315]:
+                      - text: "80822"
+                      - generic [ref=e316]: Joes, CO
+                    - cell "$146,500" [ref=e317]
+                    - cell "$1,175" [ref=e318]
+                    - cell "$63,750" [ref=e319]
+                  - row "81148 Romeo, CO $147,000 $689 $45,469" [ref=e320] [cursor=pointer]:
+                    - cell "81148 Romeo, CO" [ref=e321]:
+                      - text: "81148"
+                      - generic [ref=e322]: Romeo, CO
+                    - cell "$147,000" [ref=e323]
+                    - cell "$689" [ref=e324]
+                    - cell "$45,469" [ref=e325]
+                  - row "80804 Arriba, CO $147,700 $606 $43,281" [ref=e326] [cursor=pointer]:
+                    - cell "80804 Arriba, CO" [ref=e327]:
+                      - text: "80804"
+                      - generic [ref=e328]: Arriba, CO
+                    - cell "$147,700" [ref=e329]
+                    - cell "$606" [ref=e330]
+                    - cell "$43,281" [ref=e331]
+                  - row "80749 Sedgwick, CO $148,700 - $85,417" [ref=e332] [cursor=pointer]:
+                    - cell "80749 Sedgwick, CO" [ref=e333]:
+                      - text: "80749"
+                      - generic [ref=e334]: Sedgwick, CO
+                    - cell "$148,700" [ref=e335]
+                    - cell "-" [ref=e336]
+                    - cell "$85,417" [ref=e337]
+                  - row "81090 Walsh, CO $157,500 $583 $46,389" [ref=e338] [cursor=pointer]:
+                    - cell "81090 Walsh, CO" [ref=e339]:
+                      - text: "81090"
+                      - generic [ref=e340]: Walsh, CO
+                    - cell "$157,500" [ref=e341]
+                    - cell "$583" [ref=e342]
+                    - cell "$46,389" [ref=e343]
+                  - row "81071 Sheridan Lake, CO $160,200 $763 $53,558" [ref=e344] [cursor=pointer]:
+                    - cell "81071 Sheridan Lake, CO" [ref=e345]:
+                      - text: "81071"
+                      - generic [ref=e346]: Sheridan Lake, CO
+                    - cell "$160,200" [ref=e347]
+                    - cell "$763" [ref=e348]
+                    - cell "$53,558" [ref=e349]
+                  - row "80705 Log Lane, CO $162,700 $1,385 $56,786" [ref=e350] [cursor=pointer]:
+                    - cell "80705 Log Lane, CO" [ref=e351]:
+                      - text: "80705"
+                      - generic [ref=e352]: Log Lane, CO
+                    - cell "$162,700" [ref=e353]
+                    - cell "$1,385" [ref=e354]
+                    - cell "$56,786" [ref=e355]
+                  - row "80737 Julesburg, CO $169,600 $760 $52,500" [ref=e356] [cursor=pointer]:
+                    - cell "80737 Julesburg, CO" [ref=e357]:
+                      - text: "80737"
+                      - generic [ref=e358]: Julesburg, CO
+                    - cell "$169,600" [ref=e359]
+                    - cell "$760" [ref=e360]
+                    - cell "$52,500" [ref=e361]
+                  - row "81054 Las Animas, CO $170,500 $1,196 $48,398" [ref=e362] [cursor=pointer]:
+                    - cell "81054 Las Animas, CO" [ref=e363]:
+                      - text: "81054"
+                      - generic [ref=e364]: Las Animas, CO
+                    - cell "$170,500" [ref=e365]
+                    - cell "$1,196" [ref=e366]
+                    - cell "$48,398" [ref=e367]
+                  - row "81036 Eads, CO $176,000 $800 $59,868" [ref=e368] [cursor=pointer]:
+                    - cell "81036 Eads, CO" [ref=e369]:
+                      - text: "81036"
+                      - generic [ref=e370]: Eads, CO
+                    - cell "$176,000" [ref=e371]
+                    - cell "$800" [ref=e372]
+                    - cell "$59,868" [ref=e373]
+                  - row "81125 Center, CO $176,500 $652 $56,250" [ref=e374] [cursor=pointer]:
+                    - cell "81125 Center, CO" [ref=e375]:
+                      - text: "81125"
+                      - generic [ref=e376]: Center, CO
+                    - cell "$176,500" [ref=e377]
+                    - cell "$652" [ref=e378]
+                    - cell "$56,250" [ref=e379]
+                  - row "81077 Swink, CO $177,200 - $48,897" [ref=e380] [cursor=pointer]:
+                    - cell "81077 Swink, CO" [ref=e381]:
+                      - text: "81077"
+                      - generic [ref=e382]: Swink, CO
+                    - cell "$177,200" [ref=e383]
+                    - cell "-" [ref=e384]
+                    - cell "$48,897" [ref=e385]
+                  - row "81049 Kim, CO $178,500 - $44,904" [ref=e386] [cursor=pointer]:
+                    - cell "81049 Kim, CO" [ref=e387]:
+                      - text: "81049"
+                      - generic [ref=e388]: Kim, CO
+                    - cell "$178,500" [ref=e389]
+                    - cell "-" [ref=e390]
+                    - cell "$44,904" [ref=e391]
+                  - row "81067 Rocky Ford, CO $178,900 $930 $50,028" [ref=e392] [cursor=pointer]:
+                    - cell "81067 Rocky Ford, CO" [ref=e393]:
+                      - text: "81067"
+                      - generic [ref=e394]: Rocky Ford, CO
+                    - cell "$178,900" [ref=e395]
+                    - cell "$930" [ref=e396]
+                    - cell "$50,028" [ref=e397]
+                  - row "81025 Boone, CO $179,300 $1,431 $72,778" [ref=e398] [cursor=pointer]:
+                    - cell "81025 Boone, CO" [ref=e399]:
+                      - text: "81025"
+                      - generic [ref=e400]: Boone, CO
+                    - cell "$179,300" [ref=e401]
+                    - cell "$1,431" [ref=e402]
+                    - cell "$72,778" [ref=e403]
+                  - row "81123 Blanca, CO $180,900 $1,106 $36,487" [ref=e404] [cursor=pointer]:
+                    - cell "81123 Blanca, CO" [ref=e405]:
+                      - text: "81123"
+                      - generic [ref=e406]: Blanca, CO
+                    - cell "$180,900" [ref=e407]
+                    - cell "$1,106" [ref=e408]
+                    - cell "$36,487" [ref=e409]
+                  - row "81422 Naturita, CO $183,500 $894 $27,917" [ref=e410] [cursor=pointer]:
+                    - cell "81422 Naturita, CO" [ref=e411]:
+                      - text: "81422"
+                      - generic [ref=e412]: Naturita, CO
+                    - cell "$183,500" [ref=e413]
+                    - cell "$894" [ref=e414]
+                    - cell "$27,917" [ref=e415]
+                  - row "81047 Holly, CO $187,800 $453 $43,050" [ref=e416] [cursor=pointer]:
+                    - cell "81047 Holly, CO" [ref=e417]:
+                      - text: "81047"
+                      - generic [ref=e418]: Holly, CO
+                    - cell "$187,800" [ref=e419]
+                    - cell "$453" [ref=e420]
+                    - cell "$43,050" [ref=e421]
+                  - row "80823 $191,800 $619 $42,917" [ref=e422] [cursor=pointer]:
+                    - cell "80823" [ref=e423]
+                    - cell "$191,800" [ref=e424]
+                    - cell "$619" [ref=e425]
+                    - cell "$42,917" [ref=e426]
+                  - row "81052 Lamar, CO $193,900 $856 $58,875" [ref=e427] [cursor=pointer]:
+                    - cell "81052 Lamar, CO" [ref=e428]:
+                      - text: "81052"
+                      - generic [ref=e429]: Lamar, CO
+                    - cell "$193,900" [ref=e430]
+                    - cell "$856" [ref=e431]
+                    - cell "$58,875" [ref=e432]
+                  - row "81004 Pueblo, CO $194,600 $1,065 $51,789" [ref=e433] [cursor=pointer]:
+                    - cell "81004 Pueblo, CO" [ref=e434]:
+                      - text: "81004"
+                      - generic [ref=e435]: Pueblo, CO
+                    - cell "$194,600" [ref=e436]
+                    - cell "$1,065" [ref=e437]
+                    - cell "$51,789" [ref=e438]
+                  - row "80810 Cheyenne Wells, CO $196,200 $943 $72,543" [ref=e439] [cursor=pointer]:
+                    - cell "80810 Cheyenne Wells, CO" [ref=e440]:
+                      - text: "80810"
+                      - generic [ref=e441]: Cheyenne Wells, CO
+                    - cell "$196,200" [ref=e442]
+                    - cell "$943" [ref=e443]
+                    - cell "$72,543" [ref=e444]
+                  - row "80812 Cope, CO $196,200 $863 $69,844" [ref=e445] [cursor=pointer]:
+                    - cell "80812 Cope, CO" [ref=e446]:
+                      - text: "80812"
+                      - generic [ref=e447]: Cope, CO
+                    - cell "$196,200" [ref=e448]
+                    - cell "$863" [ref=e449]
+                    - cell "$69,844" [ref=e450]
+                  - row "80825 Kit Carson, CO $198,400 $653 $68,750" [ref=e451] [cursor=pointer]:
+                    - cell "80825 Kit Carson, CO" [ref=e452]:
+                      - text: "80825"
+                      - generic [ref=e453]: Kit Carson, CO
+                    - cell "$198,400" [ref=e454]
+                    - cell "$653" [ref=e455]
+                    - cell "$68,750" [ref=e456]
+                  - row "81089 Walsenburg, CO $198,500 $878 $52,280" [ref=e457] [cursor=pointer]:
+                    - cell "81089 Walsenburg, CO" [ref=e458]:
+                      - text: "81089"
+                      - generic [ref=e459]: Walsenburg, CO
+                    - cell "$198,500" [ref=e460]
+                    - cell "$878" [ref=e461]
+                    - cell "$52,280" [ref=e462]
+                  - row "81143 Moffat, CO $200,200 $917 $30,915" [ref=e463] [cursor=pointer]:
+                    - cell "81143 Moffat, CO" [ref=e464]:
+                      - text: "81143"
+                      - generic [ref=e465]: Moffat, CO
+                    - cell "$200,200" [ref=e466]
+                    - cell "$917" [ref=e467]
+                    - cell "$30,915" [ref=e468]
+                  - row "81003 Pueblo, CO $200,800 $956 $43,705" [ref=e469] [cursor=pointer]:
+                    - cell "81003 Pueblo, CO" [ref=e470]:
+                      - text: "81003"
+                      - generic [ref=e471]: Pueblo, CO
+                    - cell "$200,800" [ref=e472]
+                    - cell "$956" [ref=e473]
+                    - cell "$43,705" [ref=e474]
+                  - row "81126 $202,300 - $52,870" [ref=e475] [cursor=pointer]:
+                    - cell "81126" [ref=e476]
+                    - cell "$202,300" [ref=e477]
+                    - cell "-" [ref=e478]
+                    - cell "$52,870" [ref=e479]
+                  - row "80833 $204,800 $797 $42,139" [ref=e480] [cursor=pointer]:
+                    - cell "80833" [ref=e481]
+                    - cell "$204,800" [ref=e482]
+                    - cell "$797" [ref=e483]
+                    - cell "$42,139" [ref=e484]
+                  - row "80736 Iliff, CO $211,200 $1,148 $79,196" [ref=e485] [cursor=pointer]:
+                    - cell "80736 Iliff, CO" [ref=e486]:
+                      - text: "80736"
+                      - generic [ref=e487]: Iliff, CO
+                    - cell "$211,200" [ref=e488]
+                    - cell "$1,148" [ref=e489]
+                    - cell "$79,196" [ref=e490]
+                  - row "81057 McClave, CO $212,600 $963 $54,167" [ref=e491] [cursor=pointer]:
+                    - cell "81057 McClave, CO" [ref=e492]:
+                      - text: "81057"
+                      - generic [ref=e493]: McClave, CO
+                    - cell "$212,600" [ref=e494]
+                    - cell "$963" [ref=e495]
+                    - cell "$54,167" [ref=e496]
+                  - row "81022 Avondale, CO $213,600 $1,380 $60,481" [ref=e497] [cursor=pointer]:
+                    - cell "81022 Avondale, CO" [ref=e498]:
+                      - text: "81022"
+                      - generic [ref=e499]: Avondale, CO
+                    - cell "$213,600" [ref=e500]
+                    - cell "$1,380" [ref=e501]
+                    - cell "$60,481" [ref=e502]
+                  - row "81001 Pueblo, CO $219,900 $1,082 $48,417" [ref=e503] [cursor=pointer]:
+                    - cell "81001 Pueblo, CO" [ref=e504]:
+                      - text: "81001"
+                      - generic [ref=e505]: Pueblo, CO
+                    - cell "$219,900" [ref=e506]
+                    - cell "$1,082" [ref=e507]
+                    - cell "$48,417" [ref=e508]
+                  - row "81648 Rangely, CO $222,000 $765 $71,705" [ref=e509] [cursor=pointer]:
+                    - cell "81648 Rangely, CO" [ref=e510]:
+                      - text: "81648"
+                      - generic [ref=e511]: Rangely, CO
+                    - cell "$222,000" [ref=e512]
+                    - cell "$765" [ref=e513]
+                    - cell "$71,705" [ref=e514]
+                  - row "81244 Rockvale, CO $222,600 $880 $51,250" [ref=e515] [cursor=pointer]:
+                    - cell "81244 Rockvale, CO" [ref=e516]:
+                      - text: "81244"
+                      - generic [ref=e517]: Rockvale, CO
+                    - cell "$222,600" [ref=e518]
+                    - cell "$880" [ref=e519]
+                    - cell "$51,250" [ref=e520]
+                  - row "81120 Antonito, CO $223,400 $813 $47,546" [ref=e521] [cursor=pointer]:
+                    - cell "81120 Antonito, CO" [ref=e522]:
+                      - text: "81120"
+                      - generic [ref=e523]: Antonito, CO
+                    - cell "$223,400" [ref=e524]
+                    - cell "$813" [ref=e525]
+                    - cell "$47,546" [ref=e526]
+                  - row "81151 Sanford, CO $223,800 $1,074 $43,417" [ref=e527] [cursor=pointer]:
+                    - cell "81151 Sanford, CO" [ref=e528]:
+                      - text: "81151"
+                      - generic [ref=e529]: Sanford, CO
+                    - cell "$223,800" [ref=e530]
+                    - cell "$1,074" [ref=e531]
+                    - cell "$43,417" [ref=e532]
+                  - row "80747 Peetz, CO $224,400 $836 $78,750" [ref=e533] [cursor=pointer]:
+                    - cell "80747 Peetz, CO" [ref=e534]:
+                      - text: "80747"
+                      - generic [ref=e535]: Peetz, CO
+                    - cell "$224,400" [ref=e536]
+                    - cell "$836" [ref=e537]
+                    - cell "$78,750" [ref=e538]
+                  - row "80834 Seibert, CO $224,600 $1,050 $52,750" [ref=e539] [cursor=pointer]:
+                    - cell "80834 Seibert, CO" [ref=e540]:
+                      - text: "80834"
+                      - generic [ref=e541]: Seibert, CO
+                    - cell "$224,600" [ref=e542]
+                    - cell "$1,050" [ref=e543]
+                    - cell "$52,750" [ref=e544]
+                  - row "80805 Bethune, CO $226,800 $913 $60,500" [ref=e545] [cursor=pointer]:
+                    - cell "80805 Bethune, CO" [ref=e546]:
+                      - text: "80805"
+                      - generic [ref=e547]: Bethune, CO
+                    - cell "$226,800" [ref=e548]
+                    - cell "$913" [ref=e549]
+                    - cell "$60,500" [ref=e550]
+                  - row "81019 Colorado, CO $226,800 $1,270 $38,056" [ref=e551] [cursor=pointer]:
+                    - cell "81019 Colorado, CO" [ref=e552]:
+                      - text: "81019"
+                      - generic [ref=e553]: Colorado, CO
+                    - cell "$226,800" [ref=e554]
+                    - cell "$1,270" [ref=e555]
+                    - cell "$38,056" [ref=e556]
+                  - row "81221 Coal Creek, CO $227,000 $1,225 $34,000" [ref=e557] [cursor=pointer]:
+                    - cell "81221 Coal Creek, CO" [ref=e558]:
+                      - text: "81221"
+                      - generic [ref=e559]: Coal Creek, CO
+                    - cell "$227,000" [ref=e560]
+                    - cell "$1,225" [ref=e561]
+                    - cell "$34,000" [ref=e562]
+                  - row "81050 La Junta, CO $227,100 $783 $57,180" [ref=e563] [cursor=pointer]:
+                    - cell "81050 La Junta, CO" [ref=e564]:
+                      - text: "81050"
+                      - generic [ref=e565]: La Junta, CO
+                    - cell "$227,100" [ref=e566]
+                    - cell "$783" [ref=e567]
+                    - cell "$57,180" [ref=e568]
+                  - row "80836 Stratton, CO $228,000 $1,792 $65,208" [ref=e569] [cursor=pointer]:
+                    - cell "80836 Stratton, CO" [ref=e570]:
+                      - text: "80836"
+                      - generic [ref=e571]: Stratton, CO
+                    - cell "$228,000" [ref=e572]
+                    - cell "$1,792" [ref=e573]
+                    - cell "$65,208" [ref=e574]
+                  - row "80260 Thornton, CO $228,300 $1,642 $61,852" [ref=e575] [cursor=pointer]:
+                    - cell "80260 Thornton, CO" [ref=e576]:
+                      - text: "80260"
+                      - generic [ref=e577]: Thornton, CO
+                    - cell "$228,300" [ref=e578]
+                    - cell "$1,642" [ref=e579]
+                    - cell "$61,852" [ref=e580]
+                  - row "80746 Paoli, CO $228,400 - $99,444" [ref=e581] [cursor=pointer]:
+                    - cell "80746 Paoli, CO" [ref=e582]:
+                      - text: "80746"
+                      - generic [ref=e583]: Paoli, CO
+                    - cell "$228,400" [ref=e584]
+                    - cell "-" [ref=e585]
+                    - cell "$99,444" [ref=e586]
+                  - row "80759 Yuma, CO $228,500 $982 $52,255" [ref=e587] [cursor=pointer]:
+                    - cell "80759 Yuma, CO" [ref=e588]:
+                      - text: "80759"
+                      - generic [ref=e589]: Yuma, CO
+                    - cell "$228,500" [ref=e590]
+                    - cell "$982" [ref=e591]
+                    - cell "$52,255" [ref=e592]
+                  - row "81136 Hooper, CO $229,500 $637 $47,448" [ref=e593] [cursor=pointer]:
+                    - cell "81136 Hooper, CO" [ref=e594]:
+                      - text: "81136"
+                      - generic [ref=e595]: Hooper, CO
+                    - cell "$229,500" [ref=e596]
+                    - cell "$637" [ref=e597]
+                    - cell "$47,448" [ref=e598]
+                  - row "80861 Vona, CO $229,800 $869 $84,375" [ref=e599] [cursor=pointer]:
+                    - cell "80861 Vona, CO" [ref=e600]:
+                      - text: "80861"
+                      - generic [ref=e601]: Vona, CO
+                    - cell "$229,800" [ref=e602]
+                    - cell "$869" [ref=e603]
+                    - cell "$84,375" [ref=e604]
+                  - row "81092 Wiley, CO $234,200 $938 $66,719" [ref=e605] [cursor=pointer]:
+                    - cell "81092 Wiley, CO" [ref=e606]:
+                      - text: "81092"
+                      - generic [ref=e607]: Wiley, CO
+                    - cell "$234,200" [ref=e608]
+                    - cell "$938" [ref=e609]
+                    - cell "$66,719" [ref=e610]
+                  - row "81149 Saguache, CO $234,700 $1,035 $57,019" [ref=e611] [cursor=pointer]:
+                    - cell "81149 Saguache, CO" [ref=e612]:
+                      - text: "81149"
+                      - generic [ref=e613]: Saguache, CO
+                    - cell "$234,700" [ref=e614]
+                    - cell "$1,035" [ref=e615]
+                    - cell "$57,019" [ref=e616]
+                  - row "81424 Nucla, CO $238,700 $954 $39,960" [ref=e617] [cursor=pointer]:
+                    - cell "81424 Nucla, CO" [ref=e618]:
+                      - text: "81424"
+                      - generic [ref=e619]: Nucla, CO
+                    - cell "$238,700" [ref=e620]
+                    - cell "$954" [ref=e621]
+                    - cell "$39,960" [ref=e622]
+                  - row "80720 Akron, CO $239,000 $1,114 $65,913" [ref=e623] [cursor=pointer]:
+                    - cell "80720 Akron, CO" [ref=e624]:
+                      - text: "80720"
+                      - generic [ref=e625]: Akron, CO
+                    - cell "$239,000" [ref=e626]
+                    - cell "$1,114" [ref=e627]
+                    - cell "$65,913" [ref=e628]
+                  - row "81141 Manassa, CO $240,400 $744 $59,539" [ref=e629] [cursor=pointer]:
+                    - cell "81141 Manassa, CO" [ref=e630]:
+                      - text: "81141"
+                      - generic [ref=e631]: Manassa, CO
+                    - cell "$240,400" [ref=e632]
+                    - cell "$744" [ref=e633]
+                    - cell "$59,539" [ref=e634]
+                  - row "81024 $241,100 - $31,292" [ref=e635] [cursor=pointer]:
+                    - cell "81024" [ref=e636]
+                    - cell "$241,100" [ref=e637]
+                    - cell "-" [ref=e638]
+                    - cell "$31,292" [ref=e639]
+                  - row "80728 Fleming, CO $243,400 $958 $67,863" [ref=e640] [cursor=pointer]:
+                    - cell "80728 Fleming, CO" [ref=e641]:
+                      - text: "80728"
+                      - generic [ref=e642]: Fleming, CO
+                    - cell "$243,400" [ref=e643]
+                    - cell "$958" [ref=e644]
+                    - cell "$67,863" [ref=e645]
+                  - row "80726 Crook, CO $244,600 $810 $48,056" [ref=e646] [cursor=pointer]:
+                    - cell "80726 Crook, CO" [ref=e647]:
+                      - text: "80726"
+                      - generic [ref=e648]: Crook, CO
+                    - cell "$244,600" [ref=e649]
+                    - cell "$810" [ref=e650]
+                    - cell "$48,056" [ref=e651]
+                  - row "80743 Otis, CO $244,800 $725 $67,734" [ref=e652] [cursor=pointer]:
+                    - cell "80743 Otis, CO" [ref=e653]:
+                      - text: "80743"
+                      - generic [ref=e654]: Otis, CO
+                    - cell "$244,800" [ref=e655]
+                    - cell "$725" [ref=e656]
+                    - cell "$67,734" [ref=e657]
+                  - row "81132 Del Norte, CO $248,700 $1,064 $55,000" [ref=e658] [cursor=pointer]:
+                    - cell "81132 Del Norte, CO" [ref=e659]:
+                      - text: "81132"
+                      - generic [ref=e660]: Del Norte, CO
+                    - cell "$248,700" [ref=e661]
+                    - cell "$1,064" [ref=e662]
+                    - cell "$55,000" [ref=e663]
+                  - row "80860 Victor, CO $249,000 $680 $84,107" [ref=e664] [cursor=pointer]:
+                    - cell "80860 Victor, CO" [ref=e665]:
+                      - text: "80860"
+                      - generic [ref=e666]: Victor, CO
+                    - cell "$249,000" [ref=e667]
+                    - cell "$680" [ref=e668]
+                    - cell "$84,107" [ref=e669]
+                  - row "80480 Walden, CO $249,600 $1,713 $49,167" [ref=e670] [cursor=pointer]:
+                    - cell "80480 Walden, CO" [ref=e671]:
+                      - text: "80480"
+                      - generic [ref=e672]: Walden, CO
+                    - cell "$249,600" [ref=e673]
+                    - cell "$1,713" [ref=e674]
+                    - cell "$49,167" [ref=e675]
+                  - row "80733 Hillrose, CO $251,000 $1,333 $86,750" [ref=e676] [cursor=pointer]:
+                    - cell "80733 Hillrose, CO" [ref=e677]:
+                      - text: "80733"
+                      - generic [ref=e678]: Hillrose, CO
+                    - cell "$251,000" [ref=e679]
+                    - cell "$1,333" [ref=e680]
+                    - cell "$86,750" [ref=e681]
+                  - row "80828 Limon, CO $252,700 $893 $67,708" [ref=e682] [cursor=pointer]:
+                    - cell "80828 Limon, CO" [ref=e683]:
+                      - text: "80828"
+                      - generic [ref=e684]: Limon, CO
+                    - cell "$252,700" [ref=e685]
+                    - cell "$893" [ref=e686]
+                    - cell "$67,708" [ref=e687]
+                  - row "80758 Wray, CO $253,100 $818 $58,929" [ref=e688] [cursor=pointer]:
+                    - cell "80758 Wray, CO" [ref=e689]:
+                      - text: "80758"
+                      - generic [ref=e690]: Wray, CO
+                    - cell "$253,100" [ref=e691]
+                    - cell "$818" [ref=e692]
+                    - cell "$58,929" [ref=e693]
+                  - row "80740 $254,200 - $38,056" [ref=e694] [cursor=pointer]:
+                    - cell "80740" [ref=e695]
+                    - cell "$254,200" [ref=e696]
+                    - cell "-" [ref=e697]
+                    - cell "$38,056" [ref=e698]
+                  - row "80731 Haxtun, CO $254,500 $655 $74,375" [ref=e699] [cursor=pointer]:
+                    - cell "80731 Haxtun, CO" [ref=e700]:
+                      - text: "80731"
+                      - generic [ref=e701]: Haxtun, CO
+                    - cell "$254,500" [ref=e702]
+                    - cell "$655" [ref=e703]
+                    - cell "$74,375" [ref=e704]
+                  - row "80818 Genoa, CO $256,400 $947 $56,518" [ref=e705] [cursor=pointer]:
+                    - cell "80818 Genoa, CO" [ref=e706]:
+                      - text: "80818"
+                      - generic [ref=e707]: Genoa, CO
+                    - cell "$256,400" [ref=e708]
+                    - cell "$947" [ref=e709]
+                    - cell "$56,518" [ref=e710]
+                  - row "80754 $258,100 - $82,500" [ref=e711] [cursor=pointer]:
+                    - cell "80754" [ref=e712]
+                    - cell "$258,100" [ref=e713]
+                    - cell "-" [ref=e714]
+                    - cell "$82,500" [ref=e715]
+                  - row "81324 Dove Creek, CO $262,400 $960 $71,630" [ref=e716] [cursor=pointer]:
+                    - cell "81324 Dove Creek, CO" [ref=e717]:
+                      - text: "81324"
+                      - generic [ref=e718]: Dove Creek, CO
+                    - cell "$262,400" [ref=e719]
+                    - cell "$960" [ref=e720]
+                    - cell "$71,630" [ref=e721]
+                  - row "80815 Flagler, CO $262,500 $883 $51,780" [ref=e722] [cursor=pointer]:
+                    - cell "80815 Flagler, CO" [ref=e723]:
+                      - text: "80815"
+                      - generic [ref=e724]: Flagler, CO
+                    - cell "$262,500" [ref=e725]
+                    - cell "$883" [ref=e726]
+                    - cell "$51,780" [ref=e727]
+                  - row "81082 El Moro, CO $265,200 $946 $58,589" [ref=e728] [cursor=pointer]:
+                    - cell "81082 El Moro, CO" [ref=e729]:
+                      - text: "81082"
+                      - generic [ref=e730]: El Moro, CO
+                    - cell "$265,200" [ref=e731]
+                    - cell "$946" [ref=e732]
+                    - cell "$58,589" [ref=e733]
+                  - row "80801 $266,100 - $22,813" [ref=e734] [cursor=pointer]:
+                    - cell "80801" [ref=e735]
+                    - cell "$266,100" [ref=e736]
+                    - cell "-" [ref=e737]
+                    - cell "$22,813" [ref=e738]
+                  - row "80755 Vernon, CO $266,400 - $98,883" [ref=e739] [cursor=pointer]:
+                    - cell "80755 Vernon, CO" [ref=e740]:
+                      - text: "80755"
+                      - generic [ref=e741]: Vernon, CO
+                    - cell "$266,400" [ref=e742]
+                    - cell "-" [ref=e743]
+                    - cell "$98,883" [ref=e744]
+                  - row "81434 Somerset, CO $270,100 - $143,074" [ref=e745] [cursor=pointer]:
+                    - cell "81434 Somerset, CO" [ref=e746]:
+                      - text: "81434"
+                      - generic [ref=e747]: Somerset, CO
+                    - cell "$270,100" [ref=e748]
+                    - cell "-" [ref=e749]
+                    - cell "$143,074" [ref=e750]
+                  - row "80757 $275,000 $525 $53,438" [ref=e751] [cursor=pointer]:
+                    - cell "80757" [ref=e752]
+                    - cell "$275,000" [ref=e753]
+                    - cell "$525" [ref=e754]
+                    - cell "$53,438" [ref=e755]
+                  - row "81146 $275,600 $805 $69,556" [ref=e756] [cursor=pointer]:
+                    - cell "81146" [ref=e757]
+                    - cell "$275,600" [ref=e758]
+                    - cell "$805" [ref=e759]
+                    - cell "$69,556" [ref=e760]
+                  - row "80821 Hugo, CO $276,800 $875 $66,071" [ref=e761] [cursor=pointer]:
+                    - cell "80821 Hugo, CO" [ref=e762]:
+                      - text: "80821"
+                      - generic [ref=e763]: Hugo, CO
+                    - cell "$276,800" [ref=e764]
+                    - cell "$875" [ref=e765]
+                    - cell "$66,071" [ref=e766]
+                  - row "80734 Holyoke, CO $278,200 $1,077 $57,891" [ref=e767] [cursor=pointer]:
+                    - cell "80734 Holyoke, CO" [ref=e768]:
+                      - text: "80734"
+                      - generic [ref=e769]: Holyoke, CO
+                    - cell "$278,200" [ref=e770]
+                    - cell "$1,077" [ref=e771]
+                    - cell "$57,891" [ref=e772]
+                  - row "80807 Burlington, CO $278,400 $1,099 $76,583" [ref=e773] [cursor=pointer]:
+                    - cell "80807 Burlington, CO" [ref=e774]:
+                      - text: "80807"
+                      - generic [ref=e775]: Burlington, CO
+                    - cell "$278,400" [ref=e776]
+                    - cell "$1,099" [ref=e777]
+                    - cell "$76,583" [ref=e778]
+              - button "Show 100 more (100 of 478)" [ref=e779]
+    - main "Interactive map" [ref=e780]:
+      - generic [ref=e781]:
+        - generic [ref=e782]:
+          - region "Map" [ref=e783]
+          - generic:
+            - generic [ref=e784]:
+              - button "Zoom in" [ref=e785] [cursor=pointer]
+              - button "Zoom out" [ref=e787] [cursor=pointer]
+            - group [ref=e789]:
+              - generic "Toggle attribution" [ref=e790] [cursor=pointer]
+              - generic [ref=e791]:
+                - link "MapLibre" [ref=e792] [cursor=pointer]:
+                  - /url: https://maplibre.org/
+                - text: "|"
+                - link "OpenFreeMap" [ref=e793] [cursor=pointer]:
+                  - /url: https://openfreemap.org
+                - link "© OpenMapTiles" [ref=e794] [cursor=pointer]:
+                  - /url: https://www.openmaptiles.org/
+                - text: Data from
+                - link "OpenStreetMap" [ref=e795] [cursor=pointer]:
+                  - /url: https://www.openstreetmap.org/copyright
+        - region "Map legend" [ref=e796]:
+          - button "Home price vs your budget" [expanded] [ref=e797]:
+            - generic [ref=e798]: Home price vs your budget
+            - img [ref=e799]
+          - generic [ref=e801]:
+            - generic [ref=e805]:
+              - text: Affordable
+              - generic [ref=e806]: Price within 30% of take-home
+            - generic [ref=e810]:
+              - text: Stretch
+              - generic [ref=e811]: Above budget, within lender max
+            - generic [ref=e815]:
+              - text: Unaffordable
+              - generic [ref=e816]: Above lender max
+            - generic [ref=e821]:
+              - text: No data
+              - generic [ref=e822]: No housing data for this ZIP
+      - navigation "Map location" [ref=e823]:
+        - button "All states" [ref=e824]
+        - generic [ref=e825]: /
+        - generic [ref=e826]: Colorado
+  - contentinfo [ref=e827]:
+    - generic [ref=e828]:
+      - generic [ref=e829]:
+        - paragraph [ref=e830]: Estimates only, not financial, lending or legal advice.
+        - paragraph [ref=e831]: "Data: U.S. Census Bureau ACS 5-year 2020-2024; FHFA HPI 2025"
+      - navigation "Site" [ref=e832]:
+        - link "Metro guides" [ref=e833] [cursor=pointer]:
+          - /url: /metro
+        - link "Methodology" [ref=e834] [cursor=pointer]:
+          - /url: /methodology
+        - link "Sources" [ref=e835] [cursor=pointer]:
+          - /url: /sources
+        - link "About" [ref=e836] [cursor=pointer]:
+          - /url: /about
+        - link "Privacy" [ref=e837] [cursor=pointer]:
+          - /url: /privacy
+        - link "Terms" [ref=e838] [cursor=pointer]:
+          - /url: /terms
+```

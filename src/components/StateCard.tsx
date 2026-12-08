@@ -8,19 +8,13 @@ interface StateCardProps {
   tenure: Tenure
   loadingBoundaries: boolean
   boundaryError: string | null
-  onBack: () => void
 }
 
-export default function StateCard({ name, counts, tenure, loadingBoundaries, boundaryError, onBack }: StateCardProps) {
+export default function StateCard({ name, counts, tenure, loadingBoundaries, boundaryError }: StateCardProps) {
   const dataKind = tenure === 'rent' ? 'rent' : 'home value'
   return (
     <div className="space-y-1.5 rounded-lg border border-blue-200 bg-blue-50 p-3" data-testid="state-card">
-      <div className="flex items-center justify-between">
-        <div className="text-sm font-semibold text-gray-900">{name}</div>
-        <button type="button" onClick={onBack} className="text-xs font-medium text-blue-700 hover:text-blue-900">
-          &larr; All states
-        </button>
-      </div>
+      <div className="text-sm font-semibold text-gray-900">{name}</div>
       {counts && counts.withData > 0 && (
         <div className="text-xs text-gray-600">
           {formatNumber(counts.affordable)} affordable + {formatNumber(counts.stretch)} stretch of {formatNumber(counts.withData)} ZIPs with {dataKind} data

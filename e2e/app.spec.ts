@@ -20,7 +20,7 @@ test.describe('App loads and renders', () => {
   test('shows header and search controls', async ({ page }) => {
     await page.goto('/')
     await expect(page.locator('h1')).toHaveText('AffordZip')
-    await expect(page.getByText('Find where your income can buy a home')).toBeVisible()
+    await expect(page.getByText('Enter your income to see which ZIPs fit your budget.')).toBeVisible()
     await expect(page.getByLabel(/Work ZIP code/)).toBeVisible()
     await expect(page.getByRole('button', { name: 'Search by Income' })).toBeVisible()
   })
@@ -160,7 +160,7 @@ test.describe('Affordability form and take-home pay', () => {
 
   test('a lower comfort percentage cannot raise the affordable count', async ({ page }) => {
     await page.goto('/?inc=150000&view=state&state=CO')
-    const card = page.getByText('Affordable ZIPs').locator('..')
+    const card = page.getByText('Affordable ZIPs', { exact: true }).locator('..')
     await expect(card).toBeVisible({ timeout: 20000 })
     const count = async () => Number(((await card.locator('.text-lg').textContent()) ?? '').split('/')[0])
     const before = await count()
@@ -185,26 +185,30 @@ test.describe('Housing data table', () => {
   })
 })
 
-test.describe('Mobile hamburger menu', () => {
-  test('hamburger button shows and toggles sidebar on mobile', async ({ page }) => {
+test.describe('Mobile filters sheet', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.setViewportSize({ width: 375, height: 667 })
-    await page.goto('/')
-    const hamburger = page.getByRole('button', { name: 'Open menu' })
-    await expect(hamburger).toBeVisible()
-    await hamburger.click()
-    await expect(page.getByRole('button', { name: 'Close menu' })).toBeVisible()
-    const backdrop = page.locator('[aria-hidden="true"].fixed')
-    await expect(backdrop).toBeVisible()
-    await backdrop.click({ position: { x: 360, y: 600 } })
-    await expect(page.getByRole('button', { name: 'Open menu' })).toBeVisible()
   })
 
-  test('sidebar closes after income search on mobile', async ({ page }) => {
-    await page.setViewportSize({ width: 375, height: 667 })
+  const sheet = (page: Page) => page.getByRole('complementary', { name: 'Search and filters' })
+
+  test('shows a title bar and opens and closes the bottom sheet', async ({ page }) => {
     await page.goto('/')
-    await page.getByRole('button', { name: 'Open menu' }).click()
+    await expect(page.getByText('AffordZip', { exact: true }).first()).toBeVisible()
+    await expect(sheet(page)).not.toBeInViewport()
+    await page.getByRole('button', { name: 'Open filters' }).click()
+    await expect(sheet(page)).toBeInViewport()
+    await expect(page.getByLabel('Annual Income')).toBeVisible()
+    await page.mouse.click(187, 40)
+    await expect(sheet(page)).not.toBeInViewport()
+  })
+
+  test('the sheet closes after an income search and the map shows the states', async ({ page }) => {
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Open filters' }).click()
     await page.getByRole('button', { name: 'Search by Income' }).click()
-    await expect(page.getByRole('button', { name: 'Open menu' })).toBeVisible({ timeout: 20000 })
+    await expect(sheet(page)).not.toBeInViewport()
     await expect(map(page)).toHaveAttribute('data-view', 'choropleth', { timeout: 20000 })
   })
 })
@@ -259,7 +263,8 @@ test.describe('Work ZIP and commute filter', () => {
     await setWorkZip(page, '10001')
     await expect(page.getByTestId('commute-message')).toContainText('Commute times are not available for work ZIP 10001 yet', { timeout: 20000 })
     await expect(page.getByTestId('commute-count')).toHaveCount(0)
-    await expect(map(page)).toHaveAttribute('data-view', 'choropleth')
+    await expect(map(page)).toHaveAttribute('data-view', 'zip-polygons', { timeout: 20000 })
+    await expect(page.getByText('New York Housing Data')).toBeVisible()
   })
 
   test('work ZIP defaults the state of residence', async ({ page }) => {

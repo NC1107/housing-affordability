@@ -1,0 +1,201 @@
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { describeCommuteLookup, lookupCommuteTimes, type CommuteLookup } from '../../services/commute'
+import { computeStanding, markOnboardingDone } from '../../services/onboarding'
+import type { AffordabilityInputs, HousingDataEntry } from '../../types'
+import { HousingStep, IncomeStep, StandingStep, WorkStep } from './steps'
+import { useModalDialog } from './useModalDialog'
+
+export { shouldShowOnboarding } from '../../services/onboarding'
+
+export type OnboardingAction = 'map' | 'search' | 'compare'
+
+export interface OnboardingResult {
+  inputs: AffordabilityInputs
+  /** Null when the visitor chose to show everywhere. */
+  workZip: string | null
+  commuteMinutes: number
+}
+
+export interface OnboardingProps {
+  /** Starting values. The dialog keeps its own copy and reports every committed change through onApply. */
+  inputs: AffordabilityInputs
+  /** Every ZIP with housing data; scores the "where you stand" step. May be empty while data loads. */
+  entries: readonly HousingDataEntry[]
+  /** Starting work ZIP, or null. */
+  workZip: string | null
+  /** Starting longest drive, in minutes. */
+  commuteMinutes: number
+  /** Called with just the fields that changed, as soon as each is committed, so the app behind can follow live. */
+  onApply: (patch: Partial<AffordabilityInputs>) => void
+  /** Called when the work ZIP or drive time changes; they are not affordability inputs. */
+  onWorkChange?: (work: { zip: string | null; minutes: number }) => void
+  /** Called once from the last step. The finished flag is already stored. */
+  onFinish: (action: OnboardingAction, result: OnboardingResult) => void
+  /** Called on Skip or Esc from any step. The finished flag is already stored. */
+  onSkip: (result: OnboardingResult) => void
+  /** Where the finished flag is stored; defaults to localStorage, and null disables storing. */
+  storage?: Pick<Storage, 'setItem'> | null
+  /** Replaceable so tests and previews need no network. */
+  loadCommute?: (zip: string) => Promise<CommuteLookup>
+}
+
+const STEPS = [
+  { title: 'Your income' },
+  { title: 'Rent or buy' },
+  { title: 'Where do you work?' },
+  { title: 'Where you stand' },
+] as const
+
+const BUTTON = 'inline-flex min-h-10 items-center justify-center rounded-lg px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11'
+const PRIMARY = `${BUTTON} bg-blue-600 text-on-accent hover:bg-accent-hover active:bg-accent-active`
+const SECONDARY = `${BUTTON} border border-gray-300 bg-white text-gray-800 hover:bg-gray-50`
+
+function defaultStorage(): Pick<Storage, 'setItem'> | null {
+  try {
+    return window.localStorage
+  } catch {
+    return null
+  }
+}
+
+export default function Onboarding({
+  inputs: initialInputs,
+  entries,
+  workZip: initialWorkZip,
+  commuteMinutes: initialMinutes,
+  onApply,
+  onWorkChange,
+  onFinish,
+  onSkip,
+  storage,
+  loadCommute = lookupCommuteTimes,
+}: OnboardingProps) {
+  const [step, setStep] = useState(0)
+  const [inputs, setInputs] = useState(initialInputs)
+  const [workZip, setWorkZip] = useState(initialWorkZip)
+  const [minutes, setMinutes] = useState(initialMinutes)
+  const [lookup, setLookup] = useState<{ zip: string; result: CommuteLookup } | null>(null)
+  const [incomeMissing, setIncomeMissing] = useState(false)
+  const overlayRef = useRef<HTMLDivElement>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const headingId = useId()
+
+  const result = (): OnboardingResult => ({ inputs, workZip, commuteMinutes: minutes })
+  const close = (finish: () => void) => {
+    markOnboardingDone(storage === undefined ? defaultStorage() : storage)
+    finish()
+  }
+  const skip = () => close(() => onSkip(result()))
+  const { onKeyDown } = useModalDialog(dialogRef, overlayRef, skip)
+
+  function patch(change: Partial<AffordabilityInputs>) {
+    setInputs((current) => ({ ...current, ...change }))
+    if ('annualIncome' in change && change.annualIncome) setIncomeMissing(false)
+    onApply(change)
+  }
+
+  useEffect(() => {
+    if (!workZip) return
+    let cancelled = false
+    void loadCommute(workZip).then((found) => {
+      if (!cancelled) setLookup({ zip: workZip, result: found })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [workZip, loadCommute])
+
+  useEffect(() => {
+    const first = bodyRef.current?.querySelector<HTMLElement>('[data-autofocus], input:not([type=range]), select')
+    ;(step === STEPS.length - 1 || !first ? headingRef.current : first)?.focus()
+  }, [step])
+
+  const commute = workZip && lookup?.zip === workZip ? lookup.result : null
+  const loadingCommute = workZip !== null && commute === null
+  const commuteTimes = commute?.status === 'ready' ? commute.times : null
+  const standing = useMemo(
+    () => (step === STEPS.length - 1 ? computeStanding(inputs, entries, { commuteTimes, maxMinutes: minutes }) : null),
+    [step, inputs, entries, commuteTimes, minutes],
+  )
+
+  function changeWork(zip: string | null, nextMinutes = minutes) {
+    setWorkZip(zip)
+    setMinutes(nextMinutes)
+    onWorkChange?.({ zip, minutes: nextMinutes })
+  }
+
+  function next() {
+    if (step === 0 && !inputs.annualIncome) {
+      setIncomeMissing(true)
+      bodyRef.current?.querySelector<HTMLElement>('input')?.focus()
+      return
+    }
+    setStep(step + 1)
+  }
+
+  const lastStep = step === STEPS.length - 1
+  const progress = `Step ${step + 1} of ${STEPS.length}`
+  const commuteNote = workZip && commute && commute.status !== 'ready' ? describeCommuteLookup(commute, workZip) : null
+
+  const dialog = (
+    <div ref={overlayRef} className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center sm:p-4">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={headingId}
+        tabIndex={-1}
+        onKeyDown={onKeyDown}
+        className="flex max-h-dvh w-full max-w-xl flex-col overflow-hidden border border-gray-200 bg-white text-gray-900 shadow-2xl sm:rounded-2xl"
+      >
+        <header className="flex items-center justify-between gap-3 border-b border-gray-200 px-4 py-3 sm:px-6">
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-gray-700">{progress}</p>
+            <div aria-hidden="true" className="mt-1 flex gap-1">
+              {STEPS.map((s, i) => <span key={s.title} className={`h-1 w-8 rounded-full ${i <= step ? 'bg-blue-600' : 'bg-gray-200'}`} />)}
+            </div>
+          </div>
+          <button type="button" onClick={skip} className={`${SECONDARY} !min-h-9 pointer-coarse:!min-h-11`}>Skip</button>
+        </header>
+        <p role="status" className="sr-only">{`${progress}: ${STEPS[step].title}`}</p>
+
+        <div ref={bodyRef} className="overflow-y-auto px-4 py-4 sm:px-6">
+          <h2 id={headingId} ref={headingRef} tabIndex={-1} className="mb-4 text-xl font-semibold text-gray-900 focus:outline-none">{STEPS[step].title}</h2>
+          {step === 0 && <IncomeStep inputs={inputs} onPatch={patch} incomeMissing={incomeMissing} />}
+          {step === 1 && <HousingStep inputs={inputs} onPatch={patch} />}
+          {step === 2 && (
+            <WorkStep
+              workZip={workZip}
+              minutes={minutes}
+              onZip={(zip) => changeWork(zip)}
+              onMinutes={(m) => changeWork(workZip, m)}
+              status={commuteNote ? <p role="status" className="text-xs text-gray-700">{commuteNote}</p> : null}
+            />
+          )}
+          {lastStep && <StandingStep standing={standing} inputs={inputs} workZip={workZip} minutes={minutes} loading={loadingCommute} note={commuteNote} />}
+        </div>
+
+        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-200 px-4 py-3 sm:px-6">
+          {step > 0 ? <button type="button" onClick={() => setStep(step - 1)} className={SECONDARY}>Back</button> : <span />}
+          {step === 2 && (
+            <button type="button" onClick={() => { changeWork(null); setStep(3) }} className={SECONDARY}>Skip, show everywhere</button>
+          )}
+          {!lastStep && <button type="button" onClick={next} className={PRIMARY}>Continue</button>}
+          {lastStep && (
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+              <button type="button" onClick={() => close(() => onFinish('map', result()))} className={PRIMARY}>See the map</button>
+              <button type="button" onClick={() => close(() => onFinish('search', result()))} className={SECONDARY}>Search homes</button>
+              <button type="button" onClick={() => close(() => onFinish('compare', result()))} className={SECONDARY}>Compare areas</button>
+            </div>
+          )}
+        </footer>
+      </div>
+    </div>
+  )
+
+  // Server rendering has no body to portal into; mount this component on the client only.
+  return typeof document === 'undefined' ? null : createPortal(dialog, document.body)
+}

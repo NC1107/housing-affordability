@@ -114,7 +114,7 @@ export default function SearchHomes({ zip, comfortablePrice = null }: SearchHome
         ))}
       </ul>
       <p className="!mb-0 !mt-2 text-xs text-gray-600">
-        Opens each site in a new tab with these filters. Not affiliated with Zillow, Redfin or Realtor.com.
+        Opens each site in a new tab. Redfin and Realtor.com get these filters; Zillow opens the ZIP. Not affiliated with Zillow, Redfin or Realtor.com.
       </p>
     </section>
   )

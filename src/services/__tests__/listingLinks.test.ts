@@ -3,11 +3,6 @@ import { buildListingUrl, buildZipOnlyUrl, defaultMaxPrice, isValidZip, type Hom
 
 const base: HomeSearchFilters = { zip: '80202', homeType: 'any', minBeds: null, minBaths: null, maxPrice: null }
 
-function zillowState(url: string) {
-  const raw = new URL(url).searchParams.get('searchQueryState')
-  return raw ? JSON.parse(raw) : null
-}
-
 describe('ZIP-only fallback', () => {
   it('builds a plain search for each site', () => {
     expect(buildZipOnlyUrl('zillow', '80202')).toBe('https://www.zillow.com/homes/80202_rb/')
@@ -65,29 +60,11 @@ describe('Realtor.com', () => {
 })
 
 describe('Zillow', () => {
-  it('carries price, beds and baths in searchQueryState', () => {
-    const url = buildListingUrl('zillow', { zip: '80202', homeType: 'any', minBeds: 3, minBaths: 2, maxPrice: 500_000 })
-    expect(url.startsWith('https://www.zillow.com/homes/80202_rb/?searchQueryState=')).toBe(true)
-    expect(zillowState(url)).toEqual({
-      usersSearchTerm: '80202',
-      filterState: { price: { max: 500_000 }, beds: { min: 3 }, baths: { min: 2 } },
-    })
-  })
-
-  it('selects a home type by switching the others off', () => {
-    const house = zillowState(buildListingUrl('zillow', { ...base, homeType: 'house' })).filterState
-    expect(house.sf).toBeUndefined()
-    expect(house.tow).toEqual({ value: false })
-    expect(house.con).toEqual({ value: false })
-    const condo = zillowState(buildListingUrl('zillow', { ...base, homeType: 'condo' })).filterState
-    expect(condo.con).toBeUndefined()
-    expect(condo.sf).toEqual({ value: false })
-    const town = zillowState(buildListingUrl('zillow', { ...base, homeType: 'townhome' })).filterState
-    expect(town.tow).toBeUndefined()
-    expect(town.sf).toEqual({ value: false })
+  it('opens the ZIP alone even with filters, because filtered URLs lose the ZIP', () => {
+    const url = buildListingUrl('zillow', { zip: '80202', homeType: 'house', minBeds: 3, minBaths: 2, maxPrice: 500_000 })
+    expect(url).toBe('https://www.zillow.com/homes/80202_rb/')
   })
 })
-
 describe('filter cleaning', () => {
   it('rounds the price to the nearest thousand and ignores junk numbers', () => {
     expect(buildListingUrl('realtor', { ...base, maxPrice: 487_320 })).toContain('price-na-487000')

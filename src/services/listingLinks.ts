@@ -79,7 +79,8 @@ export function buildListingUrl(site: ListingSite, filters: HomeSearchFilters): 
   const f = clean(filters)
   switch (site) {
     case 'zillow':
-      return zillowUrl(f)
+      // A filtered Zillow URL needs Zillow's private region id to keep the ZIP, so without it Zillow searches the visitor's location instead.
+      return buildZipOnlyUrl('zillow', f.zip)
     case 'redfin':
       return redfinUrl(f)
     case 'realtor':
@@ -89,28 +90,6 @@ export function buildListingUrl(site: ListingSite, filters: HomeSearchFilters): 
 
 function assertZip(zip: string): void {
   if (!isValidZip(zip)) throw new Error(`Invalid ZIP: ${zip}`)
-}
-
-// Zillow keeps filters as JSON in searchQueryState. Property types are on by default, so a type is chosen by switching the others off.
-const ZILLOW_TYPE_KEYS = ['sf', 'tow', 'con', 'apa', 'apco', 'mf', 'land', 'manu'] as const
-const ZILLOW_KEPT_TYPES: Record<Exclude<HomeType, 'any'>, readonly string[]> = {
-  house: ['sf'],
-  townhome: ['tow'],
-  condo: ['con'],
-}
-
-function zillowUrl(f: CleanFilters): string {
-  const filterState: Record<string, unknown> = {}
-  if (f.maxPrice > 0) filterState.price = { max: f.maxPrice }
-  if (f.minBeds > 0) filterState.beds = { min: f.minBeds }
-  if (f.minBaths > 0) filterState.baths = { min: f.minBaths }
-  if (f.homeType !== 'any') {
-    const kept = ZILLOW_KEPT_TYPES[f.homeType]
-    for (const key of ZILLOW_TYPE_KEYS) if (!kept.includes(key)) filterState[key] = { value: false }
-  }
-  if (Object.keys(filterState).length === 0) return buildZipOnlyUrl('zillow', f.zip)
-  const state = { usersSearchTerm: f.zip, filterState }
-  return `${buildZipOnlyUrl('zillow', f.zip)}?searchQueryState=${encodeURIComponent(JSON.stringify(state))}`
 }
 
 const REDFIN_TYPES: Record<Exclude<HomeType, 'any'>, string> = {

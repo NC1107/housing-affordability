@@ -31,12 +31,7 @@ test.describe('Home search link-outs', () => {
     const zillow = section.locator('a[data-site="zillow"]')
     await expect(redfin).toHaveAttribute('href', `https://www.redfin.com/zipcode/${zip}/filter/property-type=house,max-price=500k,min-beds=3,min-baths=2`)
     await expect(realtor).toHaveAttribute('href', `https://www.realtor.com/realestateandhomes-search/${zip}/type-single-family-home/beds-3/baths-2/price-na-500000`)
-    const zillowHref = (await zillow.getAttribute('href'))!
-    expect(zillowHref.startsWith(`https://www.zillow.com/homes/${zip}_rb/?searchQueryState=`)).toBe(true)
-    const state = JSON.parse(new URL(zillowHref).searchParams.get('searchQueryState')!)
-    expect(state.filterState.price).toEqual({ max: 500000 })
-    expect(state.filterState.beds).toEqual({ min: 3 })
-    expect(state.filterState.baths).toEqual({ min: 2 })
+    await expect(zillow).toHaveAttribute('href', `https://www.zillow.com/homes/${zip}_rb/`)
 
     for (const link of [zillow, redfin, realtor]) {
       await expect(link).toHaveAttribute('target', '_blank')

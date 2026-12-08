@@ -34,11 +34,13 @@ const FILING_TO_PARAM: Record<FilingStatus, string> = {
   head_of_household: 'hoh',
 }
 
-const PARAM_TO_FILING: Record<string, FilingStatus> = {
-  single: 'single',
-  married: 'married_joint',
-  hoh: 'head_of_household',
-}
+const PARAM_TO_FILING = new Map<string, FilingStatus>([
+  ['single', 'single'],
+  ['married', 'married_joint'],
+  ['hoh', 'head_of_household'],
+])
+
+const STATE_CODES = new Set(Object.keys(STATE_ABBREVIATIONS))
 
 function roundTo(value: number, step: number): number {
   return Math.round(value / step) * step
@@ -56,7 +58,7 @@ function clamp(value: number, min: number, max: number): number {
 
 function parseStateCode(raw: string | null): string | null {
   const code = raw?.toUpperCase() ?? ''
-  return code in STATE_ABBREVIATIONS ? code : null
+  return STATE_CODES.has(code) ? code : null
 }
 
 function parseZip(raw: string | null): string | null {
@@ -80,7 +82,7 @@ export function decodeShareState(search: string, defaults: AffordabilityInputs):
   return {
     income: income !== null && income > 0 ? clamp(roundTo(income, INCOME_STEP), INCOME_STEP, MAX_INCOME) : null,
     filingState: parseStateCode(params.get('fst')),
-    filingStatus: filing ? PARAM_TO_FILING[filing] ?? null : null,
+    filingStatus: filing ? PARAM_TO_FILING.get(filing) ?? null : null,
     tenure: params.get('ten') === 'rent' ? 'rent' : 'buy',
     comfortPct: comfort !== null ? clamp(Math.round(comfort), 10, 50) : defaults.comfortPct,
     downPaymentPct: down !== null ? clamp(Math.round(down), 3, 50) : defaults.downPaymentPct,
@@ -100,22 +102,28 @@ export function encodeShareState(state: ShareState): string {
   if (state.income !== null && state.income > 0) {
     params.set('inc', String(clamp(roundTo(state.income, INCOME_STEP), INCOME_STEP, MAX_INCOME)))
   }
-  if (state.filingState) params.set('fst', state.filingState)
-  if (state.filingStatus) params.set('fil', FILING_TO_PARAM[state.filingStatus])
+  const filingState = parseStateCode(state.filingState)
+  if (filingState) params.set('fst', filingState)
+  if (state.filingStatus && Object.hasOwn(FILING_TO_PARAM, state.filingStatus)) {
+    params.set('fil', FILING_TO_PARAM[state.filingStatus])
+  }
   if (state.tenure === 'rent') params.set('ten', 'rent')
   params.set('cp', String(Math.round(state.comfortPct)))
   params.set('dp', String(Math.round(state.downPaymentPct)))
   params.set('rate', String(Math.round(state.interestRate * 100) / 100))
   params.set('term', String(state.loanTermYears))
   params.set('debt', String(clamp(roundTo(state.monthlyDebts, DEBT_STEP), 0, MAX_DEBTS)))
-  if (state.workZip) {
-    params.set('work', state.workZip)
+  const workZip = parseZip(state.workZip)
+  if (workZip) {
+    params.set('work', workZip)
     params.set('mins', String(clampCommuteMinutes(state.commuteMinutes)))
   }
-  if (state.view) {
+  if (state.view === 'nationwide' || state.view === 'state' || state.view === 'zip') {
     params.set('view', state.view)
-    if (state.state) params.set('state', state.state)
-    if (state.view === 'zip' && state.zip) params.set('zip', state.zip)
+    const stateCode = parseStateCode(state.state)
+    const zip = parseZip(state.zip)
+    if (stateCode) params.set('state', stateCode)
+    if (state.view === 'zip' && zip) params.set('zip', zip)
   }
   return params.toString()
 }

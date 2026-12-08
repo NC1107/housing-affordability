@@ -3,6 +3,8 @@ import { calculateComfortablePrice, getEffectiveMaxPrice } from '../services/mor
 import { getHousingBudget } from '../services/budget'
 import type { TierCounts } from '../services/tiers'
 import { appreciationLabel, showsAppreciation } from '../utils/hpiNote'
+import type { LocalCosts } from '../services/localCosts'
+import { describeDti } from '../services/defaults'
 import { formatCurrency } from '../utils/format'
 import { formatAttribution } from '../data/attribution'
 
@@ -13,6 +15,8 @@ interface HousingSummaryProps {
   counts: TierCounts | null
   context?: 'commute' | 'state' | 'nationwide' | 'none'
   stateName?: string
+  /** Tax and insurance for the area in view, used for the price limits. */
+  local?: LocalCosts
 }
 
 export default function HousingSummary({
@@ -21,7 +25,8 @@ export default function HousingSummary({
   affordability,
   counts,
   context = 'none',
-  stateName
+  stateName,
+  local,
 }: HousingSummaryProps) {
   if (loading) {
     return (
@@ -66,22 +71,22 @@ export default function HousingSummary({
         highlight: 'border-blue-300 bg-blue-50',
       })
       cards.push({
-        label: 'Max Rent',
+        label: `Lender max (${describeDti(affordability)})`,
         value: `${formatCurrency(budget.lenderMaxMonthly)}/mo`,
-        sub: `${affordability.frontDtiPct}/${affordability.backDtiPct} DTI on gross`,
+        sub: `${describeDti(affordability)} on gross`,
         highlight: 'border-blue-300 bg-blue-50',
       })
     } else {
       cards.push({
         label: 'Comfortable Price',
-        value: formatCurrency(calculateComfortablePrice(affordability)),
+        value: formatCurrency(calculateComfortablePrice(affordability, local)),
         sub: `${affordability.comfortPct}% of take-home pay`,
         highlight: 'border-blue-300 bg-blue-50',
       })
       cards.push({
-        label: 'Max Home Price',
-        value: formatCurrency(getEffectiveMaxPrice(affordability)),
-        sub: `lender max, ${affordability.frontDtiPct}/${affordability.backDtiPct} DTI`,
+        label: `Lender max (${describeDti(affordability)})`,
+        value: formatCurrency(getEffectiveMaxPrice(affordability, local)),
+        sub: affordability.cashForDownPayment === null ? 'price a lender would approve' : 'limited by your cash if lower',
         highlight: 'border-blue-300 bg-blue-50',
       })
     }

@@ -44,6 +44,8 @@ interface FullTableProps<R> {
   csvName: string
   onRowActivate?: (row: R) => void
   noun: string
+  /** Rows that stay at the top whatever the sort and filters, such as the visitor's current ZIP. */
+  pinned?: (row: R) => boolean
 }
 
 type SortDir = 'asc' | 'desc'
@@ -103,6 +105,7 @@ export default function FullTable<R>({
   csvName,
   onRowActivate,
   noun,
+  pinned,
 }: FullTableProps<R>) {
   const [sortKey, setSortKey] = useState(defaultSort.key)
   const [sortDir, setSortDir] = useState<SortDir>(defaultSort.dir)
@@ -112,14 +115,16 @@ export default function FullTable<R>({
   const searchId = useId()
 
   const filtered = useMemo(
-    () => rows.filter((row) => (tierFilter === 'all' || tierOf?.(row) === tierFilter) && matches(row, query)),
-    [rows, tierFilter, tierOf, matches, query],
+    () => rows.filter((row) => pinned?.(row) || ((tierFilter === 'all' || tierOf?.(row) === tierFilter) && matches(row, query))),
+    [rows, tierFilter, tierOf, matches, query, pinned],
   )
 
   const sorted = useMemo(() => {
     const column = columns.find((c) => c.key === sortKey) ?? columns[0]
-    return [...filtered].sort((a, b) => compare(column.sort(a), column.sort(b), sortDir))
-  }, [filtered, columns, sortKey, sortDir])
+    return [...filtered].sort(
+      (a, b) => Number(pinned?.(b) ?? false) - Number(pinned?.(a) ?? false) || compare(column.sort(a), column.sort(b), sortDir),
+    )
+  }, [filtered, columns, sortKey, sortDir, pinned])
 
   useEffect(() => setLimit(PAGE_SIZE), [rows, sortKey, sortDir, query, tierFilter])
 

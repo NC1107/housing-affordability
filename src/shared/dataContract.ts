@@ -18,12 +18,70 @@ export interface DataSource {
   license: string
 }
 
+/**
+ * Per-ZIP data quality bits. The low-precision bits mean the ACS margin of error exceeds
+ * MAX_MARGIN_SHARE of the estimate; the top-coded bits mean the survey only reports "or more".
+ */
+export const QUALITY = {
+  LOW_VALUE_PRECISION: 1,
+  LOW_RENT_PRECISION: 2,
+  TINY_POPULATION: 4,
+  VALUE_TOP_CODED: 8,
+  RENT_TOP_CODED: 16,
+} as const
+
+export const MAX_MARGIN_SHARE = 0.3
+export const MIN_POPULATION = 500
+
+/** ACS reports home values at or above this as "$2,000,000+" and rents at or above this as "$3,500+". */
+export const TOP_CODED_HOME_VALUE = 2_000_001
+export const TOP_CODED_RENT = 3_501
+
+/** Top-coded figures are stored as the stated lower bound, so "$3,500+" is exactly what the data holds. */
+export const TOP_CODED_HOME_VALUE_SHOWN = 2_000_000
+export const TOP_CODED_RENT_SHOWN = 3_500
+
+export type QualityKind = 'value' | 'rent'
+
+/** False for ZIPs whose figure of the given kind is too uncertain to name as a cheapest or best pick. */
+export function isReliable(quality: number | undefined, kind: QualityKind): boolean {
+  const bits = QUALITY.TINY_POPULATION | (kind === 'value' ? QUALITY.LOW_VALUE_PRECISION : QUALITY.LOW_RENT_PRECISION)
+  return ((quality ?? 0) & bits) === 0
+}
+
+export function isTopCoded(quality: number | undefined, kind: QualityKind): boolean {
+  return ((quality ?? 0) & (kind === 'value' ? QUALITY.VALUE_TOP_CODED : QUALITY.RENT_TOP_CODED)) !== 0
+}
+
+/** State and national local-cost tables shipped with the data, so ZIPs without a county rate still get a local figure. */
+export interface LocalCostTables {
+  /** Typical annual homeowners (HO-3) premium by state, dollars. */
+  stateInsurance: Record<string, number>
+  /** Effective property tax rate by state, percent of home value (ACS B25103 / B25077). */
+  stateTaxRate: Record<string, number>
+  nationalInsurance: number
+  nationalTaxRate: number
+  insuranceSource: DataSource & { year: number }
+}
+
+export type CpiRegion = 'Northeast' | 'Midwest' | 'South' | 'West'
+
+/** How rents were brought forward: rent x (rent CPI latest / rent CPI midpoint) / (all-items CPI end / all-items CPI midpoint). */
+export interface RentAdjustment {
+  fromYear: number
+  toYear: number
+  factorByRegion: Record<CpiRegion, number>
+  nationalFactor: number
+}
+
 export interface DataMeta {
   acsVintage: number | null
   acsMidpointYear?: number | null
   hpiYear: number | null
   fetchedAt: string | null
   sources: DataSource[]
+  localCosts?: LocalCostTables
+  rentAdjustment?: RentAdjustment
 }
 
 /** One ZIP in the decoded housing data. Optional fields are absent, never null, when unknown. */
@@ -38,6 +96,10 @@ export interface HousingRecord {
   medianHouseholdIncome?: number
   appreciation5yr?: number
   hpiLevel?: HpiLevel
+  /** County effective property tax rate in percent, falling back to the state's when the county has none. */
+  propertyTaxRate?: number
+  /** Sum of QUALITY bits; absent means none. */
+  quality?: number
 }
 
 /** Work ZIP -> (home ZIP -> free-flow driving minutes). */

@@ -2,7 +2,7 @@ import { useCallback, useMemo } from 'react'
 import { buildZipRows, matchesZipFilter, type ZipRow } from '../services/zipRows'
 import type { AffordabilityInputs, AffordabilityTier, HousingDataEntry, StateAffordability, Tenure } from '../types'
 import { useResolvedTheme } from '../theme/useTheme'
-import { formatCurrency } from '../utils/format'
+import { formatBounded, formatCurrency } from '../utils/format'
 import { appreciationLabel } from '../utils/hpiNote'
 import { MAP_PALETTES } from '../utils/mapPalette'
 import FullTable, { TIER_OPTIONS, tierRank, type Column } from './FullTable'
@@ -29,7 +29,13 @@ function TierBadge({ tier }: { tier: AffordabilityTier }) {
 
 function zipColumns(opts: { tenure: Tenure; showDrive: boolean; showIncome: boolean; showTrend: boolean }): Column<ZipRow>[] {
   const columns: Column<ZipRow>[] = [
-    { key: 'zip', label: 'ZIP', sticky: true, sort: (r) => r.zip, csv: (r) => r.zip, cell: (r) => <span className="font-mono text-gray-900">{r.zip}</span> },
+    { key: 'zip', label: 'ZIP', sticky: true, sort: (r) => r.zip, csv: (r) => r.zip, cell: (r) => (
+        <span className="font-mono text-gray-900">
+          {r.zip}
+          {r.pinned && <span className="ml-2 rounded bg-blue-100 px-1.5 py-0.5 font-sans text-xs text-blue-800">Your ZIP</span>}
+          {r.lowConfidence && <span className="ml-2 font-sans text-xs text-gray-500" title="The survey margin of error is large for this ZIP">low confidence</span>}
+        </span>
+      ) },
     { key: 'city', label: 'City', sort: (r) => r.city.toLowerCase() || null, csv: (r) => r.city, cell: (r) => r.city || NONE },
     { key: 'state', label: 'State', sort: (r) => r.state || null, csv: (r) => r.state, cell: (r) => r.state || NONE },
     {
@@ -47,7 +53,7 @@ function zipColumns(opts: { tenure: Tenure; showDrive: boolean; showIncome: bool
       align: 'right',
       sort: (r) => r.medianHomeValue,
       csv: (r) => r.medianHomeValue,
-      cell: (r) => money(r.medianHomeValue),
+      cell: (r) => formatBounded(r.medianHomeValue, r.homeValueTopCoded, NONE),
     },
     {
       key: 'payment',
@@ -75,7 +81,7 @@ function zipColumns(opts: { tenure: Tenure; showDrive: boolean; showIncome: bool
       align: 'right',
       sort: (r) => r.medianRent,
       csv: (r) => r.medianRent,
-      cell: (r) => money(r.medianRent),
+      cell: (r) => formatBounded(r.medianRent, r.rentTopCoded, NONE),
     },
     {
       key: 'rentPct',
@@ -115,7 +121,7 @@ function zipColumns(opts: { tenure: Tenure; showDrive: boolean; showIncome: bool
     columns.push({
       key: 'drive',
       label: 'Drive',
-      title: 'Free-flow driving time to your work ZIP, without traffic',
+      title: 'Estimated drive time to your work ZIP from OpenStreetMap routing, without traffic',
       csvLabel: 'Drive minutes',
       align: 'right',
       sort: (r) => r.driveMinutes,
@@ -133,13 +139,15 @@ interface ZipFullTableProps {
   commuteTimes: Record<string, number> | null
   onZipClick: (lat: number, lon: number, zip: string) => void
   onPick: () => void
+  pinnedZip: string | null
 }
 
+const pinnedRow = (row: ZipRow) => row.pinned
 const tierOf = (row: ZipRow) => row.tier
 const rowKey = (row: ZipRow) => row.zip
 
-export function ZipFullTable({ entries, tierByZip, affordability, commuteTimes, onZipClick, onPick }: ZipFullTableProps) {
-  const rows = useMemo(() => buildZipRows(entries, tierByZip, affordability, commuteTimes), [entries, tierByZip, affordability, commuteTimes])
+export function ZipFullTable({ entries, tierByZip, affordability, commuteTimes, onZipClick, onPick, pinnedZip }: ZipFullTableProps) {
+  const rows = useMemo(() => buildZipRows(entries, tierByZip, affordability, commuteTimes, pinnedZip), [entries, tierByZip, affordability, commuteTimes, pinnedZip])
   const tenure = affordability.tenure
   const columns = useMemo(
     () =>
@@ -171,6 +179,7 @@ export function ZipFullTable({ entries, tierByZip, affordability, commuteTimes, 
       defaultSort={{ key: tenure === 'rent' ? 'rent' : 'value', dir: 'asc' }}
       csvName="affordzip-zips.csv"
       onRowActivate={activate}
+      pinned={pinnedRow}
       noun={rows.length === 1 ? 'ZIP' : 'ZIPs'}
     />
   )

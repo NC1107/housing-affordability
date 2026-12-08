@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { readHousingData } from './housingFile'
+import { resolveLocalCosts } from '../services/localCosts'
 import { STATE_CODES, type StateCode } from '../services/tax'
 import { DEFAULT_COMMUTE_MINUTES } from '../services/commute'
+import { DEFAULT_AFFORDABILITY } from '../services/defaults'
 import { encodeShareState } from '../utils/urlState'
 import { METRO_DEFAULTS, median, nearestMetros, summarizeMetro, type MetroSummary, type MetroZip } from '../services/metro'
 
@@ -61,7 +63,8 @@ export function loadMetroPages(): MetroPage[] {
   if (cache) return cache
 
   const metros = readBuildJson<MetroFileEntry[]>('metros.json')
-  const housing = new Map(readHousingData().records.map((record) => [record.zip, record]))
+  const { meta, records } = readHousingData()
+  const housing = new Map(records.map((record) => [record.zip, record]))
 
   const found = TOP_METRO_CBSA_CODES.map((code) => {
     const metro = metros.find((m) => m.cbsaCode === code)
@@ -70,7 +73,14 @@ export function loadMetroPages(): MetroPage[] {
       const record = housing.get(zip)
       return record && (record.medianHomeValue !== null || record.medianRent !== null) ? [record] : []
     })
-    const zips: MetroZip[] = withValues.map(({ zip, name, medianHomeValue, medianRent }) => ({ zip, name, medianHomeValue, medianRent }))
+    const zips: MetroZip[] = withValues.map((record) => ({
+      zip: record.zip,
+      name: record.name,
+      medianHomeValue: record.medianHomeValue,
+      medianRent: record.medianRent,
+      quality: record.quality,
+      ...resolveLocalCosts(record, meta.localCosts),
+    }))
     const lons = withValues.map((record) => record.lon)
     const lats = withValues.map((record) => record.lat)
     return { metro, zips, lat: median(lats) ?? 0, lon: median(lons) ?? 0 }
@@ -111,10 +121,16 @@ export function toolHref(page: Pick<MetroPage, 'state'>, income: number): string
     filingStatus: 'single',
     tenure: 'buy',
     comfortPct: METRO_DEFAULTS.comfortPct,
-    downPaymentPct: METRO_DEFAULTS.downPaymentPct,
+    cash: null,
+    assumedDownPct: METRO_DEFAULTS.assumedDownPct,
+    closingCostPct: DEFAULT_AFFORDABILITY.closingCostPct,
     interestRate: METRO_DEFAULTS.interestRate,
     loanTermYears: 30,
     monthlyDebts: 0,
+    currentRent: null,
+    frontDtiPct: DEFAULT_AFFORDABILITY.frontDtiPct,
+    backDtiPct: DEFAULT_AFFORDABILITY.backDtiPct,
+    currentZip: null,
     workZip: null,
     commuteMinutes: DEFAULT_COMMUTE_MINUTES,
     view: 'state',

@@ -10,6 +10,8 @@ export interface DownloadOptions {
   /** Covers connecting and reading the whole body. */
   timeoutMs: number
   headers?: Record<string, string>
+  method?: 'GET' | 'POST'
+  body?: string
 }
 
 class NonRetryableError extends Error {}
@@ -32,11 +34,13 @@ async function readCapped(res: Response, maxBytes: number, label: string): Promi
 }
 
 export async function downloadBuffer(url: string, options: DownloadOptions): Promise<Buffer> {
-  const { label, maxBytes, timeoutMs, headers } = options
+  const { label, maxBytes, timeoutMs, headers, method, body } = options
   let lastError: Error | undefined
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
       const res = await fetch(url, {
+        method,
+        body,
         redirect: 'follow',
         headers: { 'User-Agent': USER_AGENT, ...headers },
         signal: AbortSignal.timeout(timeoutMs),

@@ -1,7 +1,7 @@
 import type { AffordabilityInputs, Tenure } from '../types'
 import { DEFAULT_COMMUTE_MINUTES, clampCommuteMinutes } from '../services/commute'
-import type { FilingStatus } from '../services/tax'
-import { STATE_NAMES } from './stateNames'
+import { STATE_CODES, type FilingStatus } from '../services/tax'
+import { formatCurrency } from './format'
 
 export type ShareView = 'nationwide' | 'state' | 'zip'
 
@@ -11,10 +11,17 @@ export interface ShareState {
   filingStatus: FilingStatus | null
   tenure: Tenure
   comfortPct: number
-  downPaymentPct: number
+  cash: number | null
+  /** Assumed down payment share, used only while no cash is given. */
+  assumedDownPct: number
+  closingCostPct: number
   interestRate: number
   loanTermYears: 15 | 30
   monthlyDebts: number
+  currentRent: number | null
+  frontDtiPct: number | null
+  backDtiPct: number
+  currentZip: string | null
   workZip: string | null
   commuteMinutes: number
   view: ShareView | null
@@ -22,11 +29,15 @@ export interface ShareState {
   zip: string | null
 }
 
-export const INCOME_STEP = 5000
+export const INCOME_STEP = 1000
+export const CASH_STEP = 1000
+export const RENT_STEP = 50
 export const DEBT_STEP = 50
 
 const MAX_INCOME = 2_000_000
 const MAX_DEBTS = 50_000
+const MAX_CASH = 50_000_000
+const MAX_RENT = 50_000
 
 const FILING_TO_PARAM: Record<FilingStatus, string> = {
   single: 'single',
@@ -40,7 +51,9 @@ const PARAM_TO_FILING = new Map<string, FilingStatus>([
   ['hoh', 'head_of_household'],
 ])
 
-const STATE_CODES = new Set(Object.keys(STATE_NAMES))
+/** Residence tax is modeled only for states in the tax rules, so anything else (Puerto Rico included) is ignored. */
+const TAXED_STATES = new Set<string>(STATE_CODES)
+const MAP_STATES = new Set<string>([...STATE_CODES, 'PR'])
 
 function roundTo(value: number, step: number): number {
   return Math.round(value / step) * step
@@ -56,9 +69,9 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
 }
 
-function parseStateCode(raw: string | null): string | null {
+function parseStateCode(raw: string | null, allowed: ReadonlySet<string> = TAXED_STATES): string | null {
   const code = raw?.toUpperCase() ?? ''
-  return STATE_CODES.has(code) ? code : null
+  return allowed.has(code) ? code : null
 }
 
 function parseZip(raw: string | null): string | null {
@@ -70,6 +83,11 @@ export function decodeShareState(search: string, defaults: AffordabilityInputs):
 
   const income = parseNumber(params.get('inc'))
   const down = parseNumber(params.get('dp'))
+  const cash = parseNumber(params.get('cash'))
+  const closing = parseNumber(params.get('cc'))
+  const rent = parseNumber(params.get('rent'))
+  const front = parseNumber(params.get('fdti'))
+  const back = parseNumber(params.get('dti'))
   const rate = parseNumber(params.get('rate'))
   const debts = parseNumber(params.get('debt'))
   const term = parseNumber(params.get('term'))
@@ -85,14 +103,20 @@ export function decodeShareState(search: string, defaults: AffordabilityInputs):
     filingStatus: filing ? PARAM_TO_FILING.get(filing) ?? null : null,
     tenure: params.get('ten') === 'rent' ? 'rent' : 'buy',
     comfortPct: comfort !== null ? clamp(Math.round(comfort), 10, 50) : defaults.comfortPct,
-    downPaymentPct: down !== null ? clamp(Math.round(down), 3, 50) : defaults.downPaymentPct,
+    cash: cash !== null && cash > 0 ? clamp(roundTo(cash, CASH_STEP), CASH_STEP, MAX_CASH) : null,
+    assumedDownPct: down !== null ? clamp(Math.round(down), 3, 50) : defaults.assumedDownPct,
+    closingCostPct: closing !== null ? clamp(Math.round(closing * 10) / 10, 0, 10) : defaults.closingCostPct,
     interestRate: rate !== null ? clamp(Math.round(rate * 100) / 100, 0.1, 20) : defaults.interestRate,
     loanTermYears: term === 15 ? 15 : term === 30 ? 30 : defaults.loanTermYears,
     monthlyDebts: debts !== null ? clamp(roundTo(debts, DEBT_STEP), 0, MAX_DEBTS) : defaults.monthlyDebts,
+    currentRent: rent !== null && rent > 0 ? clamp(roundTo(rent, RENT_STEP), RENT_STEP, MAX_RENT) : null,
+    frontDtiPct: front !== null && front > 0 ? clamp(Math.round(front), 10, 50) : defaults.frontDtiPct,
+    backDtiPct: back !== null ? clamp(Math.round(back), 10, 60) : defaults.backDtiPct,
+    currentZip: parseZip(params.get('cur')),
     workZip: parseZip(params.get('work')),
     commuteMinutes: minutes !== null ? clampCommuteMinutes(minutes) : DEFAULT_COMMUTE_MINUTES,
     view: view === 'nationwide' || view === 'state' || view === 'zip' ? view : null,
-    state: parseStateCode(params.get('state')),
+    state: parseStateCode(params.get('state'), MAP_STATES),
     zip: parseZip(params.get('zip')),
   }
 }
@@ -109,7 +133,14 @@ export function encodeShareState(state: ShareState): string {
   }
   if (state.tenure === 'rent') params.set('ten', 'rent')
   params.set('cp', String(Math.round(state.comfortPct)))
-  params.set('dp', String(Math.round(state.downPaymentPct)))
+  if (state.cash !== null && state.cash > 0) params.set('cash', String(clamp(roundTo(state.cash, CASH_STEP), CASH_STEP, MAX_CASH)))
+  params.set('dp', String(Math.round(state.assumedDownPct)))
+  params.set('cc', String(Math.round(state.closingCostPct * 10) / 10))
+  if (state.currentRent !== null && state.currentRent > 0) params.set('rent', String(clamp(roundTo(state.currentRent, RENT_STEP), RENT_STEP, MAX_RENT)))
+  if (state.frontDtiPct !== null) params.set('fdti', String(Math.round(state.frontDtiPct)))
+  params.set('dti', String(Math.round(state.backDtiPct)))
+  const currentZip = parseZip(state.currentZip)
+  if (currentZip) params.set('cur', currentZip)
   params.set('rate', String(Math.round(state.interestRate * 100) / 100))
   params.set('term', String(state.loanTermYears))
   params.set('debt', String(clamp(roundTo(state.monthlyDebts, DEBT_STEP), 0, MAX_DEBTS)))
@@ -120,7 +151,7 @@ export function encodeShareState(state: ShareState): string {
   }
   if (state.view === 'nationwide' || state.view === 'state' || state.view === 'zip') {
     params.set('view', state.view)
-    const stateCode = parseStateCode(state.state)
+    const stateCode = parseStateCode(state.state, MAP_STATES)
     const zip = parseZip(state.zip)
     if (stateCode) params.set('state', stateCode)
     if (state.view === 'zip' && zip) params.set('zip', zip)
@@ -136,11 +167,29 @@ export function applyShareState(base: AffordabilityInputs, shared: ShareState): 
     residenceState: (shared.filingState as AffordabilityInputs['residenceState']) ?? base.residenceState,
     tenure: shared.tenure,
     comfortPct: shared.comfortPct,
-    downPaymentPct: shared.downPaymentPct,
+    cashForDownPayment: shared.cash,
+    assumedDownPct: shared.assumedDownPct,
+    closingCostPct: shared.closingCostPct,
     interestRate: shared.interestRate,
     loanTermYears: shared.loanTermYears,
     monthlyDebts: shared.monthlyDebts,
+    currentRent: shared.currentRent,
+    frontDtiPct: shared.frontDtiPct,
+    backDtiPct: shared.backDtiPct,
   }
+}
+
+/** The sentence the copy confirmation shows, listing exactly what the link holds and how it was rounded. */
+export function describeShareContents(state: ShareState): string {
+  const parts: string[] = []
+  if (state.income !== null && state.income > 0) parts.push(`income ${formatCurrency(roundTo(state.income, INCOME_STEP))} (rounded to $1,000)`)
+  if (state.cash !== null && state.cash > 0) parts.push(`cash ${formatCurrency(roundTo(state.cash, CASH_STEP))} (rounded to $1,000)`)
+  if (state.currentRent !== null && state.currentRent > 0) parts.push(`current rent ${formatCurrency(roundTo(state.currentRent, RENT_STEP))} (rounded to $50)`)
+  parts.push('debts, loan and filing settings')
+  if (state.workZip) parts.push(`work ZIP ${state.workZip} with a ${clampCommuteMinutes(state.commuteMinutes)} minute drive filter`)
+  if (state.currentZip) parts.push(`current ZIP ${state.currentZip}`)
+  parts.push('the map view')
+  return `Link copied. It holds ${parts.join(', ')}. No address or name.`
 }
 
 export function buildShareUrl(origin: string, pathname: string, state: ShareState): string {

@@ -60,7 +60,7 @@ test.describe('Income input', () => {
   test('shows a map message when nothing fits the budget', async ({ page }) => {
     await page.goto('/')
     const income = page.getByLabel('Annual Income')
-    await income.fill('5000')
+    await income.fill('1000')
     await income.blur()
     await expect(page.getByTestId('map-empty-state')).toContainText('No ZIPs fit this budget', { timeout: 20000 })
   })

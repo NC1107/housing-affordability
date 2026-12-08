@@ -48,7 +48,7 @@ describe('calculateMaxHomePrice (lender maximum on gross income)', () => {
   it('rises with income, looser DTI and a bigger down payment', () => {
     expect(calculateMaxHomePrice(makeInputs({ annualIncome: 150000 }))).toBeGreaterThan(calculateMaxHomePrice(makeInputs({ annualIncome: 50000 })))
     expect(calculateMaxHomePrice(makeInputs({ frontDtiPct: 35, backDtiPct: 45 }))).toBeGreaterThan(calculateMaxHomePrice(makeInputs({ frontDtiPct: 25 })))
-    expect(calculateMaxHomePrice(makeInputs({ downPaymentPct: 30 }))).toBeGreaterThan(calculateMaxHomePrice(makeInputs({ downPaymentPct: 5 })))
+    expect(calculateMaxHomePrice(makeInputs({ assumedDownPct: 30 }))).toBeGreaterThan(calculateMaxHomePrice(makeInputs({ assumedDownPct: 5 })))
   })
 })
 
@@ -179,16 +179,22 @@ describe('getAffordabilityTier', () => {
       expect(getAffordabilityTier(price, { ...base, includeSpending: true, monthlySpending: spending })).toBe('unaffordable')
     })
 
-    it('keeps affordable when the cushion is between 15% and 25%', () => {
+    it('lowers an affordable price to stretch when the cushion is between 15% and 25%', () => {
       const spending = takeHome - housing - takeHome * 0.2
+      expect(getAffordabilityTier(price, { ...base, includeSpending: true, monthlySpending: spending })).toBe('stretch')
+    })
+
+    it('keeps affordable above a 25% cushion', () => {
+      const spending = takeHome - housing - takeHome * 0.3
       expect(getAffordabilityTier(price, { ...base, includeSpending: true, monthlySpending: spending })).toBe('affordable')
     })
 
-    it('drops a stretch ZIP to unaffordable when the cushion is under 25%', () => {
+    it('keeps a stretch ZIP at a 15% cushion and drops it to unaffordable just under', () => {
       const stretchPrice = comfortable * 1.05
       const stretchHousing = calculateFullMonthlyPayment(stretchPrice, base).total
-      const spending = takeHome - stretchHousing - takeHome * 0.2
-      expect(getAffordabilityTier(stretchPrice, { ...base, includeSpending: true, monthlySpending: spending })).toBe('unaffordable')
+      const spendingFor = (cushion: number) => takeHome - stretchHousing - takeHome * cushion
+      expect(getAffordabilityTier(stretchPrice, { ...base, includeSpending: true, monthlySpending: spendingFor(0.16) })).toBe('stretch')
+      expect(getAffordabilityTier(stretchPrice, { ...base, includeSpending: true, monthlySpending: spendingFor(0.14) })).toBe('unaffordable')
     })
   })
 })

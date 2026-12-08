@@ -1,5 +1,11 @@
 ---
 import PageLayout from '../layouts/PageLayout.astro'
+import { readDataMeta } from '../data/dataMeta'
+
+const meta = readDataMeta()
+const rent = meta.rentAdjustment
+const insurance = meta.localCosts?.insuranceSource
+const percent = (factor: number) => `${((factor - 1) * 100).toFixed(1)} percent`
 ---
 
 <PageLayout
@@ -20,7 +26,7 @@ import PageLayout from '../layouts/PageLayout.astro'
 
   <h2>Two budgets in one paragraph</h2>
   <p>
-    You enter an annual income, filing status, state, monthly debts, a down payment percentage, an interest rate and a loan term.
+    You enter an annual income, filing status, state, monthly debts, the cash you have for a down payment, an interest rate and a loan term.
     AffordZip computes two monthly housing budgets.
     The <strong>lender maximum</strong> comes from your gross income and debt-to-income limits, the way a mortgage lender underwrites.
     The <strong>comfortable budget</strong> comes from your estimated take-home pay, because that is the money you actually spend.
@@ -44,16 +50,26 @@ import PageLayout from '../layouts/PageLayout.astro'
   <h2>Lender maximum: debt-to-income rules</h2>
   <p>Debt-to-income (DTI) is the share of gross monthly income that goes to debt payments.</p>
   <ul>
-    <li>The default front-end limit is 28 percent of gross monthly income, applied to housing cost alone.</li>
-    <li>The default back-end limit is 36 percent of gross monthly income, applied to housing cost plus your other monthly debts.</li>
-    <li>The lender maximum is the highest housing cost that satisfies both limits.</li>
+    <li>The default back-end limit is 43 percent of gross monthly income, applied to housing cost plus your other monthly debts. 43 percent is the debt-to-income line of the federal qualified mortgage rule.</li>
+    <li>The front-end limit, which caps housing cost alone, is off by default. You can turn it on in advanced settings.</li>
+    <li>The conservative preset restores the older 28 percent front-end and 36 percent back-end rule of thumb.</li>
+    <li>The lender maximum is the highest housing cost that satisfies the limits in use.</li>
   </ul>
   <p>
     Other monthly debts are car loans, student loans, card minimums and similar payments.
-    The maximum price shown in the sidebar is the price whose full monthly cost equals the lender maximum.
+    When the housing-only limit is the lower of the two, your debts do not change the lender maximum, and the app says so.
+    The maximum price shown in the sidebar is the price whose full monthly cost equals the lender maximum, and never more than your cash can close.
     The comfortable price is found the same way from the comfortable budget.
-    You can change both DTI limits under advanced settings.
-    Lenders often allow higher ratios for some loan programs, so the defaults are a conservative guide and not a cutoff.
+    Lenders allow higher ratios for some loan programs, so these limits are a guide and not a cutoff.
+  </p>
+
+  <h2>Cash, down payment and closing costs</h2>
+  <p>
+    Your cash is the number you type, and it is never rewritten.
+    A price needs a down payment of at least 3 percent plus closing costs, 3 percent of the price by default, to fit inside that cash.
+    Prices above what the cash can close are shown as out of reach even when income would allow them.
+    The down payment percentage is derived: every dollar of cash beyond closing costs goes into the down payment, up to the full price.
+    Until you enter cash, a fixed assumed down payment of 20 percent is used and nothing caps the price.
   </p>
 
   <h2>Take-home pay</h2>
@@ -88,7 +104,7 @@ import PageLayout from '../layouts/PageLayout.astro'
   <h2>Optional spending check</h2>
   <p>
     If you turn on monthly spending, AffordZip also checks what is left of your take-home pay after housing, debts and spending.
-    It requires at least $500 a month to remain, a 15 percent cushion of take-home pay for an affordable rating and a 25 percent cushion for a stretch rating.
+    It requires at least $500 a month to remain, a 25 percent cushion of take-home pay for an affordable rating and a smaller 15 percent cushion for a stretch rating.
     Ratings are lowered when the cushion is missing.
     This check never changes the maximum price, only the color of a ZIP.
   </p>
@@ -97,7 +113,7 @@ import PageLayout from '../layouts/PageLayout.astro'
   <p>
     Enter a work ZIP code, or click a ZIP on the map and choose Use as my work location, to keep only ZIPs you can drive from within 10 to 60 minutes.
     The times are precomputed ahead of time from OpenStreetMap road data and are not calculated in your browser.
-    They are <strong>typical off-peak driving times</strong> from OpenStreetMap routing, so rush-hour commutes take longer.
+    They are <strong>estimated drive times</strong> from OpenStreetMap routing without traffic. They run longer than mapping apps' no-traffic estimates and shorter than a rush-hour drive.
     Each time runs between ZIP centers, so a home at the edge of a ZIP can be faster or slower than shown.
     Times are available for driving only, and a work ZIP may be missing until its data has been generated.
   </p>
@@ -107,21 +123,40 @@ import PageLayout from '../layouts/PageLayout.astro'
   <p><code>payment = P x r x (1 + r)^n / ((1 + r)^n - 1)</code></p>
   <p>
     Here P is the loan amount, r is the interest rate divided by 12 and n is the number of monthly payments.
-    The loan amount is the home price minus your down payment.
+    The loan amount is the home price minus your down payment, which comes from the cash you entered.
     The default rate is 6.5 percent on a 30 year loan, and 15 year loans are supported.
     Rates are not pulled from a live feed, so update the rate to match current offers.
   </p>
 
   <h2>Taxes, insurance, PMI and HOA</h2>
   <ul>
-    <li>Property tax defaults to a flat 1.1 percent of the home price per year. Real rates vary widely by county and can be much higher or lower.</li>
-    <li>Homeowners insurance defaults to $1,500 per year. Coastal, wildfire and flood areas often cost more.</li>
+    <li>
+      Property tax is local.
+      Each ZIP uses its county's effective rate: median real estate taxes paid divided by median home value, from Census ACS tables B25103 and B25077.
+      A county with no figure uses its state's rate.
+      California counties use at least 1.1 percent, because the survey reflects older assessments frozen by Proposition 13 while a new buyer is assessed at the purchase price.
+      Elsewhere the survey reflects what current owners pay, and assessment caps in states such as Florida can make a new buyer's bill higher.
+    </li>
+    <li>
+      Homeowners insurance is the state's average annual premium: the HO-3 average from the NAIC
+      {insurance ? ` ${insurance.year}` : ''} homeowners insurance report.
+      It is a state mean that excludes flood.
+      Florida, Louisiana, Texas and California premiums vary far more between homes than the state average suggests, so check a quote.
+    </li>
     <li>Private mortgage insurance is added at 0.7 percent of the loan per year when the down payment is under 20 percent.</li>
     <li>HOA dues default to zero and can be entered monthly.</li>
+    <li>You can replace the tax rate or insurance with your own numbers in advanced settings, and the page or card shows which figures it used.</li>
   </ul>
   <p>
-    These four items, plus principal and interest, make up the full monthly housing cost used in the ratios above.
-    Because property tax and PMI grow with the price, the maximum price is found by repeated search rather than a closed formula.
+    These items, plus principal and interest, make up the full monthly housing cost used in the ratios above.
+    Because property tax, closing costs and PMI grow with the price, the maximum price is found by repeated search rather than a closed formula.
+  </p>
+
+  <h2>Rent versus buy</h2>
+  <p>
+    Enter your current rent to see, for any ZIP, the monthly cost to buy its median home at your cash and loan settings against that rent and against the ZIP's median rent.
+    The cost to buy is principal and interest, local property tax, insurance, mortgage insurance and HOA dues.
+    It leaves out equity built, appreciation, maintenance and the tax treatment of owning, so it compares monthly cash only.
   </p>
 
   <h2>Home values and rents</h2>
@@ -129,6 +164,12 @@ import PageLayout from '../layouts/PageLayout.astro'
     Each ZIP uses a typical (median) home value and median rent from public survey data.
     See the <a href="/sources">sources page</a> for the datasets and when they were last refreshed.
     A median is not a listing, so individual homes in the same ZIP can cost far more or less.
+  </p>
+  <p>
+    Rents are brought forward the same way with the Bureau of Labor Statistics Consumer Price Index for rent of primary residence, using the regional series for the ZIP's Census region.
+    Survey rents are already stated in dollars of the survey's last year, so the all-items price change over that span is taken back out first.
+    {rent ? `The factors from ${rent.fromYear} to ${rent.toYear} are ${percent(rent.factorByRegion.Northeast)} in the Northeast, ${percent(rent.factorByRegion.Midwest)} in the Midwest, ${percent(rent.factorByRegion.South)} in the South and ${percent(rent.factorByRegion.West)} in the West.` : ''}
+    An in-place median rent still sits below the asking rent of a unit listed today.
   </p>
   <p>
     Where the local price index is missing, a home value is estimated from a metro-wide or statewide price trend, and the tool says so.
@@ -146,7 +187,9 @@ import PageLayout from '../layouts/PageLayout.astro'
   <h2>Limitations</h2>
   <ul>
     <li>ZIP codes mix very different homes, and some have too few sales or households to report a value.</li>
-    <li>Credit score, loan program, points, closing costs, savings and other loan details are not modeled.</li>
+    <li>A ZIP whose survey margin of error is more than 30 percent of its estimate, or whose population is under 500, is marked low confidence and is never named as a cheapest pick.</li>
+    <li>The survey stops at $2,000,000 for home values and $3,500 for rents, so those ZIPs show "$2,000,000+" or "$3,500+" and the real figure is higher.</li>
+    <li>Credit score, loan program, points, reserves after closing and other loan details are not modeled. Closing costs are a flat share of the price.</li>
     <li>Special assessments, rural land, new construction and condos can behave differently from the median.</li>
     <li>Rent and purchase figures are separate datasets and are not adjusted to each other.</li>
     <li>AffordZip shows prices and budgets only. It does not describe or rank the people who live in an area.</li>

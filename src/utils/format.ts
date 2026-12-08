@@ -14,3 +14,9 @@ export function formatCurrency(value: number | null, nullDisplay = 'N/A'): strin
 export function formatNumber(value: number): string {
   return numberFormatter.format(value)
 }
+
+/** A figure the survey only bounds from below, such as a rent of "$3,500+". */
+export function formatBounded(value: number | null, topCoded: boolean, nullDisplay = 'N/A'): string {
+  const text = formatCurrency(value, nullDisplay)
+  return value !== null && topCoded ? `${text}+` : text
+}

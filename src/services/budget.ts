@@ -17,9 +17,30 @@ export interface HousingBudget {
 const cache = new WeakMap<AffordabilityInputs, HousingBudget | null>()
 
 export function lenderMaxMonthlyHousing(grossMonthly: number, inputs: AffordabilityInputs): number {
-  const front = grossMonthly * (inputs.frontDtiPct / 100)
   const back = grossMonthly * (inputs.backDtiPct / 100) - inputs.monthlyDebts
+  const front = inputs.frontDtiPct === null ? Infinity : grossMonthly * (inputs.frontDtiPct / 100)
   return Math.max(0, Math.min(front, back))
+}
+
+export interface DebtImpact {
+  /** Whether monthly debts change the lender maximum. */
+  changesResult: boolean
+  /** Plain-words reason shown next to the lender maximum. */
+  reason: string
+}
+
+/** Explains whether debts matter, since the housing-only limit can hide them. */
+export function describeDebtImpact(inputs: AffordabilityInputs): DebtImpact | null {
+  const budget = getHousingBudget(inputs)
+  if (!budget) return null
+  if (inputs.monthlyDebts <= 0) {
+    return { changesResult: false, reason: 'You entered no monthly debts. Car, student loan and card payments lower the lender maximum.' }
+  }
+  const withoutDebts = lenderMaxMonthlyHousing(budget.grossMonthly, { ...inputs, monthlyDebts: 0 })
+  if (withoutDebts === budget.lenderMaxMonthly) {
+    return { changesResult: false, reason: 'Your debts do not change this: the housing-only limit is lower than the limit that counts debts, so it sets the maximum.' }
+  }
+  return { changesResult: true, reason: 'Your debts are subtracted from the share of income a lender allows, which lowers the maximum. The comfortable budget is a share of take-home pay and does not subtract them.' }
 }
 
 function computeBudget(inputs: AffordabilityInputs): HousingBudget | null {

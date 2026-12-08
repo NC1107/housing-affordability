@@ -1,99 +1,50 @@
 import { useId } from 'react'
 import type { AffordabilityInputs } from '../../types'
-import { useCommittedInput } from '../../hooks/useCommittedInput'
+import { financePurchase } from '../../services/mortgage'
 import { formatCurrency } from '../../utils/format'
-import { sliderTickLeft } from '../../utils/slider'
-import { AffixInput, FIELD_CLASS, formatGrouped, NumberField, parseDigits } from './fields'
-
-const MIN_DOWN_PCT = 3
-const MAX_DOWN_PCT = 50
-const NO_PMI_PCT = 20
+import { MoneyField, NumberField } from './fields'
 
 interface LoanFieldsProps {
   inputs: AffordabilityInputs
-  /** Price the down payment is measured against; null while there is no income. */
+  /** Price the derived down payment is shown for; null while there is no income. */
   referencePrice: number | null
   onChange: (patch: Partial<AffordabilityInputs>) => void
 }
 
-function DownPaymentAmount({ inputs, referencePrice, onChange }: LoanFieldsProps) {
-  const amount = referencePrice ? Math.round(referencePrice * (inputs.downPaymentPct / 100)) : null
-  const { inputProps } = useCommittedInput<number | null>({
-    value: amount,
-    parse: (text) => ({ value: parseDigits(text) }),
-    format: formatGrouped,
-    onCommit: (next) => {
-      if (next === null || !referencePrice) return
-      const pct = Math.round((next / referencePrice) * 100)
-      onChange({ downPaymentPct: Math.max(MIN_DOWN_PCT, Math.min(MAX_DOWN_PCT, pct)) })
-    },
-    delayMs: 700,
-  })
-
+function DownPaymentSummary({ inputs, referencePrice }: Pick<LoanFieldsProps, 'inputs' | 'referencePrice'>) {
+  if (inputs.cashForDownPayment === null) {
+    return (
+      <p id="down-payment-note" className="mt-1 text-xs text-gray-600">
+        No cash entered, so {inputs.assumedDownPct}% down is assumed. Enter your cash to limit prices to what you can close.
+      </p>
+    )
+  }
+  if (!referencePrice) return null
+  const financing = financePurchase(referencePrice, inputs)
   return (
-    <div>
-      <label htmlFor="down-payment-dollars" className="mb-1 block text-xs text-gray-600">Amount</label>
-      <AffixInput prefix="$">
-        <input
-          id="down-payment-dollars"
-          type="text"
-          inputMode="numeric"
-          disabled={!referencePrice}
-          aria-describedby="down-payment-ticks"
-          {...inputProps}
-          className={`${FIELD_CLASS} pl-7 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-400`}
-        />
-      </AffixInput>
-    </div>
+    <p id="down-payment-note" data-testid="down-payment-derived" className="mt-1 text-xs text-gray-600">
+      At {formatCurrency(referencePrice)}: {financing.downPct.toFixed(1)}% down is{' '}
+      <span className="font-semibold text-blue-700">{formatCurrency(financing.downPayment)}</span>
+      {' '}plus {formatCurrency(financing.closingCosts)} closing costs ({inputs.closingCostPct}%).
+    </p>
   )
 }
 
 export default function LoanFields({ inputs, referencePrice, onChange }: LoanFieldsProps) {
   const termId = useId()
-  const pct = inputs.downPaymentPct
 
   return (
     <>
-      <fieldset>
-        <legend className="mb-1 block text-xs text-gray-600">Down payment</legend>
-        <div className="mb-2 grid grid-cols-2 gap-3">
-          <NumberField
-            label="Percent"
-            value={pct}
-            onCommit={(downPaymentPct) => onChange({ downPaymentPct })}
-            min={MIN_DOWN_PCT}
-            max={MAX_DOWN_PCT}
-            step={1}
-            integer
-            fallback={MIN_DOWN_PCT}
-            suffix="%"
-          />
-          <DownPaymentAmount inputs={inputs} referencePrice={referencePrice} onChange={onChange} />
-        </div>
-
-        <input
-          type="range"
-          min={MIN_DOWN_PCT}
-          max={MAX_DOWN_PCT}
-          step={1}
-          value={pct}
-          onChange={(e) => onChange({ downPaymentPct: parseInt(e.target.value, 10) })}
-          aria-label="Down payment percentage slider"
-          aria-valuetext={`${pct} percent`}
-          className="block h-4 w-full cursor-pointer accent-blue-600"
+      <div>
+        <MoneyField
+          label="Cash for down payment and closing costs"
+          value={inputs.cashForDownPayment}
+          onCommit={(cashForDownPayment) => onChange({ cashForDownPayment })}
+          placeholder="Optional, e.g. 40,000"
+          describedBy="down-payment-note"
         />
-        <div id="down-payment-ticks" className="relative mt-1.5 h-4 text-xs text-gray-500">
-          <span className="absolute left-0">{MIN_DOWN_PCT}%</span>
-          <span className="absolute -translate-x-1/2 font-medium" style={{ left: sliderTickLeft(NO_PMI_PCT, MIN_DOWN_PCT, MAX_DOWN_PCT) }}>{NO_PMI_PCT}%</span>
-          <span className="absolute right-0">{MAX_DOWN_PCT}%</span>
-        </div>
-        <p className="mt-1 text-xs text-gray-500">Type a percent or an amount, or drag the slider. {NO_PMI_PCT}% or more avoids mortgage insurance (PMI).</p>
-        {referencePrice !== null && (
-          <p className="mt-1 text-xs text-gray-600">
-            {pct}% of {formatCurrency(referencePrice)} is <span className="font-semibold text-blue-700">{formatCurrency(referencePrice * (pct / 100))}</span>
-          </p>
-        )}
-      </fieldset>
+        <DownPaymentSummary inputs={inputs} referencePrice={referencePrice} />
+      </div>
 
       <NumberField
         label="Mortgage interest rate"

@@ -206,3 +206,51 @@ describe('copy', () => {
     expect(describeFinding({ ...summary.finding, kind: 'cheapest-zip' }, 'Test metro').text).toContain('Alpha, TX 80001')
   })
 })
+
+describe('metro data quality and local costs', () => {
+  const quality = { LOW: 1, TINY: 4 }
+  const mixed: MetroZip[] = [
+    { zip: '1', name: 'Noisy, TX', medianHomeValue: 60_000, medianRent: 400, quality: quality.LOW, propertyTaxRate: 1.5, annualInsurance: 2864 },
+    { zip: '2', name: 'Tiny, TX', medianHomeValue: 70_000, medianRent: 450, quality: quality.TINY, propertyTaxRate: 1.5, annualInsurance: 2864 },
+    { zip: '3', name: 'Solid, TX', medianHomeValue: 150_000, medianRent: 1000, propertyTaxRate: 1.5, annualInsurance: 2864 },
+    { zip: '4', name: 'Dear, TX', medianHomeValue: 500_000, medianRent: 2000, propertyTaxRate: 2.0, annualInsurance: 2864 },
+  ]
+  const summary = summarizeMetro(mixed, 'TX')
+
+  it('never names a flagged ZIP as cheapest, in the ranking or in any income row', () => {
+    expect(summary.cheapestZips.map((z) => z.zip)).toEqual(['3', '4'])
+    expect(summary.finding.cheapest?.zip).toBe('3')
+    for (const row of summary.incomes) {
+      expect(row.buy.cheapest?.zip).toBe('3')
+      expect([...row.buy.affordablePicks, ...row.buy.stretchPicks].every((p) => p.zip !== '1' && p.zip !== '2')).toBe(true)
+    }
+  })
+
+  it('still counts flagged ZIPs in the tier totals', () => {
+    expect(summary.incomes[0].buy.total).toBe(4)
+  })
+
+  it('tiers each ZIP with its own county rate', () => {
+    const inputs = makeMetroInputs(75_000, 'TX')
+    const expected = mixed.map((z) => getAffordabilityTier(z.medianHomeValue, inputs, z))
+    const row = summary.incomes.find((i) => i.income === 75_000)!
+    expect(row.buy.affordable).toBe(expected.filter((t) => t === 'affordable').length)
+    expect(row.buy.outOfReach).toBe(expected.filter((t) => t === 'unaffordable').length)
+  })
+
+  it('prints the assumptions it used: median county rate, state insurance, down payment and closing costs', () => {
+    expect(summary.assumptions).toMatchObject({ propertyTaxRate: 1.5, annualInsurance: 2864, assumedDownPct: 10, closingCostPct: 3, interestRate: 6.5, loanTermYears: 30 })
+  })
+
+  it('prices the median home at the metro tax and insurance, not a flat national figure', () => {
+    const flat = summarizeMetro(mixed.map(({ propertyTaxRate, annualInsurance, ...rest }) => rest), 'TX')
+    expect(summary.finding.monthlyCostOfMedianHome!).toBeGreaterThan(flat.finding.monthlyCostOfMedianHome!)
+  })
+})
+
+describe('metro copy when only flagged ZIPs are in a tier', () => {
+  it('describes the stretch count without naming a ZIP that does not exist', () => {
+    const side: TierSide = { total: 3, affordable: 0, stretch: 2, outOfReach: 1, affordablePicks: [], stretchPicks: [], cheapest: { zip: '3', name: 'Solid, TX', value: 1 } }
+    expect(describeTierSide(side, 60_000, 'buy')).toContain('2 of 3')
+  })
+})

@@ -8,7 +8,9 @@ export function makeInputs(overrides: Partial<AffordabilityInputs> = {}): Afford
     residenceState: 'TX',
     tenure: 'buy',
     comfortPct: 30,
-    downPaymentPct: 20,
+    cashForDownPayment: null,
+    assumedDownPct: 20,
+    closingCostPct: 3,
     interestRate: 6.5,
     loanTermYears: 30,
     propertyTaxRate: 1.1,
@@ -20,6 +22,7 @@ export function makeInputs(overrides: Partial<AffordabilityInputs> = {}): Afford
     monthlySpending: 0,
     includeSpending: false,
     manualMaxPrice: null,
+    currentRent: null,
     ...overrides,
   }
 }

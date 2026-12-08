@@ -1,5 +1,6 @@
 import type { AffordabilityInputs, HousingStats } from '../types'
 import type { TierCounts } from '../services/tiers'
+import type { LocalCosts } from '../services/localCosts'
 import { formatNumber } from '../utils/format'
 import CollapsibleSection from './CollapsibleSection'
 import HousingSummary from './HousingSummary'
@@ -13,6 +14,7 @@ interface ResultsPanelProps {
   affordability: AffordabilityInputs
   context: 'commute' | 'state' | 'nationwide' | 'none'
   stateName?: string
+  local: LocalCosts
   listing: ResultsListing
   showUnaffordableToggle: boolean
   showUnaffordable: boolean
@@ -28,6 +30,7 @@ export default function ResultsPanel({
   affordability,
   context,
   stateName,
+  local,
   listing,
   showUnaffordableToggle,
   showUnaffordable,
@@ -40,7 +43,7 @@ export default function ResultsPanel({
 
   return (
     <CollapsibleSection title={title} badge={stats?.zipCount}>
-      <HousingSummary stats={stats} counts={counts} loading={loading} affordability={affordability} context={context} stateName={stateName} />
+      <HousingSummary stats={stats} counts={counts} loading={loading} affordability={affordability} context={context} stateName={stateName} local={local} />
 
       {showUnaffordableToggle && (
         <div className="mb-3 mt-3 flex items-center justify-between text-xs">

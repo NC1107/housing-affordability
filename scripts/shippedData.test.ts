@@ -3,7 +3,7 @@ import { join } from 'path'
 import { describe, expect, it } from 'vitest'
 import manifest from '../src/data/dataManifest.json'
 import { readHousingData } from '../src/data/housingFile'
-import { HPI_LEVELS, resolveDataFile } from '../src/shared/dataContract'
+import { HPI_LEVELS, QUALITY, resolveDataFile } from '../src/shared/dataContract'
 import { PUBLIC_DATA_DIR } from './lib/dataFiles'
 
 const { meta, records } = readHousingData()
@@ -46,8 +46,59 @@ describe('shipped housing data', () => {
   it('records the data vintages', () => {
     expect(meta.acsVintage).toBeGreaterThan(2020)
     expect(meta.hpiYear).toBeGreaterThanOrEqual(meta.acsVintage!)
-    expect(meta.fetchedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(meta.fetchedAt).toMatch(/^\d{4}-\d{2}-\d{2}(T[\d:.]+Z)?$/)
     expect(meta.sources.length).toBeGreaterThan(0)
+  })
+})
+
+describe('local costs and quality flags in the shipped data', () => {
+  it('ships a state insurance and property tax table for every state with ZIPs, with a cited source', () => {
+    const tables = meta.localCosts!
+    expect(tables).toBeDefined()
+    const states = new Set(records.map((r) => r.state).filter((s): s is string => !!s && s !== 'PR'))
+    for (const state of states) {
+      expect(tables.stateInsurance[state], state).toBeGreaterThan(500)
+      expect(tables.stateTaxRate[state], state).toBeGreaterThan(0.1)
+    }
+    expect(tables.insuranceSource.url).toMatch(/^https:\/\/content\.naic\.org\//)
+    expect(tables.nationalTaxRate).toBeGreaterThan(0.5)
+  })
+
+  it('gives most ZIPs a plausible county or state property tax rate', () => {
+    const withRate = records.filter((r) => r.propertyTaxRate !== undefined)
+    expect(withRate.length / records.length).toBeGreaterThan(0.9)
+    for (const r of withRate) {
+      expect(r.propertyTaxRate!, r.zip).toBeGreaterThanOrEqual(0.05)
+      expect(r.propertyTaxRate!, r.zip).toBeLessThanOrEqual(4)
+    }
+  })
+
+  it('reflects what the sources say for Harris County, TX and a California county', () => {
+    expect(records.find((r) => r.zip === '77002')!.propertyTaxRate).toBeGreaterThan(1.4)
+    expect(records.find((r) => r.zip === '90210')!.propertyTaxRate).toBeGreaterThanOrEqual(1.1)
+  })
+
+  it('stores top-coded figures as the stated lower bound and flags them', () => {
+    const topValue = records.filter((r) => ((r.quality ?? 0) & QUALITY.VALUE_TOP_CODED) !== 0)
+    const topRent = records.filter((r) => ((r.quality ?? 0) & QUALITY.RENT_TOP_CODED) !== 0)
+    expect(topValue.length).toBeGreaterThan(20)
+    expect(topRent.length).toBeGreaterThan(20)
+    expect(topValue.every((r) => r.medianHomeValue === 2_000_000)).toBe(true)
+    expect(topRent.every((r) => r.medianRent === 3_500)).toBe(true)
+  })
+
+  it('flags ZIPs with wide margins of error or tiny populations', () => {
+    const flagged = records.filter((r) => ((r.quality ?? 0) & (QUALITY.LOW_VALUE_PRECISION | QUALITY.LOW_RENT_PRECISION | QUALITY.TINY_POPULATION)) !== 0)
+    expect(flagged.length).toBeGreaterThan(1000)
+  })
+
+  it('brings rents forward by a plausible regional factor', () => {
+    const { rentAdjustment } = meta
+    expect(rentAdjustment).toBeDefined()
+    for (const factor of Object.values(rentAdjustment!.factorByRegion)) {
+      expect(factor).toBeGreaterThan(1)
+      expect(factor).toBeLessThan(1.4)
+    }
   })
 })
 

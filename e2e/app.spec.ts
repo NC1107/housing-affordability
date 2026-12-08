@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures'
 import type { Page } from 'playwright/test'
 
-const COMMUTE_NOTE = 'Typical off-peak drive times from OpenStreetMap routing. Rush-hour commutes take longer.'
+const COMMUTE_NOTE = "Estimated from OpenStreetMap routing without traffic. Times run longer than mapping apps' no-traffic estimates and shorter than rush hour."
 
 async function runIncomeSearch(page: Page) {
   await page.getByRole('button', { name: /search by income/i }).click()
@@ -74,7 +74,7 @@ test.describe('Income search flow', () => {
     await runIncomeSearch(page)
     await expect(page.getByText('Data Coverage')).toBeVisible()
     await expect(page.getByText('Affordable ZIPs')).toBeVisible()
-    await expect(page.getByText('Max Home Price', { exact: true })).toBeVisible()
+    await expect(page.getByText('Lender max (43% DTI)', { exact: true })).toBeVisible()
     await expect(page.getByText('Comfortable Price', { exact: true })).toBeVisible()
   })
 
@@ -155,7 +155,7 @@ test.describe('Affordability form and take-home pay', () => {
     await expect(page.getByTestId('rent-results')).toContainText('Comfortable rent')
     await runIncomeSearch(page)
     await expect(page.getByText('Comfortable Rent', { exact: true })).toBeVisible()
-    await expect(page.getByText('Max Rent', { exact: true })).toBeVisible()
+    await expect(page.getByText('Lender max (43% DTI)', { exact: true })).toBeVisible()
   })
 
   test('a lower comfort percentage cannot raise the affordable count', async ({ page }) => {
@@ -232,7 +232,7 @@ test.describe('Work ZIP and commute filter', () => {
   test('filters to ZIPs within the default 45 minute off-peak drive', async ({ page }) => {
     await page.goto('/')
     await setWorkZip(page, '80202')
-    await expect(page.getByTestId('commute-count')).toContainText('within a 45 minute drive', { timeout: 20000 })
+    await expect(page.getByTestId('commute-count')).toContainText('with data within a 45 minute drive', { timeout: 20000 })
     await expect(page.getByText(COMMUTE_NOTE)).toBeVisible()
     await expect(page.getByText('Commute Zone Housing Data')).toBeVisible()
     await expect(map(page)).toHaveAttribute('data-view', 'zip-polygons', { timeout: 20000 })
@@ -247,7 +247,7 @@ test.describe('Work ZIP and commute filter', () => {
     const count = async () => Number(((await page.getByTestId('commute-count').textContent()) ?? '').match(/[\d,]+/)?.[0].replace(',', ''))
     await expect(page.getByTestId('commute-count')).toBeVisible({ timeout: 20000 })
     const atDefault = await count()
-    const slider = page.getByLabel(/Drive time to work/)
+    const slider = page.getByLabel(/Estimated drive time to work/)
     await slider.fill('15')
     await expect(page.getByTestId('commute-count')).toContainText('15 minute drive')
     const at15 = await count()
@@ -300,13 +300,13 @@ test.describe('Work ZIP and commute filter', () => {
     await page.getByLabel('Annual Income').blur()
     await setWorkZip(page, '80202')
     await expect(page.getByTestId('commute-count')).toBeVisible({ timeout: 20000 })
-    await page.getByLabel(/Drive time to work/).fill('35')
+    await page.getByLabel(/Estimated drive time to work/).fill('35')
     await page.getByRole('button', { name: 'Copy link' }).click()
     const copied = await page.evaluate(() => navigator.clipboard.readText())
     const url = new URL(copied)
     expect(url.searchParams.get('work')).toBe('80202')
     expect(url.searchParams.get('mins')).toBe('35')
-    expect(url.searchParams.get('inc')).toBe('85000')
+    expect(url.searchParams.get('inc')).toBe('83000')
     expect(copied).not.toContain('83210')
   })
 

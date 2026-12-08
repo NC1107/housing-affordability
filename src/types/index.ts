@@ -22,6 +22,12 @@ export interface HousingDataEntry {
   medianHouseholdIncome?: number | null
   appreciation5yr?: number | null  // 5-year home value appreciation percentage
   hpiLevel?: HpiLevel  // finest FHFA HPI geography used to bring medianHomeValue forward; absent means unadjusted
+  /** Local effective property tax rate in percent, resolved from the county or state. */
+  propertyTaxRate?: number
+  /** Typical annual homeowners premium for the ZIP's state, in dollars. */
+  annualInsurance?: number
+  /** QUALITY bits from the data contract. */
+  quality?: number
 }
 
 export interface HousingStats {
@@ -45,16 +51,25 @@ export interface AffordabilityInputs {
   residenceState: StateCode | null
   tenure: Tenure
   comfortPct: number       // default 30 (% of take-home pay spent on housing)
-  downPaymentPct: number   // 3-50, default 20
+  /** Cash on hand for down payment plus closing costs, in dollars. Null means not entered. */
+  cashForDownPayment: number | null
+  /** Down payment share assumed only while no cash is entered. */
+  assumedDownPct: number   // default 20
+  closingCostPct: number   // default 3 (% of price)
   interestRate: number     // e.g. 6.5
   loanTermYears: 15 | 30  // default 30
   // Advanced (optional overrides)
-  propertyTaxRate: number  // default 1.1 (%)
-  annualInsurance: number  // default 1500 ($)
+  /** Null uses the local county or state rate. */
+  propertyTaxRate: number | null
+  /** Null uses the state average premium. */
+  annualInsurance: number | null
   monthlyDebts: number     // default 0 ($) - car, student loans, credit cards
   hoaMonthly: number       // default 0 ($)
-  frontDtiPct: number      // default 28 (%)
-  backDtiPct: number       // default 36 (%)
+  /** Housing-only DTI limit on gross income; null leaves the front-end limit off. */
+  frontDtiPct: number | null
+  backDtiPct: number       // default 43 (%)
+  /** Current monthly rent, for the rent versus buy comparison. */
+  currentRent: number | null
   // Monthly spending (groceries, utilities, gas, etc.)
   monthlySpending: number  // default 0 ($)
   includeSpending: boolean // default false - whether to factor spending into affordability

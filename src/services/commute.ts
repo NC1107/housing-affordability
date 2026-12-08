@@ -82,7 +82,11 @@ export function clampCommuteMinutes(value: number): number {
   return Math.min(MAX_COMMUTE_MINUTES, Math.max(MIN_COMMUTE_MINUTES, stepped))
 }
 
-export const COMMUTE_DISCLAIMER = 'Typical off-peak drive times from OpenStreetMap routing. Rush-hour commutes take longer.'
+export const COMMUTE_LABEL = 'Estimated drive time'
+
+/** Drive times are free-flow routes on OpenStreetMap roads, which land between mapping apps' no-traffic and rush-hour estimates. */
+export const COMMUTE_DISCLAIMER = "Estimated from OpenStreetMap routing without traffic. Times run longer than mapping apps' no-traffic estimates and shorter than rush hour."
+
 
 export function describeCommuteLookup(lookup: CommuteLookup, workZip: string): string | null {
   switch (lookup.status) {

@@ -7,8 +7,8 @@
  *
  * Usage: npm run fetch-data
  *        npm run build-metros   (rebuilds only metros.json from the existing housing data)
- * Optional: CENSUS_API_KEY switches the ACS download from the keyless
- * table-based summary files to the Census Data API.
+ * Everything comes from keyless public files: Census table-based ACS summary files, FHFA,
+ * and the BLS public data API (no key needed for the few series used here).
  */
 import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'fs'
 import { join } from 'path'
@@ -19,8 +19,12 @@ import { acsWindow, HPI_LEVELS, type DataMeta, type HpiLevel } from '../src/shar
 import { encodeHousingFile } from '../src/shared/housingFile'
 import { readHousingData } from '../src/data/housingFile'
 import {
-  ACS_VARIABLES,
   buildHousingRecords,
+  buildTaxRates,
+  GEO_PREFIX,
+  parseAcsBulkGeos,
+  zctaRows,
+  type AcsEstimate,
   buildCountyByZip,
   buildHpiSeries,
   buildPlacements,
@@ -31,8 +35,6 @@ import {
   normalizeStateAbbr,
   normalizeZip,
   normalizeZip3,
-  parseAcsApiResponse,
-  parseAcsBulkTable,
   parseCbsaCrosswalk,
   type AcsField,
   type Centroid,
@@ -43,16 +45,18 @@ import { BUILD_DATA_DIR, PUBLIC_DATA_DIR, updateManifest, writeFingerprinted } f
 import { downloadBuffer, downloadJson, downloadText, MB, type DownloadOptions } from './lib/download'
 import { readZipText } from './lib/safeZip'
 import { STATE_BY_FIPS } from './lib/stateFips'
+import { allSeriesIds, BLS_API_URL, buildRentAdjustment, parseBlsResponse } from './lib/cpi'
+import { INSURANCE_SOURCE, NATIONAL_AVERAGE_INSURANCE, STATE_INSURANCE } from './lib/insurance'
 
-const CENSUS_API_KEY = process.env.CENSUS_API_KEY
-const ACS_API_URL = (vintage: number) => `https://api.census.gov/data/${vintage}/acs/acs5`
 const ACS_BULK_URL = (vintage: number, table: string) =>
   `https://www2.census.gov/programs-surveys/acs/summary_file/${vintage}/table-based-SF/data/5YRData/acsdt5y${vintage}-${table}.dat`
-const ACS_TABLES: Record<AcsField, string> = {
-  medianHomeValue: 'b25077',
-  medianRent: 'b25064',
-  medianHouseholdIncome: 'b19013',
-}
+const ACS_TABLES = {
+  homeValue: 'b25077',
+  rent: 'b25064',
+  income: 'b19013',
+  population: 'b01003',
+  taxes: 'b25103',
+} as const
 
 // Census 2020 ZCTA relationship files supply each ZIP's state and place name
 const REL_BASE = 'https://www2.census.gov/geo/docs/maps-data/data/rel2020/zcta520'
@@ -87,24 +91,15 @@ const fetchBuffer = (url: string, label: string, limits = LARGE) => {
   return downloadBuffer(url, { ...limits, label })
 }
 
-function censusApiUrl(vintage: number, query: string): string {
-  return `${ACS_API_URL(vintage)}?${query}&key=${CENSUS_API_KEY}`
-}
-
 async function acsVintageExists(vintage: number): Promise<boolean> {
   try {
-    if (CENSUS_API_KEY) {
-      await downloadBuffer(censusApiUrl(vintage, 'get=B25077_001E&for=state:01'), { ...SMALL, label: `ACS ${vintage} probe` })
-    } else {
-      const head = await downloadBuffer(ACS_BULK_URL(vintage, ACS_TABLES.medianHomeValue), {
-        ...SMALL,
-        label: `ACS ${vintage} probe`,
-        headers: { Range: 'bytes=0-63' },
-      })
-      // The Census CDN answers unknown paths with an HTML 200 page, so check the file header too
-      return head.toString('utf8').startsWith('GEO_ID')
-    }
-    return true
+    const head = await downloadBuffer(ACS_BULK_URL(vintage, ACS_TABLES.homeValue), {
+      ...SMALL,
+      label: `ACS ${vintage} probe`,
+      headers: { Range: 'bytes=0-63' },
+    })
+    // The Census CDN answers unknown paths with an HTML 200 page, so check the file header too
+    return head.toString('utf8').startsWith('GEO_ID')
   } catch {
     return false
   }
@@ -118,25 +113,50 @@ async function findLatestAcsVintage(): Promise<number> {
   throw new Error('Could not find an available ACS 5-year vintage')
 }
 
+type AcsRows = Map<string, AcsEstimate>
+
+async function fetchAcsTable(vintage: number, table: string, prefixes: readonly string[]): Promise<AcsRows[]> {
+  const text = await fetchText(ACS_BULK_URL(vintage, table), `ACS ${vintage} 5-year table ${table.toUpperCase()}`)
+  return prefixes.map((prefix) => parseAcsBulkGeos(text, prefix))
+}
+
+function zipEstimates(rows: AcsRows, label: string, field: 'estimate' | 'moe'): Map<string, number | null> {
+  const zips = zctaRows(rows)
+  if (zips.length < MIN_ZCTA_COUNT) throw new Error(`ACS table ${label} has only ${zips.length} ZCTA rows; expected at least ${MIN_ZCTA_COUNT}`)
+  return new Map(zips.map(([zip, value]) => [zip, value[field]]))
+}
+
 async function fetchAcs(vintage: number) {
-  if (CENSUS_API_KEY) {
-    const variables = Object.values(ACS_VARIABLES).join(',')
-    const rows = await fetchJson(
-      censusApiUrl(vintage, `get=${variables}&for=zip%20code%20tabulation%20area:*`),
-      `ACS ${vintage} 5-year via Census API`,
-      LARGE,
-    )
-    return mergeAcsFields(parseAcsApiResponse(rows))
-  }
-  const fields = new Map<AcsField, Map<string, number | null>>()
-  for (const field of Object.keys(ACS_TABLES) as AcsField[]) {
-    const table = ACS_TABLES[field].toUpperCase()
-    const text = await fetchText(ACS_BULK_URL(vintage, ACS_TABLES[field]), `ACS ${vintage} 5-year table ${table}`)
-    const values = parseAcsBulkTable(text)
-    if (values.size < MIN_ZCTA_COUNT) throw new Error(`ACS table ${table} has only ${values.size} ZCTA rows; expected at least ${MIN_ZCTA_COUNT}`)
-    fields.set(field, values)
-  }
-  return mergeAcsFields(fields)
+  const { zcta, county, state, nation } = GEO_PREFIX
+  const [valueZips, valueCounties, valueStates, valueNation] = await fetchAcsTable(vintage, ACS_TABLES.homeValue, [zcta, county, state, nation])
+  const [rentZips] = await fetchAcsTable(vintage, ACS_TABLES.rent, [zcta])
+  const [incomeZips] = await fetchAcsTable(vintage, ACS_TABLES.income, [zcta])
+  const [populationZips] = await fetchAcsTable(vintage, ACS_TABLES.population, [zcta])
+  const [taxCounties, taxStates, taxNation] = await fetchAcsTable(vintage, ACS_TABLES.taxes, [county, state, nation])
+
+  const fields = new Map<AcsField, Map<string, number | null>>([
+    ['medianHomeValue', zipEstimates(valueZips, 'B25077', 'estimate')],
+    ['homeValueMoe', zipEstimates(valueZips, 'B25077', 'moe')],
+    ['medianRent', zipEstimates(rentZips, 'B25064', 'estimate')],
+    ['rentMoe', zipEstimates(rentZips, 'B25064', 'moe')],
+    ['medianHouseholdIncome', zipEstimates(incomeZips, 'B19013', 'estimate')],
+    ['population', zipEstimates(populationZips, 'B01003', 'estimate')],
+  ])
+  const nationalRate = (taxNation.get('')?.estimate ?? 0) / (valueNation.get('')?.estimate ?? 1) * 100
+  const taxRates = buildTaxRates(taxCounties, valueCounties, taxStates, valueStates, Math.round(nationalRate * 100) / 100)
+  return { acs: mergeAcsFields(fields), taxRates }
+}
+
+async function fetchRentAdjustment(vintage: number, midpointYear: number) {
+  console.log('Downloading BLS CPI rent of primary residence and all-items series...')
+  const body = await downloadJson(BLS_API_URL, {
+    ...SMALL,
+    label: 'BLS CPI',
+    method: 'POST',
+    body: JSON.stringify({ seriesid: allSeriesIds(), startyear: String(midpointYear), endyear: String(new Date().getFullYear()) }),
+    headers: { 'Content-Type': 'application/json' },
+  })
+  return buildRentAdjustment(parseBlsResponse(body), vintage, midpointYear)
 }
 
 interface HpiFile {
@@ -249,7 +269,10 @@ async function main() {
   const acsVintage = await findLatestAcsVintage()
   const window = acsWindow(acsVintage)
   console.log(`Latest ACS 5-year vintage: ${acsVintage} (${window.start}-${window.end})`)
-  const acs = await fetchAcs(acsVintage)
+  const { acs, taxRates } = await fetchAcs(acsVintage)
+  const rentAdjustment = await fetchRentAdjustment(acsVintage, window.midpoint)
+  console.log(`  Rent factors to ${rentAdjustment.toYear}: national ${rentAdjustment.nationalFactor}, ${JSON.stringify(rentAdjustment.factorByRegion)}`)
+  console.log(`  Property tax rates: ${taxRates.county.size} counties, ${taxRates.state.size} states, national ${taxRates.national}%`)
   console.log(`  Parsed ${acs.size} ZCTAs`)
 
   // --- 2. FHFA ZIP5 house price index ---
@@ -270,7 +293,7 @@ async function main() {
   console.log(`  Parsed ${centroids.size} ZCTA centroids`)
 
   // --- 5. Merge into the columnar housing data ---
-  const records = buildHousingRecords({ acs, hpi, placements, centroids, cbsaByCounty, acsVintage, hpiYear })
+  const records = buildHousingRecords({ acs, taxRates, rentAdjustment, hpi, placements, centroids, cbsaByCounty, acsVintage, hpiYear })
   const withAcs = records.filter(hasAcsValues)
   console.log('\nCoverage')
   logCoverage('ZIPs written', records.length, centroids.size)
@@ -284,6 +307,8 @@ async function main() {
   }
   logCoverage('home value unadjusted', withValue.filter((r) => r.hpiLevel === undefined).length, withValue.length)
   logCoverage('with 5-year appreciation', records.filter((r) => r.appreciation5yr !== undefined).length, records.length)
+  logCoverage('with local property tax rate', records.filter((r) => r.propertyTaxRate !== undefined).length, records.length)
+  logCoverage('flagged by margin of error or population', records.filter((r) => ((r.quality ?? 0) & 7) !== 0).length, records.length)
   logCoverage('with state', records.filter((r) => r.state).length, records.length)
   logCoverage('with place name', records.filter((r) => r.name).length, records.length)
 
@@ -291,7 +316,7 @@ async function main() {
     acsVintage,
     acsMidpointYear: window.midpoint,
     hpiYear,
-    fetchedAt: new Date().toISOString().split('T')[0],
+    fetchedAt: new Date().toISOString(),
     sources: [
       {
         name: `U.S. Census Bureau, American Community Survey 5-year estimates ${window.start}-${window.end}`,
@@ -308,7 +333,30 @@ async function main() {
         url: 'https://www.census.gov/geographies/reference-files.html',
         license: 'Public domain (U.S. Government work)',
       },
+      {
+        name: `ACS tables B25103 (median real estate taxes paid) and B25077 (median value) for counties and states, ${window.start}-${window.end}`,
+        url: 'https://www.census.gov/programs-surveys/acs',
+        license: 'Public domain (U.S. Government work)',
+      },
+      {
+        name: `BLS Consumer Price Index, rent of primary residence and all items, by region, ${rentAdjustment.fromYear} to ${rentAdjustment.toYear}`,
+        url: 'https://www.bls.gov/cpi/data.htm',
+        license: 'Public domain (U.S. Government work)',
+      },
+      {
+        name: INSURANCE_SOURCE.name,
+        url: INSURANCE_SOURCE.url,
+        license: INSURANCE_SOURCE.license,
+      },
     ],
+    localCosts: {
+      stateInsurance: { ...STATE_INSURANCE },
+      stateTaxRate: Object.fromEntries([...taxRates.state].sort(([a], [b]) => a.localeCompare(b))),
+      nationalInsurance: NATIONAL_AVERAGE_INSURANCE,
+      nationalTaxRate: taxRates.national,
+      insuranceSource: { ...INSURANCE_SOURCE },
+    },
+    rentAdjustment,
   }
 
   const housingJson = JSON.stringify(encodeHousingFile(meta, records))

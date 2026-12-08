@@ -22,7 +22,6 @@ interface Props {
 const { page } = Astro.props
 const { summary } = page
 const meta = readDataMeta()
-const lastUpdated = formatMetaDate(meta.fetchedAt)
 const vintages = describeVintages(meta)
 const acsWindow = meta.acsVintage ? `${meta.acsVintage - 4}-${meta.acsVintage}` : null
 const finding = describeFinding(summary.finding, page.label)
@@ -30,7 +29,9 @@ const lowestSentence = describeLowest(summary.cheapestZips[0] ?? null, summary.i
 const stateName = STATE_NAMES[page.state] ?? page.state
 const ctaIncome = suggestedIncome(page)
 const highlightedZip = (summary.incomes.find((row) => row.income === ctaIncome)?.buy.affordablePicks[0] ?? summary.cheapestZips[0] ?? null)
-const downPct = METRO_DEFAULTS.downPaymentPct
+const downPct = METRO_DEFAULTS.assumedDownPct
+const { assumptions } = summary
+const taxRatePct = assumptions.propertyTaxRate.toFixed(2)
 
 const title = `${page.label} affordability: which ZIPs fit $50k to $150k`
 const description = `Median home value ${formatCurrency(summary.medianHomeValue)} and rent ${formatCurrency(summary.medianRent)} across ${summary.zipCount} ZIPs in the ${page.label}. See how many ZIPs are affordable to buy or rent at $50k, $75k, $100k and $150k.`
@@ -248,11 +249,11 @@ const stats = [
   <h2>About these numbers</h2>
   <ul>
     <li>
-      <strong>Defaults:</strong> single filer in {stateName}, the state of the principal city, {downPct}% down, {METRO_DEFAULTS.interestRate}% 30-year fixed rate, 1.1% property tax, $1,500 yearly insurance, mortgage insurance under 20% down, no other debts and no HOA dues.
+      <strong>Defaults:</strong> single filer in {stateName}, the state of the principal city, {downPct}% down, {METRO_DEFAULTS.interestRate}% 30-year fixed rate, {assumptions.closingCostPct}% closing costs, a {taxRatePct}% local property tax rate (the median county effective rate across these ZIPs, from the Census ACS), {formatCurrency(assumptions.annualInsurance)} yearly insurance (the state average from NAIC), mortgage insurance under 20% down, no other debts and no HOA dues. Each ZIP's own county tax rate is used for its payment, and cheapest picks skip ZIPs whose survey margin of error is large.
       Other states in the metro may tax income differently.
     </li>
     <li>
-      <strong>Data freshness:</strong> housing data last updated <span data-testid="metro-updated">{lastUpdated ?? 'in this build'}</span>{vintages ? `, built from ${vintages}` : ''}.
+      <strong>Data freshness:</strong> housing data last updated {formatMetaDate(meta.fetchedAt, 'UTC') ?? 'in this build'} (UTC){vintages ? `, built from ${vintages}` : ''}.
       The metro boundary is the Census 2023 core based statistical area, and each ZIP belongs to the county covering most of its land.
     </li>
     <li>

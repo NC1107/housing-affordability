@@ -157,6 +157,7 @@ test.describe('InfoTip', () => {
     test('a tap opens it, a second tap closes it, and a tap elsewhere dismisses it', async ({ page }) => {
       await page.goto(ZIP_PAGE)
       await expect(tip(page)).toBeVisible({ timeout: 20000 })
+      await page.waitForLoadState('networkidle')
       await tip(page).tap()
       await expect(bubble(page)).toBeVisible()
       await tip(page).tap()

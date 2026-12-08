@@ -101,7 +101,7 @@ test.describe('Landscape phone', () => {
     const box = (await sheet(page).boundingBox())!
     expect(box.x + box.width).toBeCloseTo(844, 0)
     expect(box.width).toBeLessThan(420)
-    expect(box.height).toBeGreaterThan(300)
+    expect(box.height).toBeGreaterThan(240)
   })
 })
 

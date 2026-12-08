@@ -270,7 +270,7 @@ export default function FullTable<R>({
         {sorted.length === 0 && <p className="p-6 text-center text-sm text-gray-600">Nothing matches these filters.</p>}
       </div>
       {moreToRight && (
-        <div aria-hidden="true" data-testid="table-scroll-cue" className="pointer-events-none absolute inset-y-px right-px w-10 rounded-r-lg bg-gradient-to-l from-black/20 to-transparent" />
+        <div aria-hidden="true" data-testid="table-scroll-cue" className="pointer-events-none absolute inset-y-px right-px w-10 rounded-r-lg bg-gradient-to-l from-gray-500/40 to-transparent" />
       )}
       </div>
 

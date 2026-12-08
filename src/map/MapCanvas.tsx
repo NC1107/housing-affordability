@@ -21,7 +21,7 @@ function MapCanvas(props: MapViewProps) {
   const {
     stateGeoJson, stateData, showChoropleth, selectedState,
     zctaGeoJson, zipMarkers, reachable, highlightedZip,
-    workLocation, focusZip, fitTarget, suppressPopup,
+    workLocation, focusZip, fitTarget, suppressPopup, inset,
     fieldEntries, fieldTiers, fieldActive, fieldScope,
   } = props
 
@@ -117,7 +117,7 @@ function MapCanvas(props: MapViewProps) {
       return undefined
     }
     instance.touchZoomRotate.disableRotation()
-    instance.addControl(new AttributionControl(), 'bottom-left')
+    instance.addControl(new AttributionControl(), 'bottom-right')
     // MapLibre opens the compact credit on first render, which wraps to two lines on a phone.
     if (container.clientWidth <= COMPACT_ATTRIBUTION_MAX_WIDTH) {
       const credit = container.querySelector('.maplibregl-ctrl-attrib')
@@ -193,7 +193,7 @@ function MapCanvas(props: MapViewProps) {
       : null
   }, [map, workLocation])
 
-  useMapCamera(map, { focusZip, zctaGeoJson, stateGeoJson, selectedState, fitTarget })
+  useMapCamera(map, { focusZip, zctaGeoJson, stateGeoJson, selectedState, fitTarget, inset })
 
   return (
     <>

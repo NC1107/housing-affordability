@@ -5,6 +5,7 @@ import {
   MAX_COMMUTE_MINUTES,
   MIN_COMMUTE_MINUTES,
 } from '../services/commute'
+import InfoTip from './InfoTip'
 import { formatNumber } from '../utils/format'
 import { sliderTickLeft } from '../utils/slider'
 
@@ -23,9 +24,12 @@ export default function Controls({ minutes, onMinutesChange, loading, message, r
   return (
     <div className="space-y-3">
       <div>
-        <label htmlFor="commute-minutes" className="mb-1 block text-sm font-medium text-gray-700">
-          {COMMUTE_LABEL} to work: <span className="font-semibold text-blue-700">{minutes} min</span>
-        </label>
+        <div className="mb-1 flex items-center gap-1">
+          <label htmlFor="commute-minutes" className="text-sm font-medium text-gray-800">
+            {COMMUTE_LABEL} to work: <span className="font-semibold text-blue-700">{minutes} min</span>
+          </label>
+          <InfoTip term="drive-time-estimate" label="About the drive time">{COMMUTE_DISCLAIMER}</InfoTip>
+        </div>
         <input
           id="commute-minutes"
           type="range"
@@ -38,7 +42,7 @@ export default function Controls({ minutes, onMinutesChange, loading, message, r
           aria-valuetext={`${minutes} minutes`}
           className="block h-4 w-full accent-blue-600 disabled:opacity-50"
         />
-        <div className="relative mt-1.5 h-4 text-xs text-gray-500" aria-hidden="true">
+        <div className="relative mt-1.5 h-4 text-xs text-gray-600" aria-hidden="true">
           <span className="absolute left-0">{MIN_COMMUTE_MINUTES} min</span>
           <span className="absolute -translate-x-1/2" style={{ left: sliderTickLeft(MIDDLE_TICK_MINUTES, MIN_COMMUTE_MINUTES, MAX_COMMUTE_MINUTES) }}>
             {MIDDLE_TICK_MINUTES} min
@@ -47,9 +51,7 @@ export default function Controls({ minutes, onMinutesChange, loading, message, r
         </div>
       </div>
 
-      <p className="text-xs text-gray-500">{COMMUTE_DISCLAIMER}</p>
-
-      {loading && <p className="text-xs italic text-gray-500">Loading commute times...</p>}
+      {loading && <p className="text-xs italic text-gray-600">Loading commute times...</p>}
       {message && (
         <p role="status" data-testid="commute-message" className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
           {message}

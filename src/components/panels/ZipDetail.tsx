@@ -1,0 +1,190 @@
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import type { AffordabilityInputs, HousingDataEntry } from '../../types'
+import { isReliable, isTopCoded } from '../../shared/dataContract'
+import { calculateComfortablePrice, getAffordabilityTier, getRentTier } from '../../services/mortgage'
+import { compareRentVsBuy, type RentComparison } from '../../services/rentVsBuy'
+import { appreciationLabel, hpiNote, showsAppreciation } from '../../utils/hpiNote'
+import { formatBounded, formatCurrency } from '../../utils/format'
+import InfoTip from '../InfoTip'
+import SearchHomes from '../SearchHomes'
+import SponsorCard from '../SponsorCard'
+import TierBadge from '../TierBadge'
+
+interface ZipDetailProps {
+  entry: HousingDataEntry
+  affordability: AffordabilityInputs
+  hasIncome: boolean
+  /** Name of the list the card returns to, for the back control. */
+  backLabel: string
+  onBack: () => void
+  onSetWorkZip?: (zip: string) => void
+  isWorkZip: boolean
+  driveMinutes: number | null
+  inCompare: boolean
+  onToggleCompare: () => void
+}
+
+export function comparisonText(label: string, comparison: RentComparison): string {
+  const gap = Math.round(Math.abs(comparison.difference))
+  if (gap === 0) return `About the same as ${label} (${formatCurrency(comparison.rent)})`
+  return `${formatCurrency(gap)} ${comparison.difference > 0 ? 'more' : 'less'} a month than ${label} (${formatCurrency(comparison.rent)})`
+}
+
+function DataRow({ label, value, suffix, info }: { label: string; value: string; suffix?: string; info?: ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-2 text-sm">
+      <span className="flex items-center gap-1 text-gray-700">
+        {label}
+        {info}
+      </span>
+      <span className="font-semibold text-gray-900">
+        {value}
+        {suffix && <span className="font-normal text-gray-600">{suffix}</span>}
+      </span>
+    </div>
+  )
+}
+
+function RentVsBuyBlock({ entry, inputs }: { entry: HousingDataEntry; inputs: AffordabilityInputs }) {
+  const result = compareRentVsBuy(entry.medianHomeValue ?? 0, inputs, entry, entry.medianRent)
+  const { buy } = result
+  const rows: Array<[string, number]> = [
+    ['Principal and interest', buy.principal],
+    ['Property tax', buy.tax],
+    ['Insurance', buy.insurance],
+    ['Mortgage insurance', buy.pmi],
+    ['HOA', buy.hoa],
+  ]
+  return (
+    <section aria-labelledby="rvb-title" data-testid="rent-vs-buy" className="space-y-1 border-t border-gray-200 pt-3 text-xs text-gray-700">
+      <h3 id="rvb-title" className="flex items-center gap-1 text-sm font-semibold text-gray-900">
+        Rent vs buy
+        <InfoTip term="rent-vs-buy" />
+      </h3>
+      <div className="flex justify-between text-sm">
+        <span className="text-gray-700">Monthly cost to buy</span>
+        <span className="font-semibold text-gray-900">{formatCurrency(buy.total)}/mo</span>
+      </div>
+      {rows.filter(([, amount]) => amount > 0).map(([label, amount]) => (
+        <div key={label} className="flex justify-between"><span>{label}</span><span>{formatCurrency(amount)}</span></div>
+      ))}
+      {result.vsCurrentRent && <div data-testid="vs-current-rent" className="pt-1 font-medium text-gray-900">{comparisonText('your current rent', result.vsCurrentRent)}</div>}
+      {result.vsZipRent && <div data-testid="vs-zip-rent" className="font-medium text-gray-900">{comparisonText('the ZIP median rent', result.vsZipRent)}</div>}
+      <div className="flex items-center gap-1 pt-1">
+        {buy.downPct.toFixed(1)}% down ({formatCurrency(buy.downPayment)}) and {formatCurrency(buy.closingCosts)} closing costs
+        <InfoTip label="About these assumptions">
+          Property tax {(inputs.propertyTaxRate ?? entry.propertyTaxRate ?? 0).toFixed(2)}% and insurance {formatCurrency(inputs.annualInsurance ?? entry.annualInsurance ?? 0)} a year.
+          Equity and appreciation are not counted.
+        </InfoTip>
+      </div>
+      {!result.withinCash && (
+        <div data-testid="cash-short" className="text-amber-800">
+          Short on cash: you need {formatCurrency(buy.shortfall)} more for closing costs and a 3% down payment.
+        </div>
+      )}
+    </section>
+  )
+}
+
+export default function ZipDetail({ entry, affordability, hasIncome, backLabel, onBack, onSetWorkZip, isWorkZip, driveMinutes, inCompare, onToggleCompare }: ZipDetailProps) {
+  const headingRef = useRef<HTMLHeadingElement>(null)
+
+  useEffect(() => {
+    headingRef.current?.focus({ preventScroll: true })
+  }, [entry.zip])
+
+  const buyTier = hasIncome ? getAffordabilityTier(entry.medianHomeValue, affordability, entry) : 'unknown'
+  const rentTier = hasIncome ? getRentTier(entry.medianRent, affordability) : 'unknown'
+  const note = hpiNote(entry.hpiLevel)
+  const comfortablePrice = hasIncome && affordability.tenure !== 'rent' ? calculateComfortablePrice(affordability, entry) : null
+  const lowConfidence = !isReliable(entry.quality, 'value') || !isReliable(entry.quality, 'rent')
+
+  function onKeyDown(event: KeyboardEvent) {
+    if (event.key === 'Escape') onBack()
+  }
+
+  return (
+    <article aria-labelledby="zip-info-title" onKeyDown={onKeyDown} data-testid="zip-detail" className="space-y-3">
+      <button
+        type="button"
+        onClick={onBack}
+        className="touch-target -ml-1 inline-flex items-center gap-1 rounded-lg px-1.5 text-sm font-medium text-blue-700 hover:bg-blue-50"
+      >
+        <svg className="size-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="m12 4-6 6 6 6" />
+        </svg>
+        Back to {backLabel}
+      </button>
+
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h2 id="zip-info-title" ref={headingRef} tabIndex={-1} className="text-xl font-bold text-gray-900 outline-none">{entry.zip}</h2>
+          {(entry.name || entry.state) && <p className="truncate text-sm text-gray-700">{entry.name || entry.state}</p>}
+        </div>
+        <a
+          href={`https://www.google.com/maps/search/?api=1&query=${entry.lat},${entry.lon}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="touch-target inline-grid shrink-0 place-items-center rounded-lg text-blue-700 hover:bg-blue-50"
+          aria-label="Open in Google Maps (opens in a new tab)"
+          title="Open in Google Maps"
+        >
+          <svg className="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+        </a>
+      </div>
+
+      {hasIncome && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-900">
+          <span><span className="text-gray-700">Buy: </span><TierBadge tier={buyTier} /></span>
+          <span><span className="text-gray-700">Rent: </span><TierBadge tier={rentTier} /></span>
+          <InfoTip term="comfortable-price" label="About these tiers">
+            Based on {formatCurrency(affordability.annualIncome ?? 0)} annual income and {affordability.comfortPct}% of take-home pay.
+          </InfoTip>
+        </div>
+      )}
+
+      <div className="space-y-1.5">
+        <DataRow label="Median Home Value" value={formatBounded(entry.medianHomeValue, isTopCoded(entry.quality, 'value'))} info={note ? <InfoTip term="hpi" label="About this home value"><span data-testid="hpi-note">{note}</span></InfoTip> : undefined} />
+        <DataRow label="Median Rent" value={formatBounded(entry.medianRent, isTopCoded(entry.quality, 'rent'))} suffix="/mo" />
+        {showsAppreciation(entry.hpiLevel) && entry.appreciation5yr != null && (
+          <DataRow
+            label={appreciationLabel(entry.hpiLevel)}
+            value={`${entry.appreciation5yr >= 0 ? '+' : ''}${entry.appreciation5yr.toFixed(1)}%`}
+            info={<InfoTip term="appreciation" />}
+          />
+        )}
+        {driveMinutes != null && <DataRow label="Drive to work" value={driveMinutes === 0 ? 'Work ZIP' : `${driveMinutes} min`} info={<InfoTip term="drive-time-estimate" />} />}
+        {entry.medianHouseholdIncome != null && <DataRow label="Median Household Income" value={formatCurrency(entry.medianHouseholdIncome)} />}
+        {lowConfidence && (
+          <div className="flex items-center gap-1 text-sm text-gray-800">
+            Low confidence
+            <InfoTip term="margin-of-error" label="Why confidence is low">
+              <span data-testid="low-confidence-note">The survey margin of error or population is too small to pin these figures down.</span>
+            </InfoTip>
+          </div>
+        )}
+      </div>
+
+      {hasIncome && entry.medianHomeValue !== null && <RentVsBuyBlock entry={entry} inputs={affordability} />}
+
+      <div className="border-t border-gray-200 pt-3">
+        <SearchHomes key={entry.zip} zip={entry.zip} comfortablePrice={comfortablePrice} />
+      </div>
+      <SponsorCard state={entry.state} zip={entry.zip} />
+
+      <div className="flex flex-wrap gap-2 border-t border-gray-200 pt-3">
+        {onSetWorkZip && !isWorkZip && (
+          <button type="button" onClick={() => onSetWorkZip(entry.zip)} className="ctl rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-blue-700 hover:bg-gray-50">
+            Use as my work location
+          </button>
+        )}
+        <button type="button" aria-pressed={inCompare} onClick={onToggleCompare} className="ctl rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-blue-700 hover:bg-gray-50">
+          {inCompare ? 'Remove from compare' : 'Add to compare'}
+        </button>
+      </div>
+    </article>
+  )
+}

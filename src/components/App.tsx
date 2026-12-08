@@ -1,13 +1,20 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import MapView, { type FitTarget } from './Map'
-import InputsPanel from './InputsPanel'
+import MapLegend from './MapLegend'
 import MapNotices from './MapNotices'
-import ResultsPanel from './ResultsPanel'
 import ResultsTable, { listingCount, listingNoun, type ResultsListing } from './ResultsTable'
-import StateCard from './StateCard'
 import TableModal from './TableModal'
-import ThemeToggle from './ThemeToggle'
-import ZipInfoBox from './ZipInfoBox'
+import ThemeButton from './ThemeButton'
+import CopyLinkButton from './CopyLinkButton'
+import ErrorBoundary from './ErrorBoundary'
+import AreaPanel, { type AreaTab } from './panels/AreaPanel'
+import YouPanel, { TakeHomeCard } from './panels/YouPanel'
+import ZipDetail from './panels/ZipDetail'
+import BottomSheet, { type BottomSheetHandle, type Snap } from './layout/BottomSheet'
+import { TabList, TabPanel, type TabDef } from './layout/Tabs'
+import TopBar, { ShareButton, Stepper, type StepId, type StepState } from './layout/TopBar'
+import ZipSearch from './layout/ZipSearch'
+import type { AppProps, OnboardingScope } from './onboardingSlot'
 import { applyShareState, buildShareUrl, decodeShareState, describeShareContents, type ShareState } from '../utils/urlState'
 import { readCapturedSearch } from '../utils/capturedSearch'
 import { formatCurrency, formatNumber } from '../utils/format'
@@ -15,56 +22,81 @@ import { stateName } from '../utils/stateNames'
 import { boundsOfPositions, type LngLatBounds } from '../utils/geometry'
 import { buildStats, findWorkLocation, getLocalCostTables, loadAllEntries } from '../services/housingData'
 import { resolveLocalCosts } from '../services/localCosts'
-import ErrorBoundary from './ErrorBoundary'
 import { describeCommuteLookup, loadCommuteMeta, lookupCommuteTimes, reachableZips } from '../services/commute'
-import { DEFAULT_AFFORDABILITY, describeDti } from '../services/defaults'
+import { DEFAULT_AFFORDABILITY } from '../services/defaults'
 import { getHousingBudget } from '../services/budget'
-import { getEffectiveMaxPrice } from '../services/mortgage'
+import { calculateComfortablePrice, getEffectiveMaxPrice } from '../services/mortgage'
 import { loadStateOutlines } from '../services/stateOutlines'
 import { classifyEntries, createTierClassifier, groupByState, selectScopeCounts, summarizeStates, type TierResult } from '../services/tiers'
+import { describeVerdict } from '../services/verdict'
 import { STATE_CODES, type StateCode } from '../services/tax'
 import { appReducer, initialAppState } from '../state/appReducer'
 import { useShareRestore } from '../hooks/useShareRestore'
 import { useZctaBoundaries } from '../hooks/useZctaBoundaries'
-import type { AffordabilityInputs, HousingDataEntry, WorkLocation, ZipMarker } from '../types'
+import { useLayoutMode } from '../hooks/useLayoutMode'
+import { deriveMapView } from '../map/types'
+import { FOOTER_LINKS, SITE } from '../data/site'
+import { formatAttribution } from '../data/attribution'
+import type { AffordabilityInputs, AffordabilityTier, HousingDataEntry, WorkLocation, ZipMarker } from '../types'
 
 const CONTIGUOUS_US_BOUNDS: LngLatBounds = [[-125, 24], [-66, 50]]
 
 // Context only: ZIPs farther than this from the open area add noise and pull focus from it.
 const FIELD_RING_KM = 50
 const KM_PER_DEGREE = 111
+const PEEK_INSET_PX = 96
+const DRAWER_WIDTH_PX = 360
+const MAX_COMPARED = 4
 
 const NO_TIERS: TierResult = {
   tierByZip: new Map(),
   counts: { total: 0, withData: 0, affordable: 0, stretch: 0, unaffordable: 0 },
 }
 
+type SheetTab = 'you' | 'areas' | 'options'
+const SHEET_TABS: readonly TabDef<SheetTab>[] = [
+  { id: 'you', label: 'You' },
+  { id: 'areas', label: 'Areas' },
+  { id: 'options', label: 'Options' },
+]
+const AREA_TAB_NAME: Record<AreaTab, string> = { summary: 'summary', zips: 'ZIPs', compare: 'compare' }
+
 function asStateCode(code: string | null | undefined): StateCode | null {
   return code && (STATE_CODES as readonly string[]).includes(code) ? (code as StateCode) : null
 }
 
-export default function App() {
+export default function App(props: AppProps) {
   return (
     <ErrorBoundary>
-      <AppContent />
+      <AppContent {...props} />
     </ErrorBoundary>
   )
 }
 
-function AppContent() {
+function AppContent({ onboarding }: AppProps) {
   const [state, dispatch] = useReducer(appReducer, initialAppState)
   const { allEntries, stateGeoJson, zcta, selection, work, showUnaffordable } = state
   const { state: selectedState, zip: selectedZip, highlightedZip, focusZip } = selection
   const searching = state.search.status === 'loading'
   const searched = state.search.status === 'ready'
+  const mode = useLayoutMode()
 
   const nonce = useRef(0)
   const [initialShare] = useState(() => decodeShareState(readCapturedSearch(), DEFAULT_AFFORDABILITY))
   const [userInputs, setUserInputs] = useState<AffordabilityInputs>(() => applyShareState(DEFAULT_AFFORDABILITY, initialShare))
   const [currentZip, setCurrentZip] = useState<string | null>(initialShare.currentZip)
   const [commuteAvailable, setCommuteAvailable] = useState(false)
-  const [sheetOpen, setSheetOpen] = useState(false)
   const [tableOpen, setTableOpen] = useState(false)
+  const [areaTab, setAreaTab] = useState<AreaTab>('summary')
+  const [snap, setSnap] = useState<Snap>('peek')
+  const [sheetTab, setSheetTab] = useState<SheetTab>('you')
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [compareZips, setCompareZips] = useState<string[]>([])
+  const [onboardingDone, setOnboardingDone] = useState(() => initialShare.income !== null)
+  const sheetRef = useRef<BottomSheetHandle>(null)
+  const areaHeadingRef = useRef<HTMLHeadingElement>(null)
+  const narrow = mode === 'narrow'
+  const medium = mode === 'medium'
 
   const changeInputs = useCallback((patch: Partial<AffordabilityInputs>) => setUserInputs((prev) => ({ ...prev, ...patch })), [])
 
@@ -165,19 +197,29 @@ function AppContent() {
     () => (pinnedEntry && !visibleEntries.includes(pinnedEntry) ? [pinnedEntry, ...visibleEntries] : visibleEntries),
     [pinnedEntry, visibleEntries],
   )
+  const tierFor = useMemo(() => (settledHasIncome ? createTierClassifier(affordability) : null), [settledHasIncome, affordability])
   const listedTiers = useMemo(() => {
-    if (!pinnedEntry || scopeTiers.tierByZip.has(pinnedEntry.zip) || !settledHasIncome) return scopeTiers.tierByZip
-    return new Map(scopeTiers.tierByZip).set(pinnedEntry.zip, createTierClassifier(affordability)(pinnedEntry))
-  }, [pinnedEntry, scopeTiers, settledHasIncome, affordability])
+    if (!pinnedEntry || scopeTiers.tierByZip.has(pinnedEntry.zip) || !tierFor) return scopeTiers.tierByZip
+    return new Map(scopeTiers.tierByZip).set(pinnedEntry.zip, tierFor(pinnedEntry))
+  }, [pinnedEntry, scopeTiers, tierFor])
   const scopeCounts = useMemo(() => selectScopeCounts(scopeEntries, scopeTiers, visibleEntries), [scopeEntries, scopeTiers, visibleEntries])
 
+  const compareEntries = useMemo(() => {
+    const rows: HousingDataEntry[] = pinnedEntry ? [pinnedEntry] : []
+    for (const zip of compareZips) {
+      const entry = entryByZip.get(zip)
+      if (entry && entry !== pinnedEntry) rows.push(entry)
+    }
+    return rows
+  }, [pinnedEntry, compareZips, entryByZip])
+  const compareTiers = useMemo(() => {
+    const tiers = new Map<string, AffordabilityTier>()
+    for (const entry of compareEntries) tiers.set(entry.zip, tierFor ? tierFor(entry) : 'unknown')
+    return tiers
+  }, [compareEntries, tierFor])
+
   const maxPrice = useMemo(() => (hasIncome ? getEffectiveMaxPrice(formInputs, localView) : null), [hasIncome, formInputs, localView])
-  const budgetSummary = useMemo(() => {
-    const budget = hasIncome ? getHousingBudget(formInputs) : null
-    if (!budget) return null
-    if (userInputs.tenure === 'rent') return `Max rent: ${formatCurrency(budget.lenderMaxMonthly)}/mo`
-    return maxPrice ? `Lender max (${describeDti(userInputs)}): ${formatCurrency(maxPrice)}` : null
-  }, [hasIncome, formInputs, userInputs.tenure, maxPrice])
+  const budget = useMemo(() => (hasIncome ? getHousingBudget(formInputs) : null), [hasIncome, formInputs])
 
   const nextNonce = useCallback(() => ++nonce.current, [])
   const searchRef = useRef<Promise<void> | null>(null)
@@ -198,12 +240,6 @@ function AppContent() {
 
   useEffect(() => {
     void ensureSearch()
-  }, [ensureSearch])
-
-  const handleIncomeSearch = useCallback(() => {
-    setSheetOpen(false)
-    if (searchRef.current === null) void ensureSearch()
-    else dispatch({ type: 'BACK_TO_STATES' })
   }, [ensureSearch])
 
   const workZipRef = useRef<string | null>(null)
@@ -236,20 +272,63 @@ function AppContent() {
     dispatch({ type: 'CLEAR_WORK_LOCATION' })
   }, [])
 
-  const handleStateClick = useCallback((stateCode: string) => dispatch({ type: 'SELECT_STATE', stateCode }), [])
+  const revealArea = useCallback(
+    (nextTab?: AreaTab) => {
+      if (nextTab) setAreaTab(nextTab)
+      if (mode === 'medium') setDrawerOpen(true)
+    },
+    [mode],
+  )
+
+  // Picking a state or ZIP changes the map, so the panel steps aside (phone) instead of hiding the result.
+  const handleStateClick = useCallback(
+    (stateCode: string) => {
+      dispatch({ type: 'SELECT_STATE', stateCode })
+      setSnap('peek')
+      setAreaTab('summary')
+      setSheetTab('areas')
+    },
+    [],
+  )
   const handleBackToStates = useCallback(() => dispatch({ type: 'BACK_TO_STATES' }), [])
-  const handleZipMarkerClick = useCallback((zip: string) => dispatch({ type: 'CLICK_ZIP_MARKER', zip }), [])
-  const handleCloseZipInfo = useCallback(() => dispatch({ type: 'CLOSE_ZIP_INFO' }), [])
-  const handleCommuteMinutes = useCallback((minutes: number) => dispatch({ type: 'SET_COMMUTE_MINUTES', minutes }), [])
-  const handleShowUnaffordable = useCallback((value: boolean) => dispatch({ type: 'SET_SHOW_UNAFFORDABLE', value }), [])
+
+  const openZipUi = useCallback(() => {
+    if (mode === 'narrow') {
+      setSheetTab('areas')
+      setSnap('half')
+    } else revealArea()
+  }, [mode, revealArea])
+
+  const handleZipMarkerClick = useCallback(
+    (zip: string) => {
+      dispatch({ type: 'CLICK_ZIP_MARKER', zip })
+      openZipUi()
+    },
+    [openZipUi],
+  )
 
   const handleZipSelect = useCallback(
     (lat: number, lon: number, zip: string) => {
       dispatch({ type: 'SELECT_ZIP', lat, lon, zip, nonce: nextNonce() })
-      setSheetOpen(false)
+      openZipUi()
     },
-    [nextNonce],
+    [nextNonce, openZipUi],
   )
+
+  const handleCloseZip = useCallback(() => {
+    const zip = selectedZip
+    dispatch({ type: 'CLOSE_ZIP_INFO' })
+    if (mode === 'narrow') setSnap('half')
+    // The list remounts after the card closes, so focus goes back to the row that opened it.
+    requestAnimationFrame(() => {
+      const row = zip ? document.querySelector<HTMLElement>(`[data-zip-row="${zip}"]`) : null
+      const fallback = document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+      ;(row ?? fallback)?.focus()
+    })
+  }, [selectedZip, mode])
+
+  const handleCommuteMinutes = useCallback((minutes: number) => dispatch({ type: 'SET_COMMUTE_MINUTES', minutes }), [])
+  const handleShowUnaffordable = useCallback((value: boolean) => dispatch({ type: 'SET_SHOW_UNAFFORDABLE', value }), [])
 
   const restoreZip = useCallback((e: HousingDataEntry) => handleZipSelect(e.lat, e.lon, e.zip), [handleZipSelect])
   const restoreWorkZip = useCallback((zip: string) => handleWorkZipSubmit(zip), [handleWorkZipSubmit])
@@ -274,6 +353,19 @@ function AppContent() {
   }, [reachable, scopeEntries, workLocation, selectedState])
 
   useZctaBoundaries(neededStatesKey, dispatch)
+
+  const handleSearchPick = useCallback(
+    (entry: HousingDataEntry) => {
+      const insideArea = commuteActive && reachable?.has(entry.zip)
+      if (entry.state && !insideArea && entry.state !== selectedState) dispatch({ type: 'SELECT_STATE', stateCode: entry.state })
+      handleZipSelect(entry.lat, entry.lon, entry.zip)
+    },
+    [commuteActive, reachable, selectedState, handleZipSelect],
+  )
+
+  const toggleCompare = useCallback((zip: string) => {
+    setCompareZips((zips) => (zips.includes(zip) ? zips.filter((z) => z !== zip) : [...zips.slice(-(MAX_COMPARED - 1)), zip]))
+  }, [])
 
   const getShare = useCallback(() => {
     const view = !searched ? null : selectedZip ? 'zip' : selectedState ? 'state' : 'nationwide'
@@ -344,7 +436,7 @@ function AppContent() {
       const bounds = boundsOfPositions(positions)
       return bounds ? { key: `${workLocation.zip}-${settledMinutes}-${reachable.size}`, bounds } : null
     }
-    // The initial camera is not tuned for the sidebar, and returning from a state must zoom out again.
+    // The initial camera is not tuned for the layout, and returning from a state must zoom out again.
     if (nationView && nationVisits > 0) return { key: `nation-${nationVisits}`, bounds: CONTIGUOUS_US_BOUNDS }
     return null
   }, [commuteActive, workLocation, reachable, scopeEntries, settledMinutes, nationView, nationVisits])
@@ -358,9 +450,9 @@ function AppContent() {
     : selectedStateName
       ? `${selectedStateName} Housing Data`
       : 'National Housing Data'
+  const scopeText = commuteActive ? `within ${settledMinutes} min of ${workLocation?.zip}` : selectedStateName ? `in ${selectedStateName}` : 'nationwide'
 
-  const showChoropleth = searched && !!stateGeoJson && stateData.length > 0 && !selectedState && !commuteActive
-  const stateCardVisible = !!selectedState && !commuteActive
+  const showChoropleth = searched && !!stateGeoJson && !selectedState && !commuteActive
   const showStateRanking = nationView
 
   const listing = useMemo<ResultsListing>(
@@ -372,12 +464,14 @@ function AppContent() {
             entries: listedEntries,
             count: scopeCounts.listed,
             tierByZip: listedTiers,
+            hasIncome: settledHasIncome,
+            tenure: settledInputs.tenure,
             highlightedZip,
             commuteTimes: commuteActive ? commuteTimes : null,
             onZipClick: handleZipSelect,
             pinnedZip: pinnedEntry?.zip ?? null,
           },
-    [showStateRanking, stateData, settledInputs.tenure, handleStateClick, listedEntries, listedTiers, highlightedZip, commuteActive, commuteTimes, handleZipSelect, pinnedEntry, scopeCounts],
+    [showStateRanking, stateData, settledInputs.tenure, settledHasIncome, handleStateClick, listedEntries, listedTiers, highlightedZip, commuteActive, commuteTimes, handleZipSelect, pinnedEntry, scopeCounts],
   )
 
   const mapMessage = useMemo(() => {
@@ -390,175 +484,318 @@ function AppContent() {
     return null
   }, [searched, hasIncome, commuteActive, scopeEntries.length, settledMinutes, counts])
 
-  const resultsVisible = searched || searching
-  const filtersLabel = hasIncome ? `${formatCurrency(userInputs.annualIncome ?? 0)} income` : 'Set your income'
+  const verdict = useMemo(
+    () =>
+      describeVerdict({
+        hasIncome: settledHasIncome,
+        loading: searching || state.search.status === 'idle',
+        tenure: settledInputs.tenure,
+        withData: counts?.withData ?? 0,
+        affordable: counts?.affordable ?? 0,
+        stretch: counts?.stretch ?? 0,
+        scope: scopeText,
+      }),
+    [settledHasIncome, searching, state.search.status, settledInputs.tenure, counts, scopeText],
+  )
+  const peekLine = settledHasIncome && searched ? `${formatCurrency(settledInputs.annualIncome ?? 0)}: ${verdict.short}` : verdict.short
+
+  const boundaryStatus = commuteActive || selectedState ? (zcta.loading ? 'Loading ZIP boundaries...' : zcta.error) : null
+  const legendMode = hasIncome ? deriveMapView(showChoropleth, zcta.geoJson, zipMarkers.length).legend : 'hidden'
+
+  // Focus follows a newly opened state so keyboard and screen reader users land on its results.
+  const previousState = useRef<string | null>(null)
+  useEffect(() => {
+    const opened = selectedState !== null && previousState.current !== selectedState
+    previousState.current = selectedState
+    if (!opened) return
+    const active = document.activeElement
+    if (active instanceof HTMLInputElement || active instanceof HTMLSelectElement || active instanceof HTMLTextAreaElement) return
+    requestAnimationFrame(() => {
+      if (narrow) sheetRef.current?.focusHandle()
+      else areaHeadingRef.current?.focus({ preventScroll: true })
+    })
+  }, [selectedState, narrow])
+
+  const selectedInCompare = selectedZip !== null && compareZips.includes(selectedZip)
+
+  const areaProps = {
+    title: selectedStateName ?? (commuteActive ? 'Commute zone' : 'United States'),
+    verdict,
+    hasIncome: settledHasIncome,
+    loading: searching,
+    stats: housingStats,
+    counts,
+    affordability,
+    formInputs,
+    budget,
+    maxPrice,
+    local: localView,
+    context,
+    stateName: selectedStateName ?? undefined,
+    stateCode: selectedState,
+    listing,
+    showUnaffordableToggle: !!selectedState || commuteActive,
+    showUnaffordable,
+    onShowUnaffordable: handleShowUnaffordable,
+    onExpand: () => {
+      if (narrow) {
+        setSheetTab('areas')
+        setSnap('full')
+      } else setTableOpen(true)
+    },
+    boundaryStatus,
+    compareEntries,
+    currentZip,
+    tierByZip: compareTiers,
+    onCompareRemove: toggleCompare,
+    onZipClick: handleZipSelect,
+    tab: areaTab,
+    onTab: setAreaTab,
+    headingRef: areaHeadingRef,
+  } as const
+
+  const youPanel = (
+    <YouPanel
+      userInputs={userInputs}
+      formInputs={formInputs}
+      autoStateSource={autoState}
+      maxPrice={maxPrice}
+      local={localView}
+      budget={budget}
+      onInputsChange={changeInputs}
+      workLocation={workLocation}
+      onWorkZipSubmit={handleWorkZipSubmit}
+      onWorkZipClear={handleWorkZipClear}
+      commuteMinutes={work.minutes}
+      onCommuteMinutes={handleCommuteMinutes}
+      commuteLoading={work.commute.status === 'loading'}
+      commuteMessage={commuteMessage}
+      reachableCount={reachable ? scopeCounts.inArea : null}
+      commuteAvailable={commuteAvailable}
+      currentZip={currentZip}
+      onCurrentZip={setCurrentZip}
+    />
+  )
+
+  const zipDetail = selectedZipInfo && (
+    <ZipDetail
+      entry={selectedZipInfo}
+      affordability={affordability}
+      hasIncome={settledHasIncome}
+      backLabel={narrow ? 'areas' : AREA_TAB_NAME[areaTab]}
+      onBack={handleCloseZip}
+      onSetWorkZip={(zip) => void handleWorkZipSubmit(zip)}
+      isWorkZip={selectedZipInfo.zip === workLocation?.zip}
+      driveMinutes={commuteActive ? commuteTimes?.[selectedZipInfo.zip] ?? null : null}
+      inCompare={selectedInCompare}
+      onToggleCompare={() => toggleCompare(selectedZipInfo.zip)}
+    />
+  )
+
+  const areaContent = zipDetail || <AreaPanel {...areaProps} />
+
+  const steps: StepState[] = [
+    { id: 'you', label: 'You', done: hasIncome },
+    { id: 'area', label: 'Area', done: !!selectedState || commuteActive },
+    { id: 'results', label: 'Results', done: selectedZip !== null },
+  ]
+  const currentStep: StepId = !hasIncome ? 'you' : selectedZip ? 'results' : 'area'
+
+  function onStep(id: StepId) {
+    if (id === 'you') {
+      setDrawerOpen(false)
+      document.getElementById('annual-income')?.focus()
+      return
+    }
+    setAreaTab(id === 'area' ? 'summary' : 'zips')
+    if (medium) setDrawerOpen(true)
+    requestAnimationFrame(() => areaHeadingRef.current?.focus({ preventScroll: true }))
+  }
+
+  const stepper = narrow ? null : <Stepper steps={steps} current={currentStep} onStep={onStep} />
+  const search = <ZipSearch entries={allEntries} onPick={handleSearchPick} />
+
+  const inset = useMemo(
+    () => ({
+      bottom: narrow ? (snap === 'half' ? Math.round(window.innerHeight / 2) : PEEK_INSET_PX) : 0,
+      right: medium && drawerOpen ? DRAWER_WIDTH_PX : 0,
+    }),
+    [narrow, medium, snap, drawerOpen],
+  )
+
+  const mapNode = (
+    <div role="region" aria-label="Interactive map" className="relative min-h-0 min-w-0 flex-1">
+      <MapView
+        stateGeoJson={stateGeoJson}
+        stateData={stateData}
+        showChoropleth={showChoropleth}
+        onStateClick={handleStateClick}
+        selectedState={selectedState}
+        zctaGeoJson={zcta.geoJson}
+        zipMarkers={zipMarkers}
+        entryByZip={entryByZip}
+        reachable={commuteActive ? reachable : null}
+        commuteTimes={commuteActive ? commuteTimes : null}
+        highlightedZip={highlightedZip}
+        onZipClick={handleZipMarkerClick}
+        workLocation={workLocation}
+        focusZip={focusZip}
+        fitTarget={fitTarget}
+        affordability={affordability}
+        tenure={affordability.tenure}
+        suppressPopup={selectedZipInfo !== null}
+        fieldEntries={fieldEntries}
+        fieldTiers={fieldTiers}
+        fieldActive={fieldActive}
+        fieldScope={fieldScope}
+        inset={inset}
+      />
+      <MapNotices stateName={selectedStateName && !commuteActive ? selectedStateName : null} onBackToStates={handleBackToStates} message={mapMessage} />
+      <div className={narrow ? 'absolute right-3 top-3 z-10' : 'absolute bottom-3 left-3 z-10'}>
+        <MapLegend mode={legendMode} affordability={affordability} tenure={affordability.tenure} commuteActive={commuteActive} icon={narrow} />
+      </div>
+      {medium && (
+        <div
+          role="region"
+          aria-label="Area"
+          id="area-drawer"
+          {...(drawerOpen ? {} : ({ inert: '' } as Record<string, string>))}
+          onKeyDown={(e) => {
+            if (e.key !== 'Escape' || !drawerOpen) return
+            setDrawerOpen(false)
+            document.getElementById('step-area')?.focus()
+          }}
+          className={`absolute inset-y-0 right-0 z-20 flex w-[var(--column-right)] max-w-full flex-col border-l border-gray-200 bg-white shadow-2xl transition-transform duration-300 motion-reduce:transition-none ${drawerOpen ? 'translate-x-0' : 'translate-x-full'}`}
+        >
+          <div className="flex shrink-0 items-center justify-between border-b border-gray-200 px-4 py-1">
+            <span className="text-sm font-semibold text-gray-900">Area</span>
+            <button type="button" onClick={() => setDrawerOpen(false)} className="ctl rounded-lg px-3 text-sm font-medium text-blue-700 hover:bg-blue-50">Close</button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto p-4">{areaContent}</div>
+        </div>
+      )}
+    </div>
+  )
+
+  const onboardingScope: OnboardingScope = {
+    hasIncome,
+    scope: scopeText,
+    withData: counts?.withData ?? 0,
+    affordable: counts?.affordable ?? 0,
+    stretch: counts?.stretch ?? 0,
+    comfortable: hasIncome && budget ? (userInputs.tenure === 'rent' ? budget.comfortableMonthly : calculateComfortablePrice(formInputs, localView)) : null,
+    lenderMax: hasIncome && budget ? (userInputs.tenure === 'rent' ? budget.lenderMaxMonthly : maxPrice) : null,
+    takeHomeMonthly: budget?.takeHome.takeHomeMonthly ?? null,
+  }
+  const onboardingNode =
+    onboarding && !onboardingDone
+      ? onboarding({
+          inputs: userInputs,
+          onChange: changeInputs,
+          onFinish: () => setOnboardingDone(true),
+          onSkip: () => setOnboardingDone(true),
+          scope: onboardingScope,
+        })
+      : null
+
+  const liveRegion = (
+    <div role="status" aria-live="polite" className="sr-only" data-testid="live-results">
+      {settledHasIncome && searched ? verdict.short : ''}
+    </div>
+  )
+
+  const fullTable = (
+    <ResultsTable listing={listing} full={{ affordability, onPick: () => undefined }} />
+  )
+
+  const tableModal = (
+    <TableModal
+      isOpen={tableOpen}
+      onClose={() => setTableOpen(false)}
+      title={`${sectionTitle} - Full View (${formatNumber(listingCount(listing))} ${listingNoun(listing)})`}
+    >
+      <ResultsTable listing={listing} full={{ affordability, onPick: () => setTableOpen(false) }} />
+    </TableModal>
+  )
+
+  if (narrow) {
+    const sourceLine = housingStats?.meta ? formatAttribution(housingStats.meta) : null
+    return (
+      <div className="relative flex h-full flex-col overflow-hidden bg-white">
+        <header className="flex h-[var(--topbar-height)] shrink-0 items-center gap-2 border-b border-gray-200 bg-white px-3">
+          <h1 className="shrink-0 text-lg font-bold leading-none text-gray-900"><a href="/">AffordZip</a></h1>
+          <div className="min-w-0 flex-1">{search}</div>
+          <ThemeButton />
+        </header>
+        <main className="relative flex min-h-0 flex-1 flex-col">
+          {mapNode}
+          <BottomSheet ref={sheetRef} snap={snap} onSnap={setSnap} peekLine={peekLine} label="Results panel">
+            {selectedZipInfo ? (
+              <div className="p-4">{zipDetail}</div>
+            ) : (
+              <div className="flex min-h-full flex-col">
+                <TabList tabs={SHEET_TABS} selected={sheetTab} onSelect={setSheetTab} label="Panel sections" idPrefix="sheet" />
+                <TabPanel idPrefix="sheet" id="you" active={sheetTab === 'you'} className="space-y-4 p-4">
+                  {youPanel}
+                  <TakeHomeCard budget={budget} />
+                </TabPanel>
+                <TabPanel idPrefix="sheet" id="areas" active={sheetTab === 'areas'} className="p-4">
+                  {snap === 'full' ? <div className="h-[calc(100dvh-14rem)] min-h-64">{fullTable}</div> : <AreaPanel {...areaProps} stacked />}
+                </TabPanel>
+                <TabPanel idPrefix="sheet" id="options" active={sheetTab === 'options'} className="space-y-4 p-4">
+                  <CopyLinkButton getShare={getShare} />
+                  <nav aria-label="About" className="rounded-xl border border-gray-200">
+                    <h2 className="px-3 pt-3 text-sm font-semibold text-gray-900">About</h2>
+                    <ul className="divide-y divide-gray-100">
+                      {FOOTER_LINKS.map((link) => (
+                        <li key={link.href}>
+                          <a href={link.href} className="ctl flex items-center px-3 text-sm text-gray-900 hover:bg-gray-50">{link.label}</a>
+                        </li>
+                      ))}
+                    </ul>
+                  </nav>
+                  <p className="text-xs text-gray-700">{SITE.disclaimer}</p>
+                  {sourceLine && <p className="text-xs text-gray-700">{sourceLine}</p>}
+                </TabPanel>
+              </div>
+            )}
+          </BottomSheet>
+        </main>
+        {liveRegion}
+        {tableModal}
+        {onboardingNode}
+      </div>
+    )
+  }
 
   return (
-    <div className="relative flex h-full flex-col overflow-hidden bg-white md:flex-row">
-      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-gray-200 bg-white px-3 py-2 md:hidden">
-        <div className="min-w-0">
-          <div className="text-base font-bold leading-tight text-gray-900">AffordZip</div>
-          <div className="truncate text-xs text-gray-600">Find ZIPs that fit your income</div>
-        </div>
-        <ThemeToggle />
-        <button
-          type="button"
-          onClick={() => setSheetOpen(true)}
-          aria-label="Open filters"
-          aria-expanded={sheetOpen}
-          className="shrink-0 rounded-full bg-blue-600 px-4 py-2 text-sm font-medium text-on-accent shadow-sm hover:bg-accent-hover"
-        >
-          {filtersLabel}
-        </button>
-      </header>
-
-      {sheetOpen && <div className="fixed inset-0 z-[1100] bg-black/40 md:hidden" onClick={() => setSheetOpen(false)} aria-hidden="true" />}
-
-      <div
-        role="complementary"
-        aria-label="Search and filters"
-        className={`fixed inset-x-0 bottom-0 z-[1200] flex h-[82dvh] flex-col overflow-hidden rounded-t-2xl border-t border-gray-200 bg-white shadow-2xl
-          transition-transform duration-300 ease-in-out motion-reduce:transition-none
-          md:relative md:inset-auto md:z-auto md:h-auto md:w-[360px] md:min-w-[360px] md:translate-y-0 md:rounded-none md:border-r md:border-t-0 md:shadow-none
-          ${sheetOpen ? 'translate-y-0' : 'translate-y-full'}`}
-      >
-        <div className="relative flex shrink-0 items-center justify-between border-b border-gray-100 px-4 py-2 md:hidden">
-          <div className="absolute left-1/2 top-1.5 h-1 w-10 -translate-x-1/2 rounded-full bg-gray-300" aria-hidden="true" />
-          <h2 className="pt-2 text-sm font-semibold text-gray-900">Filters and results</h2>
-          <button
-            type="button"
-            onClick={() => setSheetOpen(false)}
-            aria-label="Close filters"
-            className="mt-2 rounded-full px-3 py-1 text-sm font-medium text-blue-700 hover:bg-blue-50"
-          >
-            Done
-          </button>
-        </div>
-
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 md:p-5">
-          <div className="hidden md:block">
-            <div className="flex items-center justify-between gap-2">
-              <h1 className="text-xl font-bold text-gray-900">AffordZip</h1>
-              <ThemeToggle />
-            </div>
-            <p className="mt-0.5 text-sm text-gray-600">Enter your income to see which ZIPs fit your budget.</p>
+    <div className="relative flex h-full flex-col overflow-hidden bg-white">
+      <TopBar
+        steps={stepper}
+        search={search}
+        share={<ShareButton getShare={getShare} compact={mode !== 'wide'} />}
+        compact={mode !== 'wide'}
+      />
+      <main className="flex min-h-0 flex-1">
+        <section aria-labelledby="you-title" className="flex w-[var(--column-left)] shrink-0 flex-col border-r border-gray-200 bg-white">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+            <h2 id="you-title" className="text-base font-bold text-gray-900">You</h2>
+            {youPanel}
           </div>
-
-          {stateCardVisible && selectedStateName && (
-            <StateCard
-              name={selectedStateName}
-              counts={counts}
-              tenure={settledInputs.tenure}
-              loadingBoundaries={zcta.loading}
-              boundaryError={zcta.error}
-            />
-          )}
-
-          <InputsPanel
-            userInputs={userInputs}
-            formInputs={formInputs}
-            autoStateSource={autoState}
-            maxPrice={maxPrice}
-            budgetSummary={budgetSummary}
-            onInputsChange={changeInputs}
-            searching={searching}
-            onSearch={handleIncomeSearch}
-            workLocation={workLocation}
-            onWorkZipSubmit={handleWorkZipSubmit}
-            onWorkZipClear={handleWorkZipClear}
-            commuteMinutes={work.minutes}
-            onCommuteMinutes={handleCommuteMinutes}
-            commuteLoading={work.commute.status === 'loading'}
-            commuteMessage={commuteMessage}
-            reachableCount={reachable ? scopeCounts.inArea : null}
-            getShare={getShare}
-            local={localView}
-            commuteAvailable={commuteAvailable}
-            currentZip={currentZip}
-            onCurrentZip={setCurrentZip}
-          />
-
-          {state.search.error && (
-            <div role="alert" aria-live="assertive" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-              {state.search.error}
-            </div>
-          )}
-
-          {commuteActive && (zcta.loading || zcta.error) && (
-            <div className="text-xs italic text-gray-500">{zcta.loading ? 'Loading ZIP boundaries...' : zcta.error}</div>
-          )}
-
-          {resultsVisible && (
-            <>
-              <hr className="border-gray-200" />
-              <ResultsPanel
-                title={sectionTitle}
-                stats={housingStats}
-                counts={counts}
-                loading={searching}
-                affordability={affordability}
-                context={context}
-                stateName={selectedStateName ?? undefined}
-                local={localView}
-                listing={listing}
-                showUnaffordableToggle={!!selectedState || commuteActive}
-                showUnaffordable={showUnaffordable}
-                onShowUnaffordable={handleShowUnaffordable}
-                onExpand={() => {
-                  setSheetOpen(false)
-                  setTableOpen(true)
-                }}
-              />
-            </>
-          )}
-        </div>
-      </div>
-
-      <div role="main" aria-label="Interactive map" className="relative min-h-0 w-full flex-1">
-        <MapView
-          stateGeoJson={stateGeoJson}
-          stateData={stateData}
-          showChoropleth={showChoropleth}
-          onStateClick={handleStateClick}
-          selectedState={selectedState}
-          zctaGeoJson={zcta.geoJson}
-          zipMarkers={zipMarkers}
-          entryByZip={entryByZip}
-          reachable={commuteActive ? reachable : null}
-          commuteTimes={commuteActive ? commuteTimes : null}
-          highlightedZip={highlightedZip}
-          onZipClick={handleZipMarkerClick}
-          workLocation={workLocation}
-          focusZip={focusZip}
-          fitTarget={fitTarget}
-          affordability={affordability}
-          tenure={affordability.tenure}
-          suppressPopup={selectedZipInfo !== null}
-          fieldEntries={fieldEntries}
-          fieldTiers={fieldTiers}
-          fieldActive={fieldActive}
-          fieldScope={fieldScope}
-        />
-
-        <MapNotices stateName={stateCardVisible ? selectedStateName : null} onBackToStates={handleBackToStates} message={mapMessage} />
-
-        <ZipInfoBox
-          entry={selectedZipInfo}
-          affordability={affordability}
-          onClose={handleCloseZipInfo}
-          onSetWorkZip={handleWorkZipSubmit}
-          isWorkZip={selectedZipInfo?.zip === workLocation?.zip}
-          driveMinutes={commuteActive && selectedZipInfo ? commuteTimes?.[selectedZipInfo.zip] ?? null : null}
-        />
-      </div>
-
-      <TableModal
-        isOpen={tableOpen}
-        onClose={() => setTableOpen(false)}
-        title={`${sectionTitle} - Full View (${formatNumber(listingCount(listing))} ${listingNoun(listing)})`}
-      >
-        <ResultsTable listing={listing} full={{ affordability, onPick: () => setTableOpen(false) }} />
-      </TableModal>
+          <div className="shrink-0 border-t border-gray-200 bg-white p-3">
+            <TakeHomeCard budget={budget} />
+          </div>
+        </section>
+        {mapNode}
+        {mode === 'wide' && (
+          <section aria-label="Area" className="w-[var(--column-right)] shrink-0 overflow-y-auto border-l border-gray-200 bg-white p-4">
+            {areaContent}
+          </section>
+        )}
+      </main>
+      {liveRegion}
+      {tableModal}
+      {onboardingNode}
     </div>
   )
 }

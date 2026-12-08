@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import { findWorkLocation } from '../services/housingData'
 import { FIELD_CLASS } from './form/fields'
+import InfoTip from './InfoTip'
 
 interface ZipFieldProps {
   id: string
@@ -41,9 +42,12 @@ export default function ZipField({ id, label, hint, value, onCommit }: ZipFieldP
 
   return (
     <div>
-      <label htmlFor={id} className="mb-1 block text-sm font-medium text-gray-700">
-        {label} <span className="font-normal text-gray-500">(optional)</span>
-      </label>
+      <div className="mb-1 flex items-center gap-1">
+        <label htmlFor={id} className="text-sm font-medium text-gray-800">
+          {label} <span className="font-normal text-gray-600">(optional)</span>
+        </label>
+        <InfoTip label="About your current ZIP">Pinned as a comparison row in the ZIPs list, the Compare tab and the table.</InfoTip>
+      </div>
       <input
         id={id}
         type="text"
@@ -62,7 +66,7 @@ export default function ZipField({ id, label, hint, value, onCommit }: ZipFieldP
         aria-describedby={messageId}
         className={`${FIELD_CLASS} ${error ? 'border-red-400' : ''}`}
       />
-      <p id={messageId} role={error ? 'alert' : undefined} className={`mt-0.5 text-xs ${error ? 'text-red-700' : 'text-gray-500'}`}>
+      <p id={messageId} role={error ? 'alert' : undefined} className={error ? 'mt-0.5 text-xs text-red-700' : 'sr-only'}>
         {error ?? hint}
       </p>
     </div>

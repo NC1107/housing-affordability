@@ -2,7 +2,7 @@ import { useId, type ReactNode } from 'react'
 import { boundedNumberParser, useCommittedInput } from '../../hooks/useCommittedInput'
 import { formatNumber } from '../../utils/format'
 
-export const FIELD_CLASS = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm'
+export const FIELD_CLASS = 'ctl w-full rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-900'
 
 const NO_SPINNER = '[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none'
 
@@ -44,11 +44,13 @@ interface NumberFieldProps {
   suffix?: string
   hint?: string
   compact?: boolean
+  /** An InfoTip shown beside the label. */
+  info?: ReactNode
 }
 
 const formatPlain = (value: number) => String(value)
 
-export function NumberField({ label, value, onCommit, min, max, step, fallback, integer, prefix, suffix, hint, compact }: NumberFieldProps) {
+export function NumberField({ label, value, onCommit, min, max, step, fallback, integer, prefix, suffix, hint, compact, info }: NumberFieldProps) {
   const id = useId()
   const { inputProps } = useCommittedInput({
     value,
@@ -59,7 +61,10 @@ export function NumberField({ label, value, onCommit, min, max, step, fallback, 
 
   return (
     <div>
-      <label htmlFor={id} className="mb-1 block text-xs text-gray-600">{label}</label>
+      <div className="mb-1 flex items-center gap-1">
+        <label htmlFor={id} className="text-xs font-medium text-gray-700">{label}</label>
+        {info}
+      </div>
       <AffixInput prefix={prefix} suffix={suffix}>
         <input
           id={id}
@@ -71,7 +76,7 @@ export function NumberField({ label, value, onCommit, min, max, step, fallback, 
           className={`${FIELD_CLASS} ${NO_SPINNER} ${prefix ? 'pl-7' : ''} ${suffix ? 'pr-8' : ''} ${compact ? 'py-1.5' : ''}`}
         />
       </AffixInput>
-      {hint && <div className="mt-0.5 text-xs text-gray-500">{hint}</div>}
+      {hint && <div className="mt-0.5 text-xs text-gray-600">{hint}</div>}
     </div>
   )
 }
@@ -85,10 +90,11 @@ interface MoneyFieldProps {
   hint?: string
   compact?: boolean
   describedBy?: string
+  info?: ReactNode
 }
 
 /** Whole dollars the visitor types; what is typed stays exactly as typed until they leave the field. */
-export function MoneyField({ label, value, onCommit, placeholder, hint, compact, describedBy }: MoneyFieldProps) {
+export function MoneyField({ label, value, onCommit, placeholder, hint, compact, describedBy, info }: MoneyFieldProps) {
   const id = useId()
   const { inputProps } = useCommittedInput<number | null>({
     value,
@@ -99,7 +105,10 @@ export function MoneyField({ label, value, onCommit, placeholder, hint, compact,
   })
   return (
     <div>
-      <label htmlFor={id} className="mb-1 block text-xs text-gray-600">{label}</label>
+      <div className="mb-1 flex items-center gap-1">
+        <label htmlFor={id} className="text-xs font-medium text-gray-700">{label}</label>
+        {info}
+      </div>
       <AffixInput prefix="$">
         <input
           id={id}
@@ -111,7 +120,7 @@ export function MoneyField({ label, value, onCommit, placeholder, hint, compact,
           className={`${FIELD_CLASS} pl-7 ${compact ? 'py-1.5' : ''}`}
         />
       </AffixInput>
-      {hint && <div className="mt-0.5 text-xs text-gray-500">{hint}</div>}
+      {hint && <div className="mt-0.5 text-xs text-gray-600">{hint}</div>}
     </div>
   )
 }
@@ -125,10 +134,11 @@ interface OptionalNumberFieldProps {
   suffix?: string
   placeholder?: string
   hint?: string
+  info?: ReactNode
 }
 
 /** A decimal that may be left empty, which means "use the default". */
-export function OptionalNumberField({ label, value, onCommit, min, max, suffix, placeholder, hint }: OptionalNumberFieldProps) {
+export function OptionalNumberField({ label, value, onCommit, min, max, suffix, placeholder, hint, info }: OptionalNumberFieldProps) {
   const id = useId()
   const { inputProps } = useCommittedInput<number | null>({
     value,
@@ -141,11 +151,14 @@ export function OptionalNumberField({ label, value, onCommit, min, max, suffix, 
   })
   return (
     <div>
-      <label htmlFor={id} className="mb-1 block text-xs text-gray-600">{label}</label>
+      <div className="mb-1 flex items-center gap-1">
+        <label htmlFor={id} className="text-xs font-medium text-gray-700">{label}</label>
+        {info}
+      </div>
       <AffixInput suffix={suffix}>
         <input id={id} type="text" inputMode="decimal" placeholder={placeholder} {...inputProps} className={`${FIELD_CLASS} py-1.5 ${suffix ? 'pr-8' : ''}`} />
       </AffixInput>
-      {hint && <div className="mt-0.5 text-xs text-gray-500">{hint}</div>}
+      {hint && <div className="mt-0.5 text-xs text-gray-600">{hint}</div>}
     </div>
   )
 }

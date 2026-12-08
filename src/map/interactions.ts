@@ -79,7 +79,7 @@ export function bindInteractions(map: MapLibreMap, context: { current: Interacti
   map.on('mouseenter', 'states-fill', setPointer)
   map.on('click', 'states-fill', (e) => {
     const code = featureId(e.features?.[0])
-    if (code && !dotHidesState(e) && context.current.stateByCode.has(code)) context.current.props.onStateClick(code)
+    if (code && !dotHidesState(e) && (context.current.stateByCode.size === 0 || context.current.stateByCode.has(code))) context.current.props.onStateClick(code)
   })
 
   map.on('mousemove', 'zcta-fill', (e) => {

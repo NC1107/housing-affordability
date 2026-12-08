@@ -10,6 +10,11 @@ import type {
 } from '../types'
 import type { LngLatBounds } from '../utils/geometry'
 
+export interface MapInset {
+  bottom: number
+  right: number
+}
+
 export interface FitTarget {
   key: string
   bounds: LngLatBounds
@@ -34,6 +39,8 @@ export interface MapViewProps {
   affordability: AffordabilityInputs
   tenure?: Tenure
   suppressPopup?: boolean
+  /** Pixels of the map hidden under a sheet or drawer, so the camera centers on what is visible. */
+  inset?: MapInset
   /** Every ZIP, drawn as a faded dot so neighboring states stay visible and clickable beside an open state or commute zone. */
   fieldEntries: HousingDataEntry[]
   fieldTiers: Map<string, AffordabilityTier>

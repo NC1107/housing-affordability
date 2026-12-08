@@ -28,12 +28,7 @@ const fullTitle = path === '/' ? title : `${title} | ${SITE.name}`
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta
-      name="viewport"
-      content={toolPage
-        ? 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover'
-        : 'width=device-width, initial-scale=1'}
-    />
+    <meta name="viewport" content={toolPage ? 'width=device-width, initial-scale=1, viewport-fit=cover' : 'width=device-width, initial-scale=1'} />
     {toolPage && <script is:inline set:html={CAPTURE_SHARE_PARAMS} />}
     <title>{fullTitle}</title>
     <meta name="description" content={description} />

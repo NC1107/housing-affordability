@@ -4,13 +4,14 @@ import { calculateFullMonthlyPayment, getAffordabilityTier, getRentTier } from '
 import { getHousingBudget } from './budget'
 import { DEFAULT_AFFORDABILITY } from './defaults'
 import { effectiveCosts, FALLBACK_LOCAL_COSTS, type LocalCosts } from './localCosts'
-import { isReliable } from '../shared/dataContract'
+import { isReliable, isTopCoded } from '../shared/dataContract'
+import type { FilingStatus } from './tax'
 
 export const METRO_INCOMES = [50_000, 75_000, 100_000, 150_000] as const
 
-/** The app defaults, except for a lower down payment. */
+/** The app defaults, so a metro page and the tool open on the same assumptions. */
 export const METRO_DEFAULTS = {
-  assumedDownPct: 10,
+  assumedDownPct: DEFAULT_AFFORDABILITY.assumedDownPct,
   interestRate: DEFAULT_AFFORDABILITY.interestRate,
   comfortPct: DEFAULT_AFFORDABILITY.comfortPct,
 } as const
@@ -37,7 +38,7 @@ export interface MetroAssumptions extends LocalCosts {
 }
 
 interface Candidate extends ZipPick {
-  costs: Partial<LocalCosts>
+  costs: Partial<LocalCosts> & { quality?: number }
   reliable: boolean
 }
 
@@ -45,6 +46,8 @@ export interface ZipPick {
   zip: string
   name: string | null
   value: number
+  /** True when the survey only reports the value as "or more". */
+  topCoded?: boolean
 }
 
 export interface TierSide {
@@ -78,6 +81,8 @@ export interface Finding {
   medianHomeValue: number | null
   /** Income needed to buy the metro's median-priced ZIP at the stated defaults, when reachable. */
   incomeToBuyMedian: number | null
+  /** The same, for a married couple filing jointly on one household income. */
+  incomeToBuyMedianMarried: number | null
   incomeToRentMedian: number | null
   monthlyCostOfMedianHome: number | null
   medianRent: number | null
@@ -101,10 +106,11 @@ const PICKS_AFFORDABLE = 5
 const PICKS_STRETCH = 3
 const CHEAPEST_COUNT = 5
 
-export function makeMetroInputs(annualIncome: number, state: StateCode, costs?: Partial<LocalCosts>): AffordabilityInputs {
+export function makeMetroInputs(annualIncome: number, state: StateCode, costs?: Partial<LocalCosts>, filingStatus: FilingStatus = 'single'): AffordabilityInputs {
   return {
     ...DEFAULT_AFFORDABILITY,
     annualIncome,
+    filingStatus,
     residenceState: state,
     ...METRO_DEFAULTS,
     ...(costs?.propertyTaxRate !== undefined ? { propertyTaxRate: costs.propertyTaxRate } : {}),
@@ -123,7 +129,7 @@ function byValueThenZip(a: ZipPick, b: ZipPick): number {
   return a.value - b.value || a.zip.localeCompare(b.zip)
 }
 
-const toPick = ({ zip, name, value }: Candidate): ZipPick => ({ zip, name, value })
+const toPick = ({ zip, name, value, topCoded }: Candidate): ZipPick => ({ zip, name, value, ...(topCoded ? { topCoded } : {}) })
 
 function summarizeSide(
   picks: Candidate[],
@@ -169,7 +175,8 @@ function toPicks(zips: MetroZip[], field: 'medianHomeValue' | 'medianRent'): Can
         zip: zip.zip,
         name: zip.name ?? null,
         value,
-        costs: { propertyTaxRate: zip.propertyTaxRate, annualInsurance: zip.annualInsurance },
+        costs: { propertyTaxRate: zip.propertyTaxRate, annualInsurance: zip.annualInsurance, quality: zip.quality },
+        topCoded: isTopCoded(zip.quality, kind),
         reliable: isReliable(zip.quality, kind),
       })
     }
@@ -178,8 +185,8 @@ function toPicks(zips: MetroZip[], field: 'medianHomeValue' | 'medianRent'): Can
 }
 
 /** Smallest income, to the nearest thousand, at which the cost lands in the comfortable tier. */
-export function incomeNeeded(state: StateCode, isAffordable: (inputs: AffordabilityInputs) => boolean, costs?: Partial<LocalCosts>): number | null {
-  const test = (income: number) => isAffordable(makeMetroInputs(income, state, costs))
+export function incomeNeeded(state: StateCode, isAffordable: (inputs: AffordabilityInputs) => boolean, costs?: Partial<LocalCosts>, filingStatus: FilingStatus = 'single'): number | null {
+  const test = (income: number) => isAffordable(makeMetroInputs(income, state, costs, filingStatus))
   if (!test(MAX_SEARCH_INCOME)) return null
   if (test(MIN_SEARCH_INCOME)) return MIN_SEARCH_INCOME
   let low = MIN_SEARCH_INCOME
@@ -193,8 +200,8 @@ export function incomeNeeded(state: StateCode, isAffordable: (inputs: Affordabil
   return high
 }
 
-function incomeToBuy(price: number, state: StateCode, costs: Partial<LocalCosts>): number | null {
-  return incomeNeeded(state, (inputs) => getAffordabilityTier(price, inputs, costs) === 'affordable', costs)
+function incomeToBuy(price: number, state: StateCode, costs: Partial<LocalCosts>, filingStatus: FilingStatus = 'single'): number | null {
+  return incomeNeeded(state, (inputs) => getAffordabilityTier(price, inputs, costs) === 'affordable', costs, filingStatus)
 }
 
 function incomeToRent(rent: number, state: StateCode): number | null {
@@ -254,6 +261,7 @@ export function summarizeMetro(zips: MetroZip[], state: StateCode): MetroSummary
   const finding = {
     medianHomeValue,
     incomeToBuyMedian: medianHomeValue === null ? null : incomeToBuy(medianHomeValue, state, costs),
+    incomeToBuyMedianMarried: medianHomeValue === null ? null : incomeToBuy(medianHomeValue, state, costs, 'married_joint'),
     incomeToRentMedian: medianRent === null ? null : incomeToRent(medianRent, state),
     monthlyCostOfMedianHome,
     medianRent,

@@ -2,12 +2,9 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { readHousingData } from './housingFile'
 import { resolveLocalCosts } from '../services/localCosts'
-import { STATE_CODES, type StateCode } from '../services/tax'
-import { DEFAULT_COMMUTE_MINUTES } from '../services/commute'
-import { DEFAULT_AFFORDABILITY } from '../services/defaults'
-import { encodeShareState } from '../utils/urlState'
+import { STATE_CODES, type FilingStatus, type StateCode } from '../services/tax'
 import { computeMetroInsights, type MetroInsights } from '../services/metroInsights'
-import { METRO_DEFAULTS, median, nearestMetros, summarizeMetro, type MetroSummary, type MetroZip } from '../services/metro'
+import { median, nearestMetros, summarizeMetro, type MetroSummary, type MetroZip } from '../services/metro'
 
 /**
  * The 50 largest metropolitan statistical areas by July 1, 2023 population, from the Census Bureau
@@ -124,37 +121,16 @@ export function loadMetroPages(): MetroPage[] {
   return pages
 }
 
-/** Link into the map tool with the metro's state, the metro defaults and an income band prefilled. */
-export function toolHref(page: Pick<MetroPage, 'state'>, income: number): string {
-  const query = encodeShareState({
-    income,
-    filingState: page.state,
-    filingStatus: 'single',
-    tenure: 'buy',
-    comfortPct: METRO_DEFAULTS.comfortPct,
-    cash: null,
-    assumedDownPct: METRO_DEFAULTS.assumedDownPct,
-    closingCostPct: DEFAULT_AFFORDABILITY.closingCostPct,
-    interestRate: METRO_DEFAULTS.interestRate,
-    loanTermYears: 30,
-    monthlyDebts: 0,
-    currentRent: null,
-    frontDtiPct: DEFAULT_AFFORDABILITY.frontDtiPct,
-    backDtiPct: DEFAULT_AFFORDABILITY.backDtiPct,
-    currentZip: null,
-    workZip: null,
-    commuteMinutes: DEFAULT_COMMUTE_MINUTES,
-    propertyTaxRate: null,
-    annualInsurance: null,
-    hoaMonthly: 0,
-    manualMaxPrice: null,
-    monthlySpending: 0,
-    includeSpending: false,
-    view: 'state',
-    state: page.state,
-    zip: null,
-  })
-  return `/#${query}`
+/**
+ * Link into the map tool with the metro's state and an income band. Everything else is left out so the
+ * tool applies its own defaults, which the metro pages share, instead of a copy that could drift.
+ */
+export function toolHref(page: Pick<MetroPage, 'state'>, income: number, filingStatus: FilingStatus | null = null): string {
+  const params = new URLSearchParams({ inc: String(income), fst: page.state })
+  if (filingStatus) params.set('fil', filingStatus === 'married_joint' ? 'married' : filingStatus === 'head_of_household' ? 'hoh' : 'single')
+  params.set('view', 'state')
+  params.set('state', page.state)
+  return `/#${params.toString()}`
 }
 
 /** The lowest tested income at which at least one ZIP is comfortable to buy, else the highest tested. */

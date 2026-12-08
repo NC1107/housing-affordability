@@ -34,7 +34,7 @@ const yearlyTax = (ratePct: number) => (SAMPLE_PRICE * ratePct) / 100
   <p>
     Your income becomes a monthly take-home figure after federal income tax, your state's income tax and payroll tax.
     A single filer earning {money(example.income)} in Texas takes home about {money(example.takeHomeMonthly)} a month.
-    The comfortable budget is {DEFAULT_AFFORDABILITY.comfortPct}% of that, {money(example.comfortableMonthly)} a month for all of housing: principal and interest, property tax, insurance and, under a 20% down payment, mortgage insurance.
+    The comfortable budget is {DEFAULT_AFFORDABILITY.comfortPct}% of that, {money(example.comfortableMonthly)} a month for all of housing: principal and interest, property tax, insurance and, with under 20% down, mortgage insurance.
     You can change the share.
   </p>
   <p>
@@ -68,7 +68,7 @@ const yearlyTax = (ratePct: number) => (SAMPLE_PRICE * ratePct) / 100
   <ul>
     <li>
       <strong>Interest rate.</strong>
-      At {example.rate}% the comfortable price in the example is {money(example.comfortablePrice)}.
+      At {example.rate}% the comfortable price in the example is {money(example.comfortablePrice)}, with Texas property tax of {rate(example.local.propertyTaxRate)} and insurance of {money(example.local.annualInsurance)} a year.
       At {example.higherRate}% it is {money(example.comfortablePriceAtHigherRate)}, about {rateDropPct}% less on the same paycheck.
     </li>
     <li>
@@ -78,13 +78,15 @@ const yearlyTax = (ratePct: number) => (SAMPLE_PRICE * ratePct) / 100
     </li>
     <li>
       <strong>Property tax.</strong>
-      County effective rates run from {rate(tax.countyP10)} at the 10th percentile ZIP to {rate(tax.countyP90)} at the 90th, and by state from {rate(tax.lowestState.value)} in {stateName(tax.lowestState.state)} to {rate(tax.highestState.value)} in {stateName(tax.highestState.state)}.
-      On a {money(SAMPLE_PRICE)} home that is {money(yearlyTax(tax.countyP10))} against {money(yearlyTax(tax.countyP90))} a year.
+      By state, effective rates run from {rate(tax.lowestState.value)} in {stateName(tax.lowestState.state)} to {rate(tax.highestState.value)} in {stateName(tax.highestState.state)}.
+      On a {money(SAMPLE_PRICE)} home that is {money(yearlyTax(tax.lowestState.value))} against {money(yearlyTax(tax.highestState.value))} a year.
+      Among counties, the 10th percentile ZIP pays {rate(tax.countyP10)} and the 90th pays {rate(tax.countyP90)}.
+      In states that reassess a home when it sells, such as California, Florida, Michigan and the large Texas counties, the rate shown is raised to what a new buyer pays, and in the highest-tax New York and New Jersey counties the survey only reports taxes of $10,000 or more, so those rates are floors.
     </li>
     <li>
       <strong>Insurance.</strong>
       Average homeowners premiums run from {money(insurance.lowest.value)} in {stateName(insurance.lowest.state)} to {money(insurance.highest.value)} in {stateName(insurance.highest.state)}, against a national average of {money(insurance.national)}.
-      Those averages leave out flood coverage, so coastal homes can cost more.
+      Those are {meta.localCosts.insuranceSource.year} averages from the NAIC and leave out flood coverage, so premiums today and coastal homes can cost more.
     </li>
   </ul>
 

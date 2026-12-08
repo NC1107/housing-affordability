@@ -28,6 +28,8 @@ export interface GuideFigures {
     lenderMaxWithDebts: number
     debts: number
     rate: number
+    /** Tax rate and insurance of the example earner's state, which the example prices use. */
+    local: LocalCosts
     comfortablePrice: number
     comfortablePriceAtHigherRate: number
     higherRate: number
@@ -50,10 +52,12 @@ function extremes(table: Record<string, number>): { lowest: StateExtreme; highes
   return { lowest: { state: lowState, value: lowValue }, highest: { state: highState, value: highValue } }
 }
 
+const EXAMPLE_STATE = 'TX'
+
 const exampleInputs = (patch: Partial<AffordabilityInputs>): AffordabilityInputs => ({
   ...DEFAULT_AFFORDABILITY,
   annualIncome: EXAMPLE_INCOME,
-  residenceState: 'TX',
+  residenceState: EXAMPLE_STATE,
   ...patch,
 })
 
@@ -66,6 +70,7 @@ export function computeGuideFigures(records: readonly HousingRecord[], tables: L
   const costsOf = (record: HousingRecord): LocalCosts => resolveLocalCosts(record, tables)
 
   const base = exampleInputs({})
+  const exampleLocal = resolveLocalCosts({ state: EXAMPLE_STATE }, tables)
   const budget = getHousingBudget(base)
   if (!budget) throw new Error('Guide example income produced no budget')
   const withDebts = exampleInputs({ monthlyDebts: EXAMPLE_DEBTS })
@@ -78,7 +83,7 @@ export function computeGuideFigures(records: readonly HousingRecord[], tables: L
   const taxExtremes = extremes(tables.stateTaxRate)
   const insuranceExtremes = extremes(tables.stateInsurance)
 
-  const ownInputs = exampleInputs({ assumedDownPct: 10 })
+  const ownInputs = exampleInputs({})
   const both = priced.filter((record) => record.medianRent !== null && record.medianRent > 0)
   const comparison = both.map((record) => calculateFullMonthlyPayment(record.medianHomeValue as number, ownInputs, costsOf(record)).total <= (record.medianRent as number))
   const ownMonthly = calculateFullMonthlyPayment(medianHomeValue, ownInputs, national).total
@@ -95,8 +100,9 @@ export function computeGuideFigures(records: readonly HousingRecord[], tables: L
       lenderMaxWithDebts: getHousingBudget(withDebts)?.lenderMaxMonthly ?? 0,
       debts: EXAMPLE_DEBTS,
       rate: base.interestRate,
-      comfortablePrice: calculateComfortablePrice(base, national),
-      comfortablePriceAtHigherRate: calculateComfortablePrice({ ...base, interestRate: higherRate }, national),
+      local: exampleLocal,
+      comfortablePrice: calculateComfortablePrice(base, exampleLocal),
+      comfortablePriceAtHigherRate: calculateComfortablePrice({ ...base, interestRate: higherRate }, exampleLocal),
       higherRate,
       cashForMedianHome: medianHomeValue * ((ownInputs.assumedDownPct + ownInputs.closingCostPct) / 100),
       downPct: ownInputs.assumedDownPct,

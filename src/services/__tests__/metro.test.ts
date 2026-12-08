@@ -251,7 +251,7 @@ describe('metro data quality and local costs', () => {
   })
 
   it('prints the assumptions it used: median county rate, state insurance, down payment and closing costs', () => {
-    expect(summary.assumptions).toMatchObject({ propertyTaxRate: 1.5, annualInsurance: 2864, assumedDownPct: 10, closingCostPct: 3, interestRate: 6.5, loanTermYears: 30 })
+    expect(summary.assumptions).toMatchObject({ propertyTaxRate: 1.5, annualInsurance: 2864, assumedDownPct: 20, closingCostPct: 3, interestRate: 6.5, loanTermYears: 30 })
   })
 
   it('prices the median home at the metro tax and insurance, not a flat national figure', () => {
@@ -264,5 +264,61 @@ describe('metro copy when only flagged ZIPs are in a tier', () => {
   it('describes the stretch count without naming a ZIP that does not exist', () => {
     const side: TierSide = { total: 3, affordable: 0, stretch: 2, outOfReach: 1, affordablePicks: [], stretchPicks: [], cheapest: { zip: '3', name: 'Solid, TX', value: 1 } }
     expect(describeTierSide(side, 60_000, 'buy')).toContain('2 of 3')
+  })
+})
+
+describe('metro pages and bounded or implausible figures', () => {
+  const TOP = 8
+  const set: MetroZip[] = [
+    { zip: '1', name: 'Rich, FL', medianHomeValue: 2_000_000, medianRent: 3500, quality: TOP, propertyTaxRate: 1.65, annualInsurance: 2779 },
+    { zip: '2', name: 'Plain, FL', medianHomeValue: 300_000, medianRent: 1800, propertyTaxRate: 1.65, annualInsurance: 2779 },
+    { zip: '3', name: 'Coop, FL', medianHomeValue: 37_900, medianRent: 1400, quality: 1, propertyTaxRate: 1.65, annualInsurance: 2779 },
+    { zip: '4', name: 'Mid, FL', medianHomeValue: 450_000, medianRent: 2200, quality: 32, propertyTaxRate: 2.2, annualInsurance: 2779 },
+  ]
+
+  it('never tiers a top-coded ZIP as affordable or stretch, even for a very high income', () => {
+    const summary = summarizeMetro(set, 'FL')
+    for (const row of summary.incomes) {
+      const named = [...row.buy.affordablePicks, ...row.buy.stretchPicks].map((p) => p.zip)
+      expect(named).not.toContain('1')
+    }
+    expect(getAffordabilityTier(2_000_000, makeMetroInputs(2_000_000, 'FL'), { quality: TOP })).toBe('unaffordable')
+    expect(getAffordabilityTier(2_000_000, makeMetroInputs(2_000_000, 'FL'), {})).not.toBe('unaffordable')
+  })
+
+  it('leaves the implausible $37,900 ZIP out of the cheapest and affordable picks but still counts it', () => {
+    const summary = summarizeMetro(set, 'FL')
+    expect(summary.cheapestZips.map((z) => z.zip)).not.toContain('3')
+    expect(summary.incomes[0].buy.total).toBe(4)
+    expect(summary.incomes.flatMap((row) => row.buy.affordablePicks).map((p) => p.zip)).not.toContain('3')
+  })
+
+  it('marks a top-coded ZIP with a plus in the priciest list', () => {
+    const insights = computeMetroInsights(set, 'FL')
+    expect(insights.priciest[0]).toMatchObject({ zip: '1', topCoded: true })
+    expect(describeSpread('Test metro', set.length, insights)).toContain('Rich, FL 1 ($2,000,000+)')
+  })
+
+  it('says insurance is a dated statewide average and warns where premiums vary widely', () => {
+    const insights = computeMetroInsights(set, 'FL')
+    const text = describeLocalCosts('Test metro', insights, { taxRate: 0.94, insurance: 1737 }, [], { insuranceYear: 2023, states: ['FL'] })
+    expect(text).toContain('2023 NAIC state average')
+    expect(text).toContain('FL vary far more from home to home')
+    expect(text).toContain('FL reassess a home when it sells')
+  })
+
+  it('shows a floor for the tax rate where the county median is top-coded', () => {
+    const lower = set.map((z) => ({ ...z, quality: (z.quality ?? 0) | 32 }))
+    const insights = computeMetroInsights(lower, 'FL')
+    expect(insights.tax.medianIsLowerBound).toBe(true)
+    expect(describeLocalCosts('Test metro', insights, null, [])).toContain('at least 1.65%')
+  })
+
+  it('notes that rents include utilities and prices a married couple separately', () => {
+    const insights = computeMetroInsights(set, 'FL')
+    expect(describeOwnership('Test metro', insights, 20)).toContain('include utilities')
+    const finding = summarizeMetro(set, 'FL').finding
+    expect(finding.incomeToBuyMedianMarried).not.toBeNull()
+    expect(finding.incomeToBuyMedianMarried!).toBeLessThanOrEqual(finding.incomeToBuyMedian!)
   })
 })

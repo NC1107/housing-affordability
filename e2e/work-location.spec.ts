@@ -3,6 +3,8 @@ import type { Page } from 'playwright/test'
 import { INCOME_LABEL, setWorkZip, shareParams } from './helpers'
 
 const DENVER_ADDRESS = '1437 Bannock St, Denver, CO'
+// With no city or ZIP after the street there is nothing to fall back to, so a failed lookup has to show its error.
+const STREET_ONLY = '1437 Bannock St'
 
 const dialogOf = (page: Page) => page.getByRole('dialog')
 const field = (scope: Page | ReturnType<Page['getByRole']>) => scope.getByLabel(/^Work location/)
@@ -46,6 +48,16 @@ test.describe('Work location in the panel', () => {
     await setWorkZip(page, 'Denver, CO')
     await expect(page.getByTestId('work-location-using')).toContainText(/Using 802\d\d - Denver, CO/)
     expect(seen).toEqual([])
+  })
+
+  test('an address the Census file does not know falls back to the ZIP typed after it', async ({ page }) => {
+    const seen = await mockGeocode(page, { status: 404, body: { error: 'no-match' } })
+    await page.goto('/')
+    await setWorkZip(page, '1 Unlisted Way, Denver, CO 80202')
+    await expect(page.getByTestId('work-location-using')).toContainText('Using 80202 - Denver, CO')
+    await expect(page.getByTestId('work-location-notice')).toHaveText('Street not found, so this uses the ZIP code in the address.')
+    await expect(page.getByTestId('work-location-error')).toHaveCount(0)
+    expect(seen).toEqual(['1 Unlisted Way, Denver, CO 80202'])
   })
 
   test('an ambiguous city asks which one, then uses the choice', async ({ page }) => {
@@ -109,7 +121,7 @@ test.describe('Work location in the panel', () => {
   test('a Census outage says the lookup is unavailable and suggests a city or ZIP, and the field still works', async ({ page }) => {
     await mockGeocode(page, { status: 502, body: { error: 'unavailable' } })
     await page.goto('/')
-    await setWorkZip(page, DENVER_ADDRESS)
+    await setWorkZip(page, STREET_ONLY)
     await expect(page.getByTestId('work-location-error')).toContainText('not available right now')
     await expect(page.getByTestId('work-location-error')).toContainText('city or the ZIP')
     await setWorkZip(page, '80202')
@@ -199,7 +211,7 @@ test.describe('Work location in onboarding', () => {
   test('shows the lookup failure inside the dialog and stays usable', async ({ page }) => {
     await mockGeocode(page, { status: 504, body: { error: 'unavailable' } })
     const dialog = await reachWorkStep(page)
-    await field(dialog).fill(DENVER_ADDRESS)
+    await field(dialog).fill(STREET_ONLY)
     await field(dialog).press('Enter')
     await expect(dialog.getByTestId('work-location-error')).toContainText('city or the ZIP')
     await expect(dialog.getByLabel('Longest drive')).toBeDisabled()

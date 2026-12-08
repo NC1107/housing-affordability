@@ -169,7 +169,7 @@ describe('resolving typed work locations against the shipped data', () => {
     [502, /not available right now/],
   ])('explains a %i from the geocoder and points to city or ZIP', async (status, message) => {
     geocode.mockResolvedValue(new Response('{}', { status }))
-    const result = await resolveWorkInput('1 Main St, Denver')
+    const result = await resolveWorkInput('1 Main St')
     expect(result.status).toBe('error')
     if (result.status === 'error') {
       expect(result.message).toMatch(message)
@@ -177,8 +177,29 @@ describe('resolving typed work locations against the shipped data', () => {
     }
   })
 
+  it('uses the ZIP at the end of an address the geocoder does not know', async () => {
+    geocode.mockResolvedValue(new Response('{}', { status: 404 }))
+    const result = await resolveWorkInput('9000 Rockville Pike, Bethesda, MD 20814')
+    expect(result).toMatchObject({ status: 'resolved', location: { zip: '20814' } })
+    if (result.status === 'resolved') expect(result.notice).toBe('Street not found, so this uses the ZIP code in the address.')
+  })
+
+  it('uses the city and state of an address the geocoder does not know', async () => {
+    geocode.mockResolvedValue(new Response('{}', { status: 404 }))
+    const result = await resolveWorkInput('9000 Rockville Pike, Bethesda, MD')
+    expect(result).toMatchObject({ status: 'resolved', location: { name: 'Bethesda, MD' } })
+    if (result.status === 'resolved') expect(result.notice).toBe('Street not found, so this uses the city.')
+  })
+
+  it('falls back to the city when the address service is down', async () => {
+    geocode.mockResolvedValue(new Response('{}', { status: 502 }))
+    const result = await resolveWorkInput('1 Main St, Denver, CO')
+    expect(result).toMatchObject({ status: 'resolved', location: { state: 'CO' } })
+    if (result.status === 'resolved') expect(result.notice).toBe('Address lookup is unavailable, so this uses the city.')
+  })
+
   it('treats a dropped connection as the service being unavailable', async () => {
     geocode.mockRejectedValue(new TypeError('network'))
-    expect(await resolveWorkInput('1 Main St, Denver')).toMatchObject({ status: 'error', message: expect.stringContaining('not available right now') })
+    expect(await resolveWorkInput('1 Main St')).toMatchObject({ status: 'error', message: expect.stringContaining('not available right now') })
   })
 })

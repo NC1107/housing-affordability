@@ -26,6 +26,8 @@ type Phase =
 interface Resolved {
   location: WorkLocation
   matchedAddress?: string
+  /** Why a typed address resolved to its ZIP or city instead of the street. */
+  notice?: string
   /** What was in the field when this was chosen, so the match is shown only beside the text it answers. */
   typed?: string
 }
@@ -89,7 +91,7 @@ export default function WorkLocationField({ id, zip, onCommit, onClear, hint, di
       setPhase({ kind: 'choose', query: resolution.query, options: resolution.options })
       return
     }
-    setResolved({ location: resolution.location, matchedAddress: resolution.matchedAddress, typed: text })
+    setResolved({ location: resolution.location, matchedAddress: resolution.matchedAddress, notice: resolution.notice, typed: text })
     const rejected = await onCommit(resolution.location.zip)
     if (ticket !== latest.current) return
     setPhase(rejected ? { kind: 'error', message: rejected } : { kind: 'idle' })
@@ -121,7 +123,9 @@ export default function WorkLocationField({ id, zip, onCommit, onClear, hint, di
   const error = phase.kind === 'error' ? phase.message : null
   const typedKind = classifyWorkInput(text).kind
   const showResolved = resolved && phase.kind !== 'choose' && phase.kind !== 'working'
-  const showMatch = resolved?.matchedAddress && phase.kind === 'idle' && resolved.typed === text
+  const answersText = phase.kind === 'idle' && resolved?.typed === text
+  const showMatch = resolved?.matchedAddress && answersText
+  const showNotice = resolved?.notice && answersText
   const describedBy = [error ? errorId : null, phase.kind === 'choose' ? chooseId : null, showResolved ? statusId : null].filter(Boolean).join(' ') || undefined
 
   return (
@@ -222,6 +226,7 @@ export default function WorkLocationField({ id, zip, onCommit, onClear, hint, di
         <p id={statusId} role="status" data-testid="work-location-using" className="mt-1 text-xs text-gray-700">
           {error ? 'Still using' : 'Using'} {describe(resolved.location)}
           {showMatch && <span className="block break-words text-gray-600">Matched {resolved.matchedAddress}</span>}
+          {showNotice && <span data-testid="work-location-notice" className="block text-gray-600">{resolved.notice}</span>}
         </p>
       )}
       {!error && !showResolved && phase.kind !== 'choose' && hint && <p className="mt-1 text-xs text-gray-600">{hint}</p>}

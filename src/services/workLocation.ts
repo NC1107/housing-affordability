@@ -10,7 +10,7 @@ export interface PlaceOption {
 
 export type WorkResolution =
   | { status: 'cleared' }
-  | { status: 'resolved'; location: WorkLocation; matchedAddress?: string }
+  | { status: 'resolved'; location: WorkLocation; matchedAddress?: string; notice?: string }
   | { status: 'choose'; query: string; options: PlaceOption[] }
   | { status: 'error'; message: string }
 
@@ -54,6 +54,9 @@ export async function resolvePlaceOption(option: PlaceOption): Promise<WorkResol
 async function resolveAddress(address: string): Promise<WorkResolution> {
   const outcome = await geocodeAddress(address)
   if (!outcome.ok) {
+    const unavailable = outcome.reason !== 'no-match' && outcome.reason !== 'invalid'
+    const fallback = await resolveAddressTail(address, unavailable)
+    if (fallback) return fallback
     if (outcome.reason === 'no-match') return fail(`We could not find that address. ${ADDRESS_FALLBACK}`)
     if (outcome.reason === 'invalid') return fail(`That does not look like a street address. ${ADDRESS_FALLBACK}`)
     return fail(`Address lookup is not available right now. ${ADDRESS_FALLBACK}`)
@@ -62,4 +65,25 @@ async function resolveAddress(address: string): Promise<WorkResolution> {
   const own = zip ? await findWorkLocation(zip) : null
   const location = own ?? (await nearestWorkLocation(lat, lon))
   return location ? { status: 'resolved', location, matchedAddress } : fail(`That address is outside the areas we cover. ${ADDRESS_FALLBACK}`)
+}
+
+const TRAILING_ZIP = /[\s,]+(\d{5})(?:-\d{4})?\s*$/
+
+// The Census file misses campus, new-build and rural addresses, but the ZIP or the city typed after the street still says where the job is.
+async function resolveAddressTail(address: string, unavailable: boolean): Promise<WorkResolution | null> {
+  const zip = TRAILING_ZIP.exec(address)?.[1]
+  if (zip) {
+    const location = await findWorkLocation(zip)
+    if (location) return { status: 'resolved', location, notice: unavailable ? 'Address lookup is unavailable, so this uses the ZIP code in the address.' : 'Street not found, so this uses the ZIP code in the address.' }
+  }
+  const parts = address.replace(TRAILING_ZIP, '').split(',').map((part) => part.trim()).filter(Boolean)
+  if (parts.length < 2) return null
+  for (const candidate of [parts.slice(-2).join(', '), parts[parts.length - 1]]) {
+    const input = classifyWorkInput(candidate)
+    if (input.kind !== 'place') continue
+    const resolution = await resolvePlace(input.name, input.state, candidate)
+    if (resolution.status === 'choose') return resolution
+    if (resolution.status === 'resolved') return { ...resolution, notice: unavailable ? 'Address lookup is unavailable, so this uses the city.' : 'Street not found, so this uses the city.' }
+  }
+  return null
 }

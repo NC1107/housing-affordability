@@ -10,6 +10,7 @@
     "fetch-data": "tsx scripts/fetch-housing-data.ts",
     "build-metros": "tsx scripts/fetch-housing-data.ts --metros-only",
     "build-zcta": "tsx scripts/build-zcta.ts",
+    "bench-data": "tsx scripts/bench-housing-data.ts",
     "precompute-commute": "tsx scripts/commute/precompute.ts",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -26,6 +27,7 @@
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@maplibre/maplibre-gl-style-spec": "^27.1.0",
     "@tailwindcss/vite": "^4.3.5",
     "@types/adm-zip": "^0.5.7",
     "@types/geojson": "^7946.0.16",
@@ -42,7 +44,7 @@
     "typescript": "~5.6.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2",
-    "xlsx": "^0.18.5"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "engines": {
     "node": ">=22.23.4"

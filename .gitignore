@@ -45,6 +45,7 @@ scripts/*.prj
 scripts/*.shx
 scripts/*.cpg
 scripts/*.xml
+scripts/.cache/
 
 # Optional: Keep VS Code workspace settings
 # Remove this line if you want to commit VS Code settings

@@ -2,7 +2,8 @@ import type { HousingStats, AffordabilityInputs } from '../types'
 import { calculateComfortablePrice, getEffectiveMaxPrice, getEntryTier } from '../services/mortgage'
 import { getHousingBudget } from '../services/budget'
 import { appreciationLabel, showsAppreciation } from '../utils/hpiNote'
-import { formatCurrency, formatAttribution } from '../utils/format'
+import { formatCurrency } from '../utils/format'
+import { formatAttribution } from '../data/attribution'
 
 interface HousingSummaryProps {
   stats: HousingStats | null

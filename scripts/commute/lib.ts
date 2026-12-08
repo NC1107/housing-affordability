@@ -4,9 +4,6 @@ export interface Centroid {
   lon: number
 }
 
-/** Work ZIP -> (home ZIP -> free-flow driving minutes). */
-export type CommuteShard = Record<string, Record<string, number>>
-
 export function shardKey(zip: string): string {
   return zip.slice(0, 3)
 }
@@ -24,6 +21,7 @@ export function candidateHomes(work: Centroid, all: Centroid[], radiusKm: number
 }
 
 export function chunk<T>(items: T[], size: number): T[][] {
+  if (!Number.isInteger(size) || size <= 0) throw new RangeError(`chunk size must be a positive integer, got ${size}`)
   const out: T[][] = []
   for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size))
   return out

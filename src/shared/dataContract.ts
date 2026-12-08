@@ -88,6 +88,11 @@ export function isLowConfidence(quality: number | undefined): boolean {
   return !isReliable(quality, 'value') || !isReliable(quality, 'rent')
 }
 
+/** Whether the figure a tier is judged on (home value when buying, rent when renting) is too uncertain to count as a fit. */
+export function isThinFor(quality: number | undefined, kind: QualityKind): boolean {
+  return !isReliable(quality, kind) || isTopCoded(quality, kind) || (kind === 'value' && isAgeRestrictedZip(quality))
+}
+
 export function isTaxRateLowerBound(quality: number | undefined): boolean {
   return ((quality ?? 0) & QUALITY.TAX_RATE_LOWER_BOUND) !== 0
 }

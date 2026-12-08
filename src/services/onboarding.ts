@@ -144,7 +144,7 @@ function scopeEntries(entries: readonly TierEntry[], scope: StandingScope): Tier
 function countTiers(entries: readonly TierEntry[], inputs: AffordabilityInputs): TierCounts {
   const classify = createTierClassifier(inputs)
   const counts = emptyCounts(entries.length)
-  for (const entry of entries) addToCounts(counts, classify(entry), entry)
+  for (const entry of entries) addToCounts(counts, classify(entry), entry, inputs.tenure === 'rent' ? 'rent' : 'value')
   return counts
 }
 

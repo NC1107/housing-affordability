@@ -78,6 +78,15 @@ describe('classifyEntries', () => {
     expect(counts.affordable + counts.stretch + counts.unaffordable + counts.thin).toBe(counts.withData)
   })
 
+  it('judges reliability on the figure of the chosen tenure only', () => {
+    const thinValue = { ...entry('20006', 'DC', 150000, 1200), quality: QUALITY.LOW_VALUE_PRECISION }
+    const buy = classifyEntries([thinValue], makeInputs({ annualIncome: 100000 })).counts
+    const rent = classifyEntries([thinValue], makeInputs({ annualIncome: 100000, tenure: 'rent' })).counts
+    expect(buy.thin).toBe(1)
+    expect(rent.thin).toBe(0)
+    expect(rent.affordable).toBe(1)
+  })
+
   it('has no tiers without an income', () => {
     const { counts, tierByZip } = classifyEntries(entries, makeInputs({ annualIncome: null }))
     expect(counts.withData).toBe(0)

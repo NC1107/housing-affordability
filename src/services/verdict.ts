@@ -8,7 +8,7 @@ export interface VerdictInput {
   withData: number
   affordable: number
   stretch: number
-  /** Low-confidence ZIPs that would fit; they are named next to the headline and never added to it. */
+  /** ZIPs with thin data for the chosen tenure that would fit; they are named next to the headline and never added to it. */
   thinFit?: number
   /** "Maryland", "nationwide" or "within a 45 min drive". */
   scope: string

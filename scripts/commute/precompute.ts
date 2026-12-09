@@ -5,6 +5,7 @@
  * Usage: VALHALLA_URL=http://localhost:8002 npm run precompute-commute [-- --force] [-- --only=100,941]
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
+import { request } from 'http'
 import { join } from 'path'
 import { readHousingData } from '../../src/data/housingFile'
 import type { CommuteShard } from '../../src/shared/dataContract'
@@ -54,6 +55,21 @@ function toLocation(c: Centroid, snap: Snap) {
 // Valhalla rejects the whole matrix with error 170 or 171 when any location sits on a road network island, so that is not worth retrying.
 const UNCONNECTED_CODES = new Set([170, 171])
 
+// fetch gives up after five minutes without response headers, and a matrix towards a work ZIP whose search has to expand far can take longer than that.
+function postJson(url: string, body: string): Promise<{ status: number; text: string }> {
+  return new Promise((resolve, reject) => {
+    const req = request(url, { method: 'POST', headers: { 'Content-Type': 'application/json' } }, (res) => {
+      const chunks: Buffer[] = []
+      res.on('data', (chunk: Buffer) => chunks.push(chunk))
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, text: Buffer.concat(chunks).toString('utf8') }))
+      res.on('error', reject)
+    })
+    req.on('error', reject)
+    req.on('socket', (socket) => socket.setKeepAlive(true, 30_000))
+    req.end(body)
+  })
+}
+
 async function matrixToWork(homes: Centroid[], work: Centroid, snap: Snap): Promise<(number | null)[]> {
   const body = {
     sources: homes.map((h) => toLocation(h, snap)),
@@ -62,21 +78,17 @@ async function matrixToWork(homes: Centroid[], work: Centroid, snap: Snap): Prom
   }
   for (let attempt = 1; ; attempt++) {
     try {
-      const res = await fetch(`${VALHALLA_URL}/sources_to_targets`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      })
-      if (!res.ok) {
-        const text = await res.text()
-        const code = (() => { try { return JSON.parse(text).error_code } catch { return null } })()
-        if (UNCONNECTED_CODES.has(code)) throw new UnconnectedError(text.slice(0, 200))
-        throw new Error(`HTTP ${res.status}: ${text.slice(0, 200)}`)
+      const res = await postJson(`${VALHALLA_URL}/sources_to_targets`, JSON.stringify(body))
+      if (res.status < 200 || res.status >= 300) {
+        const code = (() => { try { return JSON.parse(res.text).error_code } catch { return null } })()
+        if (UNCONNECTED_CODES.has(code)) throw new UnconnectedError(res.text.slice(0, 200))
+        throw new Error(`HTTP ${res.status}: ${res.text.slice(0, 200)}`)
       }
-      return parseMatrixTimes(await res.json(), homes.length)
+      return parseMatrixTimes(JSON.parse(res.text), homes.length)
     } catch (err) {
-      if (err instanceof UnconnectedError || attempt >= 4) throw err
-      await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt))
+      if (err instanceof UnconnectedError || attempt >= 10) throw err
+      console.warn(`work ${work.zip}: attempt ${attempt} failed (${(err as Error).message}), retrying`)
+      await new Promise((r) => setTimeout(r, Math.min(60_000, 1000 * 2 ** attempt)))
     }
   }
 }

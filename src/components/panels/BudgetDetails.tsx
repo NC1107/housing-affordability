@@ -55,7 +55,7 @@ export default function BudgetDetails({ inputs, effectiveInputs, budget, maxPric
         <p className="flex items-center gap-1 text-xs text-gray-700">
           {inputs.comfortPct}% of take-home pay
           <InfoTip label="About comfortable and max rent">
-            Comfortable is {inputs.comfortPct}% of take-home pay. Max rent follows the {describeDti(inputs)} debt-to-income limit on gross income.
+            {`Comfortable is ${inputs.comfortPct}% of take-home pay. Max rent follows the ${describeDti(inputs)} debt-to-income limit on gross income.`}
           </InfoTip>
         </p>
         <CashFlow inputs={inputs} budget={budget} />
@@ -82,7 +82,7 @@ export default function BudgetDetails({ inputs, effectiveInputs, budget, maxPric
           <InfoTip term="lender-max" label="About the lender max and affordable tiers">
             Lender max ({describeDti(inputs)}): {debtImpact?.reason}
             {' '}Property tax {local.propertyTaxRate.toFixed(2)}% and insurance {formatCurrency(local.annualInsurance)} a year for this area{inputs.propertyTaxRate !== null || inputs.annualInsurance !== null ? ' unless you set your own' : ''}.
-            {' '}Affordable means within {inputs.comfortPct}% of take-home pay.
+            {` Affordable means within ${inputs.comfortPct}% of take-home pay.`}
             {inputs.includeSpending && inputs.monthlySpending > 0 && ' Tiers are lowered when cash flow after living expenses is thin.'}
           </InfoTip>
         </span>

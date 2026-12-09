@@ -185,7 +185,7 @@ export default function ZipDetail({ entry, affordability, hasIncome, backLabel, 
           <span className="inline-flex items-center whitespace-nowrap">
             <span><span className="text-gray-700">Rent: </span><TierBadge tier={rentTier} lowConfidence={!isReliable(entry.quality, 'rent')} /></span>
             <InfoTip term="comfortable-price" label="About these tiers">
-              Based on {formatCurrency(affordability.annualIncome ?? 0)} annual income and {affordability.comfortPct}% of take-home pay.
+              {`Based on ${formatCurrency(affordability.annualIncome ?? 0)} annual income and ${affordability.comfortPct}% of take-home pay.`}
             </InfoTip>
           </span>
         </div>

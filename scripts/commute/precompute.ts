@@ -24,9 +24,9 @@ const VALHALLA_URL = process.env.VALHALLA_URL ?? 'http://localhost:8002'
 // Valhalla's default service limit for auto matrices is 2500 location pairs per request.
 const MAX_PAIRS = 2400
 const CONCURRENCY = Number(process.env.CONCURRENCY ?? 8)
-const MAX_MINUTES = 85
-// The longest 60 minute pair in the previous run spanned 93 km, so 85 minutes should stay under about 131 km; this adds margin.
-const SEARCH_RADIUS_KM = 150
+const MAX_MINUTES = 60
+// The longest 60 minute pair spans 93 km, so 110 km leaves margin.
+const SEARCH_RADIUS_KM = 110
 // The Geofabrik US extract has no Puerto Rico, Virgin Islands or Pacific territories.
 const SKIPPED_PREFIXES = new Set(['006', '007', '008', '009', '969'])
 
@@ -86,7 +86,7 @@ async function matrixToWork(homes: Centroid[], work: Centroid, snap: Snap): Prom
       }
       return parseMatrixTimes(JSON.parse(res.text), homes.length)
     } catch (err) {
-      if (err instanceof UnconnectedError || attempt >= 10) throw err
+      if (err instanceof UnconnectedError || attempt >= 6) throw err
       console.warn(`work ${work.zip}: attempt ${attempt} failed (${(err as Error).message}), retrying`)
       await new Promise((r) => setTimeout(r, Math.min(60_000, 1000 * 2 ** attempt)))
     }

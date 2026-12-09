@@ -2,8 +2,8 @@ import { test, expect } from './fixtures'
 import type { Page } from 'playwright/test'
 import { INCOME_LABEL, setWorkZip, shareParams } from './helpers'
 
-// The Los Angeles fixture has route times of 41 minutes to 90210, 55 to 90265 and 80 to 93001.
-// At index 1.64 and a bias of 1.4 those are 29 off-peak and 48 at rush hour, 39 and 64, and 57 and 94.
+// The Los Angeles fixture has route times of 41 minutes to 90210 and 55 to 90265.
+// At index 1.64 and a bias of 1.4 those are 29 off-peak and 48 at rush hour, and 39 and 64.
 const LA_WORK = '90012'
 
 const countOf = async (page: Page) => {
@@ -35,27 +35,37 @@ test.describe('Off-peak and rush hour drive times', () => {
 
   test('choosing off-peak widens the commute filter: 41 route minutes is 48 at rush hour and 29 off-peak, and 55 is 64 and 39', async ({ page }) => {
     await setLosAngelesWork(page)
-    await page.locator('#commute-minutes').fill('45')
+    await page.locator('#commute-minutes').fill('40')
     const atRush = await countOf(page)
 
     await offPeak(page).click()
-    await expect(page.getByTestId('commute-count')).toContainText('45 minute off-peak drive')
+    await expect(page.getByTestId('commute-count')).toContainText('40 minute off-peak drive')
     expect(await countOf(page)).toBe(atRush + 2)
 
     await rush(page).click()
-    await expect(page.getByTestId('commute-count')).toContainText('45 minute rush hour drive')
+    await expect(page.getByTestId('commute-count')).toContainText('40 minute rush hour drive')
     expect(await countOf(page)).toBe(atRush)
   })
 
-  test('the slider tops out at 60 minutes of the chosen estimate, so off-peak reaches route times of 84', async ({ page }) => {
+  test('the slider stops at 40 minutes off-peak with a short reason, and at 60 at rush hour where the index is 1.64', async ({ page }) => {
     await setLosAngelesWork(page)
-    await page.locator('#commute-minutes').fill('60')
-    await expect(page.locator('#commute-minutes')).toHaveAttribute('max', '60')
-    const atRush = await countOf(page)
+    const slider = page.locator('#commute-minutes')
+    await expect(slider).toHaveAttribute('max', '60')
+    await expect(page.getByTestId('drive-cap-note')).toHaveCount(0)
     await offPeak(page).click()
-    await expect(page.getByTestId('commute-count')).toContainText('60 minute off-peak drive')
-    // 55 route minutes is 64 at rush hour and 39 off-peak; 80 is 94 and 57.
-    expect(await countOf(page)).toBeGreaterThanOrEqual(atRush + 2)
+    await expect(slider).toHaveAttribute('max', '40')
+    await expect(page.getByTestId('drive-cap-note')).toContainText('Tops out at 40 min')
+    await expect(page.getByTestId('commute-count')).toContainText('40 minute off-peak drive')
+    await rush(page).click()
+    await expect(slider).toHaveAttribute('max', '60')
+  })
+
+  test('rush hour stops at 55 in Washington where the index is 1.31', async ({ page }) => {
+    await page.goto('/')
+    await setWorkZip(page, '20001')
+    await expect(page.getByTestId('rush-hour-area')).toHaveText('Area index 1.31', { timeout: 20000 })
+    await expect(page.locator('#commute-minutes')).toHaveAttribute('max', '55')
+    await expect(page.getByTestId('drive-cap-note')).toContainText('Tops out at 55 min')
   })
 
   test('the ZIP card shows both times at rush hour', async ({ page }) => {
@@ -66,11 +76,6 @@ test.describe('Off-peak and rush hour drive times', () => {
   test('the ZIP card shows the same two times with off-peak chosen', async ({ page }) => {
     await page.goto(`/#inc=120000&view=zip&state=CA&zip=90210&work=${LA_WORK}&mins=60&rush=0`)
     await expect(driveRow(page)).toContainText('about 29 min off-peak, 48 at rush hour', { timeout: 30000 })
-  })
-
-  test('the ZIP card reaches a trip beyond 60 route minutes', async ({ page }) => {
-    await page.goto(`/#inc=120000&view=zip&state=CA&zip=93001&work=${LA_WORK}&mins=60&rush=0`)
-    await expect(driveRow(page)).toContainText('about 57 min off-peak, 94 at rush hour', { timeout: 30000 })
   })
 
   test('says the times match where no index applies', async ({ page }) => {

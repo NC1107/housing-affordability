@@ -39,6 +39,7 @@ export interface YouPanelProps {
   onWorkZipSubmit: (zip: string) => Promise<string | null>
   onWorkZipClear: () => void
   commuteMinutes: number
+  maxCommuteMinutes: number
   onCommuteMinutes: (minutes: number) => void
   rushHour: boolean
   rushHourState: RushHourState
@@ -230,6 +231,7 @@ export default function YouPanel(props: YouPanelProps) {
           {props.workLocation && (
             <Controls
               minutes={props.commuteMinutes}
+              maxMinutes={props.maxCommuteMinutes}
               onMinutesChange={props.onCommuteMinutes}
               rushHour={props.rushHour}
               rushHourState={props.rushHourState}

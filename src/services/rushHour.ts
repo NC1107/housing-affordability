@@ -1,4 +1,5 @@
 import { RUSH_HOUR_KEY, urbanAreaOfZip, type RushHourFile } from '../shared/rushHour'
+import { COMMUTE_STEP, MAX_COMMUTE_MINUTES } from './commute'
 import { dataUrl } from './dataUrl'
 
 /**
@@ -22,6 +23,16 @@ export interface RushHourEstimate {
 }
 
 export type RushHourLookup = { status: 'ready'; estimate: RushHourEstimate } | { status: 'unavailable' }
+
+/** The precomputed route times stop here, so any estimate that needs a longer route is missing from the data. */
+export const ROUTE_DATA_MINUTES = 60
+
+/** The longest slider value whose drives the route data fully covers: off-peak 40, and rush hour up to 60 where the index is 1.4 or more. */
+export function maxDriveMinutes(rushHour: boolean, tti: number | null): number {
+  const index = rushHour && tti !== null && Number.isFinite(tti) ? Math.max(1, tti) : 1
+  const covered = (ROUTE_DATA_MINUTES / RUSH_HOUR_BIAS) * index + 1e-9
+  return Math.min(MAX_COMMUTE_MINUTES, Math.floor(covered / COMMUTE_STEP) * COMMUTE_STEP)
+}
 
 export function offPeakMinutes(routeMinutes: number): number {
   return Math.round(routeMinutes / RUSH_HOUR_BIAS)

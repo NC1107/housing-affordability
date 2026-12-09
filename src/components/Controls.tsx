@@ -5,7 +5,7 @@ import {
   MAX_COMMUTE_MINUTES,
   MIN_COMMUTE_MINUTES,
 } from '../services/commute'
-import { RUSH_HOUR_DISCLAIMER } from '../services/rushHour'
+import { ROUTE_DATA_MINUTES, RUSH_HOUR_DISCLAIMER } from '../services/rushHour'
 import DriveTimeChoice from './DriveTimeChoice'
 import type { RushHourState } from '../hooks/useRushHourEstimate'
 import InfoTip from './InfoTip'
@@ -16,6 +16,8 @@ const MIDDLE_TICK_MINUTES = 30
 
 interface ControlsProps {
   minutes: number
+  /** The longest drive the data covers for the chosen estimate. */
+  maxMinutes: number
   onMinutesChange: (minutes: number) => void
   loading: boolean
   message: string | null
@@ -26,7 +28,7 @@ interface ControlsProps {
   disabled?: boolean
 }
 
-export default function Controls({ minutes, onMinutesChange, loading, message, reachableCount, rushHour, rushHourState, onRushHourChange, disabled }: ControlsProps) {
+export default function Controls({ minutes, maxMinutes, onMinutesChange, loading, message, reachableCount, rushHour, rushHourState, onRushHourChange, disabled }: ControlsProps) {
   return (
     <div className="space-y-3">
       <div>
@@ -40,7 +42,7 @@ export default function Controls({ minutes, onMinutesChange, loading, message, r
           id="commute-minutes"
           type="range"
           min={MIN_COMMUTE_MINUTES}
-          max={MAX_COMMUTE_MINUTES}
+          max={maxMinutes}
           step={COMMUTE_STEP}
           value={minutes}
           onChange={(e) => onMinutesChange(parseInt(e.target.value, 10))}
@@ -50,10 +52,10 @@ export default function Controls({ minutes, onMinutesChange, loading, message, r
         />
         <div className="relative mt-1.5 h-4 text-xs text-gray-600" aria-hidden="true">
           <span className="absolute left-0">{MIN_COMMUTE_MINUTES} min</span>
-          <span className="absolute -translate-x-1/2" style={{ left: sliderTickLeft(MIDDLE_TICK_MINUTES, MIN_COMMUTE_MINUTES, MAX_COMMUTE_MINUTES) }}>
+          <span className="absolute -translate-x-1/2" style={{ left: sliderTickLeft(MIDDLE_TICK_MINUTES, MIN_COMMUTE_MINUTES, maxMinutes) }}>
             {MIDDLE_TICK_MINUTES} min
           </span>
-          <span className="absolute right-0">{MAX_COMMUTE_MINUTES} min</span>
+          <span className="absolute right-0">{maxMinutes} min</span>
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
           <DriveTimeChoice rushHour={rushHour} onChange={onRushHourChange} disabled={disabled} testId="drive-time-choice" />
@@ -64,6 +66,11 @@ export default function Controls({ minutes, onMinutesChange, loading, message, r
             </span>
           )}
         </div>
+        {maxMinutes < MAX_COMMUTE_MINUTES && (
+          <p data-testid="drive-cap-note" className="mt-1 text-xs text-gray-600">
+            Tops out at {maxMinutes} min here: our route data stops at {ROUTE_DATA_MINUTES} route minutes.
+          </p>
+        )}
       </div>
 
       {rushHourState.status === 'unavailable' && (

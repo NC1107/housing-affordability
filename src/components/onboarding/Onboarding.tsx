@@ -1,7 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { describeCommuteLookup, lookupCommuteTimes, type CommuteLookup } from '../../services/commute'
-import { estimatedTimes, lookupRushHour, type RushHourLookup } from '../../services/rushHour'
+import { MAX_COMMUTE_MINUTES } from '../../services/commute'
+import { estimatedTimes, lookupRushHour, maxDriveMinutes, type RushHourLookup } from '../../services/rushHour'
 import { useRushHourEstimate } from '../../hooks/useRushHourEstimate'
 import { standingLocalCosts } from './standingLocal'
 import { computeStanding, markOnboardingDone } from '../../services/onboarding'
@@ -105,7 +106,7 @@ export default function Onboarding({
   const headingRef = useRef<HTMLHeadingElement>(null)
   const headingId = useId()
 
-  const result = (): OnboardingResult => ({ inputs, workZip, commuteMinutes: minutes, rushHour })
+  const result = (): OnboardingResult => ({ inputs, workZip, commuteMinutes: driveMinutes, rushHour })
   const close = (finish: () => void) => {
     markOnboardingDone(storage === undefined ? defaultStorage() : storage)
     finish()
@@ -143,6 +144,8 @@ export default function Onboarding({
   const rushApplied = rushHour && rush.status === 'ready'
   const rushPending = rushHour && rush.status === 'loading'
   const areaIndex = rush.status === 'ready' ? rush.estimate.tti : null
+  const driveCap = rushPending || rush.status === 'off' ? MAX_COMMUTE_MINUTES : maxDriveMinutes(rushApplied, areaIndex)
+  const driveMinutes = Math.min(minutes, driveCap)
   const commuteTimes = useMemo(
     () => (routeTimes && !rushPending ? estimatedTimes(routeTimes, rushApplied, areaIndex) : null),
     [routeTimes, rushPending, rushApplied, areaIndex],
@@ -158,9 +161,9 @@ export default function Onboarding({
     () => {
       if (step !== STEPS.length - 1 || entriesLoading) return null
       const local = standingLocalCosts(inputs, entries, workZip)
-      return computeStanding(inputs, entries, { commuteTimes, maxMinutes: minutes, local, workZip })
+      return computeStanding(inputs, entries, { commuteTimes, maxMinutes: driveMinutes, local, workZip })
     },
-    [step, inputs, entries, entriesLoading, commuteTimes, minutes, workZip],
+    [step, inputs, entries, entriesLoading, commuteTimes, driveMinutes, workZip],
   )
 
   function changeWork(zip: string | null, nextMinutes = minutes, nextRushHour = rushHour) {
@@ -230,7 +233,8 @@ export default function Onboarding({
             <WorkStep
               workZip={workZip}
               state={inputs.residenceState}
-              minutes={minutes}
+              minutes={driveMinutes}
+              maxMinutes={driveCap}
               onZip={(zip) => changeWork(zip)}
               onMinutes={(m) => changeWork(workZip, m)}
               rushHour={rushHour}
@@ -238,7 +242,7 @@ export default function Onboarding({
               status={commuteNote ? <p role="status" className="text-xs text-gray-700">{commuteNote}</p> : null}
             />
           )}
-          {lastStep && <StandingStep standing={standing} inputs={inputs} workZip={workZip} minutes={minutes} rushHour={rushApplied} loading={loadingCommute || rushPending} dataLoading={entriesLoading} note={commuteNote} />}
+          {lastStep && <StandingStep standing={standing} inputs={inputs} workZip={workZip} minutes={driveMinutes} rushHour={rushApplied} loading={loadingCommute || rushPending} dataLoading={entriesLoading} note={commuteNote} />}
           {lastStep && (
             <div className="mt-3 flex flex-wrap gap-x-2">
               <button type="button" onClick={() => close(() => onFinish('search', result()))} className={LINK_BUTTON}>Search homes</button>

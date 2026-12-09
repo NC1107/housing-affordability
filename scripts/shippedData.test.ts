@@ -256,7 +256,7 @@ describe('commute data when present', () => {
       for (const [work, times] of Object.entries(shard)) {
         expect(known.has(work), work).toBe(true)
         expect(times[work], work).toBe(0)
-        expect(Object.values(times).every((m) => Number.isInteger(m) && m >= 0 && m <= 85)).toBe(true)
+        expect(Object.values(times).every((m) => Number.isInteger(m) && m >= 0 && m <= 60)).toBe(true)
       }
     }
   })

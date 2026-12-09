@@ -2,7 +2,7 @@ import { useId, type ReactNode } from 'react'
 import { useCommittedInput } from '../../hooks/useCommittedInput'
 import { describeDebtImpact, getHousingBudget } from '../../services/budget'
 import { MAX_COMMUTE_MINUTES, MIN_COMMUTE_MINUTES, COMMUTE_STEP } from '../../services/commute'
-import { RUSH_HOUR_DISCLAIMER } from '../../services/rushHour'
+import { ROUTE_DATA_MINUTES, RUSH_HOUR_DISCLAIMER } from '../../services/rushHour'
 import DriveTimeChoice from '../DriveTimeChoice'
 import { STATE_CODES, type FilingStatus, type StateCode } from '../../services/tax'
 import type { Standing } from '../../services/onboarding'
@@ -169,6 +169,7 @@ interface WorkStepProps {
   /** The visitor's state, so a name shared by several places lists theirs first. */
   state: string | null
   minutes: number
+  maxMinutes: number
   onZip: (zip: string | null) => void
   onMinutes: (minutes: number) => void
   rushHour: boolean
@@ -176,7 +177,7 @@ interface WorkStepProps {
   status: ReactNode
 }
 
-export function WorkStep({ workZip, state, minutes, onZip, onMinutes, rushHour, onRushHour, status }: WorkStepProps) {
+export function WorkStep({ workZip, state, minutes, maxMinutes, onZip, onMinutes, rushHour, onRushHour, status }: WorkStepProps) {
   const id = useId()
   return (
     <div className={FIELDS_CLASS}>
@@ -190,7 +191,7 @@ export function WorkStep({ workZip, state, minutes, onZip, onMinutes, rushHour, 
           id={`${id}-minutes`}
           type="range"
           min={MIN_COMMUTE_MINUTES}
-          max={MAX_COMMUTE_MINUTES}
+          max={maxMinutes}
           step={COMMUTE_STEP}
           value={minutes}
           disabled={!workZip}
@@ -202,6 +203,9 @@ export function WorkStep({ workZip, state, minutes, onZip, onMinutes, rushHour, 
           <DriveTimeChoice rushHour={rushHour} onChange={onRushHour} disabled={!workZip} testId="onboarding-drive-time-choice" />
           <InfoTip term="rush-hour-estimate" label="About the off-peak and rush hour estimates">{RUSH_HOUR_DISCLAIMER}</InfoTip>
         </div>
+        {maxMinutes < MAX_COMMUTE_MINUTES && (
+          <p className="mt-1 text-xs text-gray-700">Tops out at {maxMinutes} min here: our route data stops at {ROUTE_DATA_MINUTES} route minutes.</p>
+        )}
       </div>
       {status}
     </div>

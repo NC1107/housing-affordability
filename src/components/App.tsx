@@ -32,8 +32,8 @@ import { boundsOfPositions, type LngLatBounds } from '../utils/geometry'
 import { findWorkLocation, housingStore, joinNames, requestNational, requestSearch, requestStates, requestTiers, stateKey } from '../services/housingData'
 import { computeAreaStats } from '../shared/housingStats'
 import { resolveLocalCosts } from '../services/localCosts'
-import { describeCommuteLookup, loadCommuteMeta, lookupCommuteTimes, reachableZips } from '../services/commute'
-import { driveEstimates, estimatedTimes, lookupRushHour } from '../services/rushHour'
+import { describeCommuteLookup, loadCommuteMeta, lookupCommuteTimes, MAX_COMMUTE_MINUTES, reachableZips } from '../services/commute'
+import { driveEstimates, estimatedTimes, lookupRushHour, maxDriveMinutes } from '../services/rushHour'
 import { useRushHourEstimate } from '../hooks/useRushHourEstimate'
 import { DEFAULT_AFFORDABILITY } from '../services/defaults'
 import { getHousingBudget } from '../services/budget'
@@ -201,7 +201,6 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
 
   // Everything below recomputes per ZIP, so it follows the inputs one render behind while they are being edited.
   const settledInputs = useDeferredValue(userInputs)
-  const settledMinutes = useDeferredValue(work.minutes)
   const settledHasIncome = settledInputs.annualIncome !== null && settledInputs.annualIncome > 0
 
   // The nationwide choropleth must not change when a state is opened, so it ignores the selected state.
@@ -230,6 +229,9 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     () => (routeTimes && !rushPending ? estimatedTimes(routeTimes, rushApplied, areaIndex) : null),
     [routeTimes, rushPending, rushApplied, areaIndex],
   )
+  const driveCap = rushPending || rushState.status === 'off' ? MAX_COMMUTE_MINUTES : maxDriveMinutes(rushApplied, areaIndex)
+  const driveMinutes = Math.min(work.minutes, driveCap)
+  const settledMinutes = useDeferredValue(driveMinutes)
   const commuteActive = workLocation !== null && commuteTimes !== null
   const reachable = useMemo(
     () => (commuteTimes ? reachableZips(commuteTimes, settledMinutes) : null),
@@ -879,7 +881,8 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       workLocation={workLocation}
       onWorkZipSubmit={handleWorkZipFromUi}
       onWorkZipClear={handleWorkZipClear}
-      commuteMinutes={work.minutes}
+      commuteMinutes={driveMinutes}
+      maxCommuteMinutes={driveCap}
       onCommuteMinutes={handleCommuteMinutes}
       rushHour={work.rushHour}
       rushHourState={rushState}

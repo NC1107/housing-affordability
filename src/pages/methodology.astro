@@ -13,7 +13,7 @@ import { join } from 'node:path'
 import manifest from '../data/dataManifest.json'
 import { resolveDataFile } from '../shared/dataContract'
 import { RUSH_HOUR_KEY, urbanAreaOfZip, type RushHourFile } from '../shared/rushHour'
-import { offPeakMinutes, RUSH_HOUR_BIAS, rushMinutes } from '../services/rushHour'
+import { maxDriveMinutes, offPeakMinutes, ROUTE_DATA_MINUTES, RUSH_HOUR_BIAS, rushMinutes } from '../services/rushHour'
 
 const meta = readDataMeta()
 const rent = meta.rentAdjustment
@@ -194,11 +194,11 @@ const rushExamples = [
 
   <h2>Commute filter</h2>
   <p>
-    Enter a work address, city or ZIP code, or click a ZIP on the map and choose Use as my work location, to keep only ZIPs you can drive from within 10 to 60 minutes.
+    Enter a work address, city or ZIP code, or click a ZIP on the map and choose Use as my work location, to keep only ZIPs you can drive from within 10 to 60 minutes (less in some cases, see below).
     Whatever you enter is turned into the nearest ZIP we have times for, and the field shows which one it chose so you can correct it.
     The times are precomputed ahead of time from OpenStreetMap road data and are not calculated in your browser.
     They are <strong>estimated drive times</strong> from OpenStreetMap routing, shown either off-peak or at rush hour, as the choice next to the slider says.
-    Rush hour is the default because a commute happens then, and the slider counts minutes of whichever estimate is chosen, up to 60.
+    Rush hour is the default because a commute happens then, and the slider counts minutes of whichever estimate is chosen, up to 60 at rush hour in most large metros and up to 40 off-peak.
     Each time runs between ZIP centers, so a home at the edge of a ZIP can be faster or slower than shown.
     Times are available for driving only, and a work ZIP may be missing until its data has been generated.
   </p>
@@ -254,7 +254,11 @@ const rushExamples = [
     We know of no study that measures this ratio across the United States, and we did not query any commercial mapping service to check it.
     Treat the true ratio as somewhere between 1.25 and 1.5, which would move every off-peak estimate by about 10 percent either way and every rush hour estimate by the same.
     The index is an area average over the whole peak period, so a specific route at the worst hour can be much slower, and the estimate does not model that.
-    Precomputed route times reach 85 minutes, enough for the slider's 60 minutes of either estimate.
+    <strong>What the slider can reach.</strong>
+    The precomputed route times stop at {ROUTE_DATA_MINUTES} minutes, so an estimate is only complete up to the point where its route time is still within that.
+    Off-peak is complete up to {Math.round(ROUTE_DATA_MINUTES / RUSH_HOUR_BIAS)} minutes, so the off-peak slider stops at {maxDriveMinutes(false, null)}.
+    Rush hour is complete up to {ROUTE_DATA_MINUTES} x index / {RUSH_HOUR_BIAS} minutes: 60 where the index is {RUSH_HOUR_BIAS} or more, 55 in Washington, DC, and {maxDriveMinutes(true, null)} where no index applies.
+    The slider stops at the last whole 5 minutes that is fully covered, and says so under the slider.
   </p>
 
   <h2>Mortgage math</h2>

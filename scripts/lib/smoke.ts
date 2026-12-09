@@ -8,8 +8,8 @@ export const REFERENCE_PAIRS = [
   { work: '60601', home: '60540', minutes: 51 },
 ] as const
 
-/** The slider's 60 minutes of off-peak time is 84 route minutes at the bias of 1.4, so older data that stops at 60 would silently shrink every commute zone. */
-const MIN_ROUTE_MINUTES = 84
+/** The slider limits assume route times up to 60 minutes, so a shorter data set would silently shrink every commute zone. */
+const MIN_ROUTE_MINUTES = 60
 const REFERENCE_TOLERANCE = 0.4
 const MAX_META_AGE_DAYS = 540
 const FIXTURE_SOURCE = /fixture|test data|not real/i

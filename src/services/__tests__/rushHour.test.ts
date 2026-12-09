@@ -3,6 +3,7 @@ import type { RushHourFile } from '../../shared/rushHour'
 import {
   clearRushHourCache,
   estimateForZip,
+  maxDriveMinutes,
   estimatedTimes,
   formatDrive,
   lookupRushHour,
@@ -56,9 +57,31 @@ describe('off-peak and rush hour minutes', () => {
     expect(rushMinutes(42, 0.9)).toBe(30)
   })
 
-  it('reaches 60 minutes of either estimate within the 85 precomputed route minutes', () => {
-    expect(offPeakMinutes(84)).toBe(60)
-    expect(rushMinutes(64, 1.31)).toBe(60)
+  it('the last route minute the data holds, 60, is 43 off-peak and 56 at rush hour in Washington', () => {
+    expect(offPeakMinutes(60)).toBe(43)
+    expect(rushMinutes(60, 1.31)).toBe(56)
+  })
+})
+
+describe('maxDriveMinutes', () => {
+  it('stops off-peak at 40, the last whole 5 minutes that 60 route minutes covers', () => {
+    expect(maxDriveMinutes(false, 1.64)).toBe(40)
+    expect(maxDriveMinutes(false, null)).toBe(40)
+  })
+
+  it('lets rush hour reach 60 where the index is 1.4 or more: Los Angeles 1.64 and exactly 1.4', () => {
+    expect(maxDriveMinutes(true, 1.64)).toBe(60)
+    expect(maxDriveMinutes(true, 1.4)).toBe(60)
+  })
+
+  it('stops rush hour short where the index is lower: Washington 1.31 covers 56 so 55, Houston 1.36 covers 58 so 55', () => {
+    expect(maxDriveMinutes(true, 1.31)).toBe(55)
+    expect(maxDriveMinutes(true, 1.36)).toBe(55)
+  })
+
+  it('treats a missing or below-one index as one', () => {
+    expect(maxDriveMinutes(true, null)).toBe(40)
+    expect(maxDriveMinutes(true, 0.9)).toBe(40)
   })
 })
 

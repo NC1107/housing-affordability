@@ -5,7 +5,7 @@ const NOW = new Date('2026-12-08T00:00:00Z')
 const ok = (body: unknown) => ({ ok: true, status: 200, json: async () => body })
 const missing = { ok: false, status: 404, json: async () => ({}) }
 
-const realMeta = { mode: 'drive', maxMinutes: 85, source: 'OpenStreetMap contributors (ODbL), Valhalla', generatedAt: '2026-12-01T00:00:00.000Z' }
+const realMeta = { mode: 'drive', maxMinutes: 60, source: 'OpenStreetMap contributors (ODbL), Valhalla', generatedAt: '2026-12-01T00:00:00.000Z' }
 const shards: Record<string, unknown> = {
   '770': { '77002': { '77002': 0, '77494': 36 } },
   '900': { '90012': { '90012': 0, '90210': 27 } },
@@ -38,7 +38,7 @@ describe('commute deployment smoke check', () => {
   })
 
   it('rejects the test fixture meta.json that the e2e suite serves', async () => {
-    const fixture = { mode: 'drive', maxMinutes: 85, source: 'Test fixture, not real routing data', generatedAt: '2026-12-07T00:00:00.000Z' }
+    const fixture = { mode: 'drive', maxMinutes: 60, source: 'Test fixture, not real routing data', generatedAt: '2026-12-07T00:00:00.000Z' }
     const failures = await checkCommuteDeployment('https://example.test', serve(fixture), NOW)
     expect(failures.some((f) => f.includes('test fixture'))).toBe(true)
   })
@@ -58,7 +58,7 @@ describe('validateCommuteMeta', () => {
     expect(validateCommuteMeta({ ...realMeta, generatedAt: '2024-01-01T00:00:00Z' }, NOW)[0]).toContain('days old')
     expect(validateCommuteMeta({ ...realMeta, generatedAt: '2027-06-01T00:00:00Z' }, NOW)[0]).toContain('future')
     expect(validateCommuteMeta(null, NOW)).toHaveLength(1)
-    expect(validateCommuteMeta({ ...realMeta, maxMinutes: 60 }, NOW)[0]).toContain('maxMinutes is 60')
+    expect(validateCommuteMeta({ ...realMeta, maxMinutes: 30 }, NOW)[0]).toContain('maxMinutes is 30')
     expect(validateCommuteMeta({ source: 'x', generatedAt: realMeta.generatedAt }, NOW)[0]).toContain('maxMinutes is undefined')
   })
 })

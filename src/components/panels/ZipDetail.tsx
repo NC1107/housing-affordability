@@ -34,21 +34,23 @@ export function comparisonText(label: string, comparison: RentComparison): strin
   return `${formatCurrency(gap)} ${comparison.difference > 0 ? 'more' : 'less'} a month than ${label} (${formatCurrency(comparison.rent)})`
 }
 
-function driveRow({ offPeak, rush }: DriveEstimates): { value: string; suffix?: string } {
+function driveRow({ offPeak, rush }: DriveEstimates): { value: string; suffix?: string; wrapAtSuffix?: boolean } {
   if (offPeak === 0) return { value: 'Work ZIP' }
   if (rush === null) return { value: `about ${offPeak} min off-peak` }
-  return { value: `about ${offPeak} min off-peak,`, suffix: rush === offPeak ? ' same at rush hour' : ` ${rush} at rush hour` }
+  return { value: `about ${offPeak} min off-peak,`, suffix: rush === offPeak ? 'same at rush hour' : `${rush} at rush hour`, wrapAtSuffix: true }
 }
 
-function DataRow({ label, value, suffix, info }: { label: string; value: string; suffix?: string; info?: ReactNode }) {
+/** wrapAtSuffix lets a long value break between its two parts, which a space outside both nowrap spans permits. */
+function DataRow({ label, value, suffix, info, wrapAtSuffix = false }: { label: string; value: string; suffix?: string; info?: ReactNode; wrapAtSuffix?: boolean }) {
   return (
     <div className="flex items-center justify-between gap-2 text-sm">
-      <span className="flex items-center gap-1 text-gray-700">
+      <span className={`flex items-center gap-1 text-gray-700 ${suffix ? 'shrink-0' : ''}`}>
         {label}
         {info}
       </span>
       <span className="text-right font-semibold text-gray-900">
         <span className="whitespace-nowrap">{value}</span>
+        {suffix && wrapAtSuffix && ' '}
         {suffix && <span className="whitespace-nowrap font-normal text-gray-600">{suffix}</span>}
       </span>
     </div>

@@ -259,11 +259,11 @@ test.describe('Work ZIP and commute filter', () => {
     await slider.fill('15')
     await expect(page.getByTestId('commute-count')).toContainText('15 minute rush hour drive')
     const at15 = await count()
-    await slider.fill('60')
-    await expect(page.getByTestId('commute-count')).toContainText('60 minute rush hour drive')
-    const at60 = await count()
+    await slider.fill('55')
+    await expect(page.getByTestId('commute-count')).toContainText('55 minute rush hour drive')
+    const atMax = await count()
     expect(at15).toBeLessThan(atDefault)
-    expect(atDefault).toBeLessThan(at60)
+    expect(atDefault).toBeLessThan(atMax)
   })
 
   test('shows a friendly message when the shard is missing', async ({ page }) => {

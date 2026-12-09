@@ -1,0 +1,11 @@
+---
+import PageLayout from '../layouts/PageLayout.astro'
+import { SHELL_MARKERS } from '../afford/render'
+// Template for the /afford Pages Function: the function swaps the markers for the answer, so the answer page
+// shares this site's header, footer, stylesheet and theme script without knowing their fingerprinted file names.
+---
+
+<PageLayout title={SHELL_MARKERS.title} description={SHELL_MARKERS.description} path="/afford-shell">
+  <meta slot="head" name="robots" content={`noindex, follow, ${SHELL_MARKERS.robots}`} />
+  <div data-testid="afford-shell">{SHELL_MARKERS.main}</div>
+</PageLayout>

@@ -5,11 +5,17 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-: "${CLOUDFLARE_API_TOKEN:?set CLOUDFLARE_API_TOKEN}"
-: "${CLOUDFLARE_ACCOUNT_ID:?set CLOUDFLARE_ACCOUNT_ID}"
+# --dry-run builds, stages and compiles the functions exactly as a deploy would, then stops before anything is uploaded.
+dry_run=false
+[ "${1:-}" = "--dry-run" ] && dry_run=true
+
+if ! $dry_run; then
+  : "${CLOUDFLARE_API_TOKEN:?set CLOUDFLARE_API_TOKEN}"
+  : "${CLOUDFLARE_ACCOUNT_ID:?set CLOUDFLARE_ACCOUNT_ID}"
+fi
 
 # meta.json only exists after every shard is done, and the check also rejects the test fixture and old data.
-if ! npm run smoke -- --dir public; then
+if ! $dry_run && ! npm run smoke -- --dir public; then
   echo "public/data/commute is missing, incomplete or not real routing data: run npm run precompute-commute first" >&2
   exit 1
 fi
@@ -19,14 +25,14 @@ npm run build
 # Wrangler's auto-setup rewrites an Astro project for Workers when it runs inside one, so upload from a bare copy.
 staging="$(mktemp -d)"
 trap 'rm -rf "$staging"' EXIT
-cp -r dist "$staging/dist"
-# Wrangler looks for Pages Functions in ./functions next to the directory it uploads, so the address lookup ships only if it is copied too.
-cp -r functions "$staging/functions"
-# The functions import code shared with the app from src/shared, so it has to sit at the same relative path.
-mkdir -p "$staging/src"
-cp -r src/shared "$staging/src/shared"
+bash scripts/stage-pages.sh "$staging"
 
 cd "$staging"
+if $dry_run; then
+  npx -y wrangler@4 pages functions build functions --outdir "$staging/functions-out" --minify
+  echo "Dry run: staged $(find dist -type f | wc -l) site files and compiled the functions ($(du -sk functions-out | cut -f1) KB); nothing was uploaded."
+  exit 0
+fi
 npx -y wrangler@4 pages deploy dist --project-name affordzip --branch main --commit-dirty=true
 
 # A missing commute file does not fail the build, so check the live site for it.

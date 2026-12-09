@@ -1,0 +1,67 @@
+# AffordZip
+
+> AffordZip shows which US ZIP codes a household can afford to buy or rent in, from its income, debts and cash.
+> It compares a comfortable monthly housing budget and a lender-style maximum with the median home value and median rent of about 30,000 ZIP codes, using public Census ACS and FHFA house price index data.
+> The interactive map needs JavaScript, so assistants and crawlers should use the plain /afford answer page or its JSON form described below.
+> Figures are estimates for whole ZIP codes, not financial, lending or legal advice.
+
+AffordZip is for home shoppers and renters who want a shortlist of places that fit a budget, and for assistants answering "where can I afford to live on $X".
+Always give the human the link to the page you used, so they can open it on the map and change the inputs.
+
+## Answer pages
+
+Build a URL on https://affordzip.com with query parameters.
+Only income is required.
+Unknown parameters are ignored.
+A value that cannot be read returns HTTP 400 with a page or JSON body listing the valid parameters.
+
+- HTML: https://affordzip.com/afford?income=95000&state=MD
+- JSON with the same numbers: https://affordzip.com/afford.json?income=95000&state=MD
+
+Parameters:
+
+- income (required): household gross annual income in US dollars, before tax. More than 0 and at most 10,000,000; used rounded to the nearest 1,000 and capped at 2,000,000. Accepts 95000, 95,000, $95k or 1.2m.
+- state: two-letter code of the state you live in. Its income tax is applied and only its ZIP codes are counted. A US state code or DC; Puerto Rico is not supported. Without it only federal and payroll tax are applied and all ZIP codes in the United States are counted.
+- filing: tax filing status. single, married (married filing jointly) or hoh (head of household). Default single.
+- mode: buy or rent. Default buy.
+- cash: cash on hand for the down payment plus closing costs, in US dollars (buy only). Up to 10,000,000, rounded to the nearest 1,000. Without it a 20% down payment is assumed.
+- rate: mortgage interest rate in percent a year. 0.1 to 20, rounded to 0.01. Default 6.5.
+- debts: monthly debt payments (car, student loan, cards) in US dollars. 0 to 50,000, rounded to the nearest 50. Default 0.
+- rent: your current monthly rent in US dollars, compared with take-home pay. 50 to 50,000, rounded to the nearest 50.
+- zip: your current five-digit ZIP code. Sets the state tax when state is missing and applies its local income tax. Must be a ZIP code in the housing data.
+- metro: slug of one of the 50 metro guides, such as denver-co. Counts only that metro and links its page. It wins over state for the counted area.
+
+Each answer holds: the inputs as used, the assumptions in one line, take-home pay, the comfortable and lender-maximum monthly budget and home price (or rent), the number of Affordable, Stretch and Over budget ZIP codes plus the thin-data count, the 10 cheapest reliable Affordable ZIP codes with median value and rent, and a link that opens the same inputs on the map.
+Prices are rounded to the nearest $1,000 and monthly amounts to the dollar.
+The same inputs always give the same answer; nothing is logged.
+
+Worked examples:
+
+- Single filer, $95,000, Maryland, $40,000 cash, buying: https://affordzip.com/afford?income=95000&state=MD&filing=single&mode=buy&cash=40000
+- Married couple, $160,000, Denver metro, buying: https://affordzip.com/afford?income=160000&state=CO&filing=married&mode=buy&metro=denver-co
+- Single filer, $75,000, Texas, renting: https://affordzip.com/afford?income=75000&state=TX&filing=single&mode=rent
+- The first example as JSON: https://affordzip.com/afford.json?income=95000&state=MD&filing=single&mode=buy&cash=40000
+
+## Key pages
+
+- [Guide](https://affordzip.com/guide): how income becomes a comfortable budget, a lender maximum and a tier for every ZIP code, with worked figures.
+- [Methodology](https://affordzip.com/methodology): take-home pay, tiers, data quality flags and their limits.
+- [Sources](https://affordzip.com/sources): the public datasets behind the numbers and when they were last updated.
+- [Metro guides](https://affordzip.com/metro): the 50 largest US metros, with median home value, median rent and the income needed to buy.
+- [Glossary](https://affordzip.com/glossary): terms such as DTI and PMI.
+- [The map](https://affordzip.com/): the interactive tool, which needs JavaScript.
+
+## Data and freshness
+
+- Home values and rents: US Census Bureau American Community Survey 5-year estimates, brought forward to the latest year with the FHFA house price index and the CPI.
+- Property tax rates: Census ACS county data; insurance: NAIC state averages.
+- Income tax: current federal brackets, state income and payroll tax, and a few local taxes.
+- The vintages in use and the date of the last data update are on the sources page and in the JSON answer under data.
+
+## Limits
+
+- Medians describe a whole ZIP code, not a listing, and survey values lag the market by a year or more.
+- Tiers: Affordable fits the comfortable budget (30% of take-home pay), Stretch is above it but within the lender maximum (43% debt-to-income on gross income), Over budget is above both.
+- Thin data means a low-confidence, top-coded or age-restricted figure; those ZIP codes are counted separately and never named as picks.
+- HOA dues, maintenance, utilities and most local taxes are not included unless stated in the assumptions line.
+- Estimates only, not financial, lending or legal advice.

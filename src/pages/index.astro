@@ -22,9 +22,17 @@ import { describeVintages, readDataMeta } from '../data/dataMeta'
     <SiteFooter compact dataNote={describeVintages(readDataMeta())} />
   </div>
   <noscript>
-    <p style="padding: 1rem">
-      AffordZip is an interactive map and needs JavaScript.
-      Read <a href="/guide">how the budget is computed</a>.
-    </p>
+    <div style="padding: 1rem; max-width: 40rem">
+      <h1>AffordZip</h1>
+      <p>
+        AffordZip shows which US ZIP codes you can afford to buy or rent in from your income, debts and cash, using public Census and FHFA data.
+        The interactive map needs JavaScript.
+      </p>
+      <p>
+        Without JavaScript, and for AI assistants and other programs, <a href="/afford?income=95000&amp;state=MD&amp;filing=single&amp;mode=buy&amp;cash=40000">/afford</a> returns the same answer as plain HTML, or as JSON at /afford.json.
+        See <a href="/llms.txt">/llms.txt</a> for the parameters.
+        Read also <a href="/guide">how the budget is computed</a>.
+      </p>
+    </div>
   </noscript>
 </BaseLayout>

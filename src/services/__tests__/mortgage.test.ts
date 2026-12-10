@@ -98,3 +98,14 @@ describe('calculateFullMonthlyPayment', () => {
     expect(expensive.tax).toBeCloseTo(cheap.tax * 5, 0)
   })
 })
+
+describe('zero down payment', () => {
+  it('finances the whole price, charges mortgage insurance and still needs closing costs', () => {
+    const payment = calculateFullMonthlyPayment(300000, makeInputs({ assumedDownPct: 0, cashForDownPayment: null }))
+    expect(payment.downPayment).toBe(0)
+    expect(payment.loan).toBe(300000)
+    expect(payment.cashNeeded).toBe(9000)
+    expect(payment.pmi).toBeGreaterThan(0)
+    expect(payment.total).toBeGreaterThan(calculateFullMonthlyPayment(300000, makeInputs({ assumedDownPct: 20 })).total)
+  })
+})

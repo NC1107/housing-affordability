@@ -1,6 +1,7 @@
 import type { AffordabilityInputs, Tenure } from '../types'
 import { DEFAULT_COMMUTE_MINUTES, clampCommuteMinutes } from '../services/commute'
 import { STATE_CODES, type FilingStatus } from '../services/tax'
+import { MAX_DOWN_PCT, MIN_DOWN_PCT_INPUT } from '../services/defaults'
 import { formatCurrency } from './format'
 
 export type ShareView = 'nationwide' | 'state' | 'zip'
@@ -137,7 +138,7 @@ export function decodeShareState(search: string, defaults: AffordabilityInputs):
     tenure: params.get('ten') === 'rent' ? 'rent' : 'buy',
     comfortPct: comfort !== null ? clamp(Math.round(comfort), 10, 50) : defaults.comfortPct,
     cash: cash !== null && cash > 0 ? clamp(roundTo(cash, CASH_STEP), CASH_STEP, MAX_CASH) : null,
-    assumedDownPct: down !== null ? clamp(Math.round(down), 3, 50) : defaults.assumedDownPct,
+    assumedDownPct: down !== null ? clamp(Math.round(down), MIN_DOWN_PCT_INPUT, MAX_DOWN_PCT) : defaults.assumedDownPct,
     closingCostPct: closing !== null ? clamp(Math.round(closing * 10) / 10, 0, 10) : defaults.closingCostPct,
     interestRate: rate !== null ? clamp(Math.round(rate * 100) / 100, 0.1, 20) : defaults.interestRate,
     loanTermYears: term === 15 ? 15 : term === 30 ? 30 : defaults.loanTermYears,

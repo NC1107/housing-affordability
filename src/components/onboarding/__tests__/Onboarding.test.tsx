@@ -174,7 +174,7 @@ describe('Onboarding steps', () => {
     const { user } = setup({ inputs: { ...BASE, annualIncome: 80000 } })
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     expect(screen.getByLabelText('Mortgage interest rate')).toHaveValue(6.5)
-    expect(screen.getByLabelText('Cash for down payment and closing costs')).toBeInTheDocument()
+    expect(screen.getByRole('slider', { name: 'Down payment percent' })).toHaveValue('20')
     expect(screen.getByLabelText(/monthly debt payments/i)).toBeInTheDocument()
     expect(screen.getByLabelText('Rent you pay now')).toBeInTheDocument()
     await user.click(screen.getByRole('radio', { name: 'Rent' }))
@@ -184,6 +184,7 @@ describe('Onboarding steps', () => {
   it('groups the cash with thousands separators as it is typed', async () => {
     const { user, props } = setup({ inputs: { ...BASE, annualIncome: 80000 } })
     await user.click(screen.getByRole('button', { name: 'Continue' }))
+    await user.click(screen.getByRole('button', { name: 'Cash' }))
     const cash = screen.getByLabelText('Cash for down payment and closing costs')
     await user.type(cash, '25000')
     expect(cash).toHaveValue('25,000')

@@ -12,6 +12,7 @@ import { formatCurrency } from '../../utils/format'
 import { stateName } from '../../utils/stateNames'
 import InfoTip from '../InfoTip'
 import WorkLocationField from '../WorkLocationField'
+import DownPaymentField from '../form/DownPaymentField'
 import { AffixInput, FIELD_CLASS, MoneyField, NumberField, formatGrouped } from '../form/fields'
 import { parseIncome } from '../../utils/parseMoney'
 import TierBar from './TierBar'
@@ -144,13 +145,7 @@ export function HousingStep({ inputs, onPatch }: HousingStepProps) {
       </fieldset>
       {buying && (
         <>
-          <MoneyField
-            label="Cash for down payment and closing costs"
-            value={inputs.cashForDownPayment}
-            onCommit={(cashForDownPayment) => onPatch({ cashForDownPayment })}
-            placeholder="e.g. 40,000"
-            hint={`Leave empty to assume ${inputs.assumedDownPct}% down.`}
-          />
+          <DownPaymentField inputs={inputs} onChange={onPatch} />
           <NumberField label="Mortgage interest rate" value={inputs.interestRate} onCommit={(interestRate) => onPatch({ interestRate })} min={0} max={15} step={0.1} fallback={inputs.interestRate} suffix="%" />
         </>
       )}

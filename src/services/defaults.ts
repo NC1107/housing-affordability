@@ -26,6 +26,10 @@ export const DEFAULT_AFFORDABILITY: AffordabilityInputs = {
 
 export const MAX_ANNUAL_INCOME = 10_000_000
 
+/** Range of the assumed down payment; zero is allowed because some loans take nothing down. */
+export const MIN_DOWN_PCT_INPUT = 0
+export const MAX_DOWN_PCT = 50
+
 export interface DtiPreset {
   id: 'standard' | 'conservative'
   label: string

@@ -3,7 +3,8 @@ import type { AffordabilityInputs } from '../../types'
 import { financePurchase } from '../../services/mortgage'
 import { formatCurrency } from '../../utils/format'
 import InfoTip from '../InfoTip'
-import { MoneyField, NumberField } from './fields'
+import DownPaymentField from './DownPaymentField'
+import { NumberField } from './fields'
 
 interface LoanFieldsProps {
   inputs: AffordabilityInputs
@@ -32,11 +33,9 @@ export default function LoanFields({ inputs, referencePrice, onChange }: LoanFie
   return (
     <>
       <div>
-        <MoneyField
-          label="Cash for down payment and closing costs"
-          value={inputs.cashForDownPayment}
-          onCommit={(cashForDownPayment) => onChange({ cashForDownPayment })}
-          placeholder="Optional, e.g. 40,000"
+        <DownPaymentField
+          inputs={inputs}
+          onChange={onChange}
           describedBy="down-payment-note"
           info={
             <InfoTip term="pmi" label="About down payment and cash">

@@ -7,7 +7,8 @@ import { useRushHourEstimate } from '../../hooks/useRushHourEstimate'
 import { standingLocalCosts } from './standingLocal'
 import { computeStanding, markOnboardingDone } from '../../services/onboarding'
 import type { AffordabilityInputs, TierEntry } from '../../types'
-import { HousingStep, IncomeStep, StandingStep, WorkStep } from './steps'
+import { AVERAGE_HOUSEHOLD_INPUTS } from '../../services/averageHousehold'
+import { HousingStep, IncomeStep, StandingStep, StartStep, WorkStep } from './steps'
 import { useModalDialog } from './useModalDialog'
 
 export { shouldShowOnboarding } from '../../services/onboarding'
@@ -61,6 +62,8 @@ const STEPS = [
   { title: 'Where you stand' },
 ] as const
 
+const START_TITLE = 'How do you want to start?'
+
 const BUTTON = 'inline-flex min-h-10 items-center justify-center rounded-lg px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11'
 const PRIMARY = `${BUTTON} bg-blue-600 text-on-accent hover:bg-accent-hover active:bg-accent-active`
 const SECONDARY = `${BUTTON} border border-edge bg-white text-gray-800 hover:bg-gray-50`
@@ -100,6 +103,10 @@ export default function Onboarding({
   const [incomeMissing, setIncomeMissing] = useState(false)
   const [stateSkipped, setStateSkipped] = useState(false)
   const [stateMissing, setStateMissing] = useState(false)
+  // Someone coming back to adjust numbers they already entered goes straight to them instead of being asked how to start.
+  const offersStart = useRef(initialInputs.annualIncome === null).current
+  const [started, setStarted] = useState(!offersStart)
+  const [startedFromAverage, setStartedFromAverage] = useState(false)
   const overlayRef = useRef<HTMLDivElement>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
@@ -135,7 +142,24 @@ export default function Onboarding({
   useEffect(() => {
     const first = bodyRef.current?.querySelector<HTMLElement>('[data-autofocus], input:not([type=range]), select')
     ;(step === STEPS.length - 1 || !first ? headingRef.current : first)?.focus()
-  }, [step])
+  }, [step, started])
+
+  function startWithOwnNumbers() {
+    if (startedFromAverage) {
+      setStartedFromAverage(false)
+      setStateSkipped(false)
+      patch({ annualIncome: null })
+    }
+    setStarted(true)
+  }
+
+  function startWithAverage() {
+    setStartedFromAverage(true)
+    setStateSkipped(true)
+    setStateMissing(false)
+    patch(AVERAGE_HOUSEHOLD_INPUTS)
+    setStarted(true)
+  }
 
   const commute = workZip && lookup?.zip === workZip ? lookup.result : null
   const loadingCommute = workZip !== null && commute === null
@@ -206,21 +230,26 @@ export default function Onboarding({
       >
         <header className="flex items-center justify-between gap-3 border-b border-gray-200 px-4 py-3 sm:px-6">
           <div className="min-w-0">
-            <p className="text-xs font-medium text-gray-700">{progress}</p>
-            <div aria-hidden="true" className="mt-1 flex gap-1">
-              {STEPS.map((s, i) => <span key={s.title} className={`h-1 w-8 rounded-full ${i <= step ? 'bg-blue-600' : 'bg-gray-200'}`} />)}
-            </div>
+            {started && <p className="text-xs font-medium text-gray-700">{progress}</p>}
+            {started && (
+              <div aria-hidden="true" className="mt-1 flex gap-1">
+                {STEPS.map((s, i) => <span key={s.title} className={`h-1 w-8 rounded-full ${i <= step ? 'bg-blue-600' : 'bg-gray-200'}`} />)}
+              </div>
+            )}
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            {step > 0 && <button type="button" onClick={() => setStep(step - 1)} className={LINK_BUTTON}>Back</button>}
+            {started && step > 0 && <button type="button" onClick={() => setStep(step - 1)} className={LINK_BUTTON}>Back</button>}
+            {started && step === 0 && offersStart && <button type="button" onClick={() => setStarted(false)} className={LINK_BUTTON}>Back</button>}
             <button type="button" onClick={skip} className={`${SECONDARY} !min-h-9 pointer-coarse:!min-h-11`}>Skip</button>
           </div>
         </header>
-        <p role="status" className="sr-only">{`${progress}: ${STEPS[step].title}`}</p>
+        <p role="status" className="sr-only">{started ? `${progress}: ${STEPS[step].title}` : START_TITLE}</p>
 
         <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
-          <h2 id={headingId} ref={headingRef} tabIndex={-1} className="mb-4 text-xl font-semibold text-gray-900 focus:outline-none">{STEPS[step].title}</h2>
-          {step === 0 && <IncomeStep
+          <h2 id={headingId} ref={headingRef} tabIndex={-1} className="mb-4 text-xl font-semibold text-gray-900 focus:outline-none">{started ? STEPS[step].title : START_TITLE}</h2>
+          {!started && <StartStep onOwn={startWithOwnNumbers} onAverage={startWithAverage} />}
+          {started && step === 0 && <IncomeStep
+              startedFromAverage={startedFromAverage}
               inputs={inputs}
               onPatch={patch}
               incomeMissing={incomeMissing}
@@ -228,8 +257,8 @@ export default function Onboarding({
               stateMissing={stateMissing}
               onStateSkipped={(skipped) => { setStateSkipped(skipped); if (skipped) setStateMissing(false) }}
             />}
-          {step === 1 && <HousingStep inputs={inputs} onPatch={patch} />}
-          {step === 2 && (
+          {started && step === 1 && <HousingStep inputs={inputs} onPatch={patch} />}
+          {started && step === 2 && (
             <WorkStep
               workZip={workZip}
               state={inputs.residenceState}
@@ -242,8 +271,8 @@ export default function Onboarding({
               status={commuteNote ? <p role="status" className="text-xs text-gray-700">{commuteNote}</p> : null}
             />
           )}
-          {lastStep && <StandingStep standing={standing} inputs={inputs} workZip={workZip} minutes={driveMinutes} rushHour={rushApplied} loading={loadingCommute || rushPending} dataLoading={entriesLoading} note={commuteNote} />}
-          {lastStep && (
+          {started && lastStep && <StandingStep standing={standing} inputs={inputs} workZip={workZip} minutes={driveMinutes} rushHour={rushApplied} loading={loadingCommute || rushPending} dataLoading={entriesLoading} note={commuteNote} />}
+          {started && lastStep && (
             <div className="mt-3 flex flex-wrap gap-x-2">
               <button type="button" onClick={() => close(() => onFinish('search', result()))} className={LINK_BUTTON}>Search homes</button>
               <button type="button" onClick={() => close(() => onFinish('compare', result()))} className={LINK_BUTTON}>Compare areas</button>
@@ -251,13 +280,13 @@ export default function Onboarding({
           )}
         </div>
 
-        <footer className="grid grid-cols-1 gap-2 border-t border-gray-200 px-4 py-3 sm:flex sm:flex-row-reverse sm:flex-wrap sm:items-center sm:justify-between sm:px-6">
+        {started && <footer className="grid grid-cols-1 gap-2 border-t border-gray-200 px-4 py-3 sm:flex sm:flex-row-reverse sm:flex-wrap sm:items-center sm:justify-between sm:px-6">
           {!lastStep && <button type="button" onClick={next} aria-disabled={continueBlocked} className={`${PRIMARY} aria-disabled:opacity-60`}>Continue</button>}
           {lastStep && <button type="button" onClick={() => close(() => onFinish('map', result()))} className={PRIMARY}>See the map</button>}
           {step === 2 && (
             <button type="button" onClick={() => { changeWork(null); setStep(3) }} className={SECONDARY}>Skip, show everywhere</button>
           )}
-        </footer>
+        </footer>}
       </div>
     </div>
   )

@@ -8,6 +8,7 @@ import DriveTimeChoice from '../DriveTimeChoice'
 import { STATE_CODES, type FilingStatus, type StateCode } from '../../services/tax'
 import type { Standing } from '../../services/onboarding'
 import type { AffordabilityInputs, Tenure } from '../../types'
+import { AVERAGE_HOUSEHOLD } from '../../services/averageHousehold'
 import { formatCurrency } from '../../utils/format'
 import { stateName } from '../../utils/stateNames'
 import InfoTip from '../InfoTip'
@@ -29,6 +30,32 @@ const FILING_OPTIONS: { value: FilingStatus; label: string }[] = [
 
 type Patch = (patch: Partial<AffordabilityInputs>) => void
 
+const START_CARD = 'flex min-h-11 w-full flex-col gap-1 rounded-xl border border-edge bg-white p-4 text-left hover:border-blue-600 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+
+interface StartStepProps {
+  onOwn: () => void
+  onAverage: () => void
+}
+
+/** The first screen: enter your own numbers, or look around with the average American household first. */
+export function StartStep({ onOwn, onAverage }: StartStepProps) {
+  return (
+    <div className="grid gap-3">
+      <button type="button" data-autofocus onClick={onOwn} className={START_CARD}>
+        <span className="text-base font-semibold text-gray-900">Use your own numbers</span>
+        <span className="text-sm text-gray-700">Enter your income and state. It takes about a minute.</span>
+      </button>
+      <button type="button" onClick={onAverage} className={START_CARD}>
+        <span className="text-base font-semibold text-gray-900">Start with an average American household</span>
+        <span className="text-sm text-gray-700">
+          Begins at the median household income of {formatCurrency(AVERAGE_HOUSEHOLD.medianIncome)}. You can change any number.
+        </span>
+      </button>
+      <p className="text-xs text-gray-700" data-testid="average-source">Median income source: {AVERAGE_HOUSEHOLD.sourceLabel}.</p>
+    </div>
+  )
+}
+
 interface IncomeStepProps {
   inputs: AffordabilityInputs
   onPatch: Patch
@@ -37,11 +64,13 @@ interface IncomeStepProps {
   stateSkipped: boolean
   stateMissing: boolean
   onStateSkipped: (skipped: boolean) => void
+  /** True while the income is still the average household's, which the first screen offered as a starting point. */
+  startedFromAverage?: boolean
 }
 
 const SKIP_STATE = 'skip'
 
-export function IncomeStep({ inputs, onPatch, incomeMissing, stateSkipped, stateMissing, onStateSkipped }: IncomeStepProps) {
+export function IncomeStep({ inputs, onPatch, incomeMissing, stateSkipped, stateMissing, onStateSkipped, startedFromAverage = false }: IncomeStepProps) {
   const id = useId()
   const { error, inputProps } = useCommittedInput({
     value: inputs.annualIncome,
@@ -56,6 +85,11 @@ export function IncomeStep({ inputs, onPatch, incomeMissing, stateSkipped, state
 
   return (
     <div className={FIELDS_CLASS}>
+      {startedFromAverage && inputs.annualIncome === AVERAGE_HOUSEHOLD.medianIncome && (
+        <p data-testid="average-note" className="text-xs text-gray-700">
+          Starting from the average American household: median household income, {AVERAGE_HOUSEHOLD.sourceLabel}. Change anything below.
+        </p>
+      )}
       <div>
         <label htmlFor={`${id}-income`} className="mb-1 block text-sm font-medium text-gray-700">Annual income (before tax)</label>
         <AffixInput prefix="$">

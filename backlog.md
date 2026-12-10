@@ -38,7 +38,7 @@ Move an item to "Done" with the date and commit when it ships.
 
 - [x] Total blocking time: about 1 s of MapLibre work on state links (2026-12-10: basemap held back until rest, no camera flight under the static map, nationwide tiers only for the nation view; lab TBT on a Colorado link about 1.35 s to about 0.3 s; Texas about 1.6 s to about 0.5 s, floor is the first WebGL frame).
 - [x] Rent-vs-buy break-even (ZIP card line since c48589d; 2026-12-10 added the summary line, renter investing the monthly gap, assumptions tip linking to the methodology).
-- [ ] Married-filing-jointly metro tables.
+- [x] Married-filing-jointly metro tables (shipped in c48589d: Single / Married switch, server-rendered tables, MFJ copy and JSON-LD; hand-checked figures test added).
 - [ ] Nick to check Realtor.com link-out URLs.
 - [ ] Longer off-peak commute ranges (needs a Valhalla rerun at concurrency 1-2 with a memory watch; only if wanted).
 - [ ] AdSense: waiting on Google review; ad slots stay off until approval.

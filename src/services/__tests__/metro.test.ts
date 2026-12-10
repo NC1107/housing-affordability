@@ -48,6 +48,15 @@ describe('summarizeMetro', () => {
     }
   })
 
+  it('matches a hand-worked Texas take-home for a couple at $100,000 and $150,000', () => {
+    // Taxable 100,000 - 32,200 = 67,800: 10% of 24,800 + 12% of 43,000 = 7,640 federal; FICA 7.65% = 7,650; Texas has no income tax.
+    const at100 = getHousingBudget(makeMetroInputs(100_000, 'TX', undefined, 'married_joint'))!
+    expect(at100.takeHome.takeHomeAnnual).toBe(100_000 - 7_640 - 7_650)
+    // Taxable 117,800 gives 15,340 federal (see takeHome tests); FICA 11,475.
+    const at150 = getHousingBudget(makeMetroInputs(150_000, 'TX', undefined, 'married_joint'))!
+    expect(at150.takeHome.takeHomeAnnual).toBe(150_000 - 15_340 - 11_475)
+  })
+
   it('gives a couple at least the single filer take-home, so no more ZIPs are lost', () => {
     summary.incomes.forEach((single, index) => {
       const married = summary.incomesMarried[index]

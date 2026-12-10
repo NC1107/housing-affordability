@@ -22,17 +22,17 @@ Move an item to "Done" with the date and commit when it ships.
 
 ### Results panel and navigation
 
-- [ ] The right panel feels busy; it is unclear where to look first. Establish one focal point (the summary) and demote the rest.
-- [ ] After finishing setup the summary is not visible right away; land the user on it.
-- [ ] Compare is hard to discover (Nick only found it late).
-- [ ] Compare with more than two ZIPs does not fit.
-- [ ] Clicking the ZIPs tab jumps the scroll position away from the top.
+- [x] The right panel feels busy; it is unclear where to look first. Establish one focal point (the summary) and demote the rest.
+- [x] After finishing setup the summary is not visible right away; land the user on it.
+- [x] Compare is hard to discover (Nick only found it late).
+- [x] Compare with more than two ZIPs does not fit.
+- [x] Clicking the ZIPs tab jumps the scroll position away from the top.
 
 ### ZIPs list
 
-- [ ] The ZIPs view is cluttered; the expanded full table was the best view but hard to find.
-- [ ] "All 151 ZIPs shown" wording: prefer "151 results" or just the count.
-- [ ] The table layout is not the best fit for ZIPs; clean it up.
+- [x] The ZIPs view is cluttered; the expanded full table was the best view but hard to find.
+- [x] "All 151 ZIPs shown" wording: prefer "151 results" or just the count.
+- [x] The table layout is not the best fit for ZIPs; clean it up.
 
 ## Earlier open follow-ups
 

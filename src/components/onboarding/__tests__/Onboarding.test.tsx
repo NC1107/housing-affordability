@@ -160,7 +160,7 @@ describe('Onboarding steps', () => {
 
   it('updates take-home live and reports committed values to onApply', async () => {
     const { user, props } = setup()
-    expect(screen.getByTestId('take-home-live')).toHaveTextContent('Enter your income')
+    expect(screen.getByTestId('take-home-live')).toHaveTextContent(/^-Not calculated yet$/)
     await user.type(screen.getByLabelText(/annual income/i), '90000')
     await waitFor(() => expect(screen.getByTestId('take-home-live')).toHaveTextContent(/\$\d,\d{3} \/ month/))
     expect(props.onApply).toHaveBeenCalledWith({ annualIncome: 90000 })

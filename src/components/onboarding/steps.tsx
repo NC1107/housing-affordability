@@ -104,7 +104,7 @@ export function IncomeStep({ inputs, onPatch, incomeMissing, stateSkipped, state
           Estimated take-home <InfoTip term="take-home" />
         </div>
         <div className="text-2xl font-semibold text-gray-900" data-testid="take-home-live">
-          {budget ? `${formatCurrency(budget.takeHome.takeHomeMonthly)} / month` : 'Enter your income'}
+          {budget ? `${formatCurrency(budget.takeHome.takeHomeMonthly)} / month` : <><span aria-hidden="true">-</span><span className="sr-only">Not calculated yet</span></>}
         </div>
         {budget && <div className="text-xs text-gray-700">{budget.stateTaxIncluded ? 'After federal, state and payroll tax' : 'After federal and payroll tax only, state tax skipped'}</div>}
       </div>

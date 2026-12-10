@@ -29,6 +29,9 @@ Node comes from `~/.local/node24/bin`, so start shells with `export PATH=~/.loca
 - Listing links (`src/services/listingLinks.ts`) use only URL parameters copied from searches Nick set up by hand on each site.
   One unknown Redfin parameter makes Redfin drop every filter, so never guess a new one.
 - Pages Functions import app code from `src/`; `scripts/stage-pages.sh` copies only the folders they import, so a new import elsewhere must be added there.
+- Work location lookups: numbered addresses go to the Census Geocoder (`functions/api/geocode.ts`), streets and as-you-type suggestions to Photon (`functions/api/suggest.ts`, 5 results, cached a day, named User-Agent, debounced client side and only for text that looks like a street).
+  Photon forbids nothing about autocomplete but asks for fair use; never switch this to Nominatim, which bans autocomplete.
+  Commute data is per ZIP, so a precise address only picks its ZIP (or the nearest one in our data).
 - Function responses do not get `public/_headers`; set security and cache headers in code.
 - Low-confidence ZIPs stay on the map and list with a flag but are left out of headline counts, judged on the figure of the chosen tenure.
 - Do not port listing scraping from other projects (Redfin terms); listings are prefilled link-outs only.

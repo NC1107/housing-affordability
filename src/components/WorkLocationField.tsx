@@ -278,9 +278,9 @@ export default function WorkLocationField({ id, zip, onCommit, onClear, hint, di
                   e.preventDefault()
                   void pick(item)
                 }}
-                className={`flex min-h-9 cursor-pointer items-center px-3 py-1.5 text-sm pointer-coarse:min-h-11 ${index === activeIndex ? 'bg-blue-50 text-blue-900' : 'text-gray-800'}`}
+                className={`flex min-h-9 cursor-pointer items-center px-3 py-1.5 text-sm leading-snug pointer-coarse:min-h-11 ${index === activeIndex ? 'bg-blue-50 text-blue-900' : 'text-gray-800'}`}
               >
-                <span className="min-w-0 truncate">{item.label}</span>
+                <span className="min-w-0 break-words">{item.label}</span>
               </li>
             ))}
           </ul>

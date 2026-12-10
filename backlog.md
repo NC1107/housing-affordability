@@ -17,8 +17,8 @@ Move an item to "Done" with the date and commit when it ships.
 
 ### Work location
 
-- [ ] Nothing appears until Enter or "Set"; show suggestions while typing.
-- [ ] It reads as an address field but works like city or ZIP; "K Street, Washington DC" fails. Either accept street addresses (geocode precisely) or label it clearly; prefer accepting addresses.
+- [x] Nothing appears until Enter or "Set"; show suggestions while typing. Done: ARIA combobox with debounced city (local) and street (Photon via /api/suggest) suggestions.
+- [x] It reads as an address field but works like city or ZIP; "K Street, Washington DC" fails. Either accept street addresses (geocode precisely) or label it clearly; prefer accepting addresses. Done: street names with no number resolve through Photon, numbered addresses through the Census Geocoder first.
 
 ### Results panel and navigation
 

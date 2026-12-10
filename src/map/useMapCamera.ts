@@ -18,7 +18,6 @@ function fitPadding(map: MapLibreMap, desktop: number, inset: MapInset) {
 }
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
-const duration = () => (reducedMotion() ? 0 : FLY_DURATION_MS)
 const NO_INSET: MapInset = { bottom: 0, right: 0 }
 
 function featureWithProperty(
@@ -30,6 +29,8 @@ function featureWithProperty(
 }
 
 interface CameraTargets {
+  /** True once the static map has stepped aside; until then a flight would only cost frames nobody sees. */
+  settled?: { readonly current: boolean }
   focusZip: FocusZip | null
   zctaGeoJson: GeoJSON.FeatureCollection | null
   stateGeoJson: GeoJSON.FeatureCollection | null
@@ -44,6 +45,8 @@ type Reframe = (inset: MapInset, animate: boolean) => void
 
 export function useMapCamera(map: MapLibreMap | null, targets: CameraTargets): void {
   const { focusZip, zctaGeoJson, stateGeoJson, selectedState, fitTarget, openZip = null } = targets
+  const settledRef = targets.settled
+  const duration = () => (reducedMotion() || (settledRef && !settledRef.current) ? 0 : FLY_DURATION_MS)
   const holdsOnZip = focusZip !== null && focusZip.zip === openZip
   const holdsRef = useRef(holdsOnZip)
   holdsRef.current = holdsOnZip

@@ -6,6 +6,7 @@ import { basemapStyleUrl, CONTIGUOUS_US, FIELD_LAYER, SOURCE, STATE_LAYERS, ZIP_
 import { bindInteractions, type InteractionContext, type Interactions } from './interactions'
 import { addBasemap, addOverlay, plainStyle, recolorPlainStyle, setCommuteStyling, setVisible, swapBasemap } from './layers'
 import { fetchBasemapStyle } from './basemap'
+import { deferBasemapStart } from './basemapDeferral'
 import { useResolvedTheme } from '../theme/useTheme'
 import type { ZipTier } from '../types'
 import type { MapViewProps } from './types'
@@ -15,7 +16,6 @@ import { useMapCamera } from './useMapCamera'
 import { useMapLayerData } from './useMapLayerData'
 
 const COMPACT_ATTRIBUTION_MAX_WIDTH = 640
-const BASEMAP_DEFER_CAP_MS = 2500
 const BASEMAP_RETRY_DELAYS_MS = [20_000, 60_000, 180_000]
 const NO_REACH = new Map<string, boolean>()
 
@@ -300,27 +300,20 @@ function MapCanvas(props: MapViewProps) {
     }
   }, [map, awaited, basemap, settle])
 
-  // The basemap waits for the camera to come to rest, so its low-zoom tiles are not fetched for a view about to change.
   useEffect(() => {
     if (!map || basemap !== 'pending') return
-    const wake = () => startBasemapRef.current()
     if (!awaited) {
-      wake()
+      startBasemapRef.current()
       return
     }
-    const cap = setTimeout(wake, BASEMAP_DEFER_CAP_MS)
-    map.once('idle', wake)
-    return () => {
-      clearTimeout(cap)
-      map.off('idle', wake)
-    }
+    return deferBasemapStart(map, () => startBasemapRef.current())
   }, [map, awaited, basemap])
 
   useEffect(() => {
     if (suppressPopup) interactionsRef.current?.popup.remove()
   }, [suppressPopup])
 
-  useMapCamera(map, { focusZip, zctaGeoJson, stateGeoJson, selectedState, fitTarget, openZip: highlightedZip, inset })
+  useMapCamera(map, { settled: settledRef, focusZip, zctaGeoJson, stateGeoJson, selectedState, fitTarget, openZip: highlightedZip, inset })
 
   return (
     <>

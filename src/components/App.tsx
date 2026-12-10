@@ -281,9 +281,10 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   const searched = national !== null && scopeReady && !dataFailed
   const searching = !searched && !dataFailed
 
+  // Classifying every ZIP in the country takes tens of milliseconds, so an area view leaves it until the visitor goes back to the nation.
   const nationwideTiers = useMemo(
-    () => (settledHasIncome && tiers ? classifyEntries(tiers, nationwideInputs) : NO_TIERS),
-    [tiers, nationwideInputs, settledHasIncome],
+    () => (nationScope && settledHasIncome && tiers ? classifyEntries(tiers, nationwideInputs) : NO_TIERS),
+    [nationScope, tiers, nationwideInputs, settledHasIncome],
   )
   const scopeTiers = useMemo(() => {
     if (!settledHasIncome) return NO_TIERS
@@ -291,10 +292,10 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     return classifyEntries(scopeEntries, affordability)
   }, [settledHasIncome, nationScope, scopeEntries, affordability, nationwideTiers])
 
-  const entriesByState = useMemo(() => groupByState(tiers ?? NO_TIER_ENTRIES), [tiers])
+  const entriesByState = useMemo(() => groupByState(nationScope ? (tiers ?? NO_TIER_ENTRIES) : NO_TIER_ENTRIES), [nationScope, tiers])
   const stateData = useMemo(
-    () => (settledHasIncome && tiers ? summarizeStates(entriesByState, nationwideTiers.tierByZip) : []),
-    [settledHasIncome, tiers, entriesByState, nationwideTiers],
+    () => (nationScope && settledHasIncome && tiers ? summarizeStates(entriesByState, nationwideTiers.tierByZip) : []),
+    [nationScope, settledHasIncome, tiers, entriesByState, nationwideTiers],
   )
 
   const housingStats = useMemo<HousingStats | null>(() => {

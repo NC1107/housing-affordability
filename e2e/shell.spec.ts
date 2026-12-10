@@ -145,7 +145,7 @@ test.describe('Table modal', () => {
   test('is an accessible dialog that returns focus to the opener', async ({ page }) => {
     await page.goto('/?inc=85000')
     await page.getByRole('tab', { name: 'ZIPs' }).click()
-    const expand = page.getByRole('button', { name: 'Expand view' })
+    const expand = page.getByRole('button', { name: 'Full table' })
     await expect(expand).toBeVisible({ timeout: 20000 })
     await expand.click()
     const dialog = page.getByRole('dialog')

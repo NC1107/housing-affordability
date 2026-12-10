@@ -29,7 +29,7 @@ test.describe('Full table view', () => {
 
   test('sorts by a column and flips direction', async ({ page }) => {
     const { table, rows } = await openFullView(page, '/?inc=150000&view=state&state=CO')
-    const valueColumn = 4
+    const valueColumn = 3
     const values = async () => (await rows.locator(`td:nth-child(${valueColumn + 1})`).allInnerTexts()).map(dollars).filter(Boolean)
 
     const header = table.getByRole('columnheader', { name: /Home value/ })
@@ -61,7 +61,7 @@ test.describe('Full table view', () => {
 
     await dialog.getByRole('searchbox', { name: 'Filter by ZIP or city' }).fill('')
     await dialog.getByRole('combobox', { name: 'Filter by tier' }).selectOption('unaffordable')
-    const tiers = await rows.locator('td:nth-child(4)').allInnerTexts()
+    const tiers = await rows.locator('td:nth-child(3)').allInnerTexts()
     expect(tiers.length).toBeGreaterThan(0)
     expect(tiers.every((t) => t.includes('Over budget'))).toBe(true)
 
@@ -78,7 +78,7 @@ test.describe('Full table view', () => {
     const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'CSV' }).click()])
     expect(download.suggestedFilename()).toBe('affordzip-zips.csv')
     const lines = fs.readFileSync((await download.path())!, 'utf8').trimEnd().split('\r\n')
-    expect(lines[0]).toBe('ZIP,City,State,Tier,Home value,Est. monthly payment,Price / income,Rent,Rent % of take-home,Household income,5-year value change %')
+    expect(lines[0]).toBe('ZIP,City,Tier,Home value,Est. monthly payment,Price / income,Rent,Rent % of take-home,Household income,5-year value change %')
     expect(lines).toHaveLength(shown + 1)
     expect(lines.slice(1).every((l) => /denver/i.test(l))).toBe(true)
     expect(lines.join('\n')).not.toContain('150000')

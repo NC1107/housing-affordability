@@ -198,7 +198,7 @@ test.describe('Phone', () => {
     await expect(page.getByTestId('sheet-peek')).toContainText('ZIPs', { timeout: 30000 })
     await handle(page).click()
     await page.getByRole('tab', { name: 'Areas' }).click()
-    await page.getByRole('button', { name: 'Expand view' }).click()
+    await page.getByRole('button', { name: 'Full table' }).click()
     await expect(sheet(page)).toHaveAttribute('data-snap', 'full')
     const table = sheet(page).getByRole('table', { name: /full view/ })
     await expect(table.locator('tbody tr').first()).toBeVisible()

@@ -104,7 +104,7 @@ test.describe('Phone', () => {
     await expect(page.getByTestId('sheet-peek')).toContainText('ZIPs', { timeout: 20000 })
     await page.getByRole('region', { name: 'Results panel' }).getByRole('button', { name: /results panel/i }).click()
     await page.getByRole('tab', { name: 'Areas' }).click()
-    await page.getByRole('button', { name: /Expand view/i }).click()
+    await page.getByRole('button', { name: /Full table/i }).click()
     const table = page.getByRole('table', { name: /full view/ })
     await expect(table).toBeVisible({ timeout: 20000 })
     const price = table.getByRole('columnheader', { name: /Home value/ })

@@ -174,7 +174,7 @@ test.describe('Housing data table', () => {
     await page.goto('/')
     await runIncomeSearch(page)
     await page.getByRole('tab', { name: 'ZIPs' }).click()
-    await expect(page.getByRole('button', { name: 'Expand view' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Full table' })).toBeVisible()
     await expect(page.getByRole('table', { name: /States ranked/ })).toBeVisible()
   })
 
@@ -369,6 +369,6 @@ test.describe('Show/hide unaffordable toggle', () => {
     await page.getByRole('tab', { name: 'ZIPs' }).click()
     await expect(page.getByText('Show over-budget ZIPs')).toBeVisible({ timeout: 20000 })
     await page.getByLabel('Show over-budget ZIPs').uncheck()
-    await expect(page.getByText(/shown, \d+ hidden/)).toBeVisible()
+    await expect(page.getByText(/\d+ hidden/)).toBeVisible()
   })
 })

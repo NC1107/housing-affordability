@@ -20,6 +20,13 @@ const get = (query: string) => new Request(`https://affordzip.com/api/suggest${q
 const deps = (fetchImpl: unknown, extra: Partial<SuggestDeps> = {}): SuggestDeps => ({ fetch: fetchImpl as typeof fetch, ...extra })
 
 describe('cleanStreetQuery', () => {
+  it('retries once when Photon sheds the request as busy', async () => {
+    const fetchImpl = vi.fn().mockResolvedValueOnce(json({}, 503)).mockResolvedValueOnce(json(PHOTON))
+    const res = await handleSuggest(get('?q=K+Street%2C+Washington+DC'), deps(fetchImpl))
+    expect(res.status).toBe(200)
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
+  })
+
   it('accepts a street with no number and tidies whitespace', () => {
     expect(cleanStreetQuery('  K  Street, Washington DC ')).toBe('K Street, Washington DC')
   })

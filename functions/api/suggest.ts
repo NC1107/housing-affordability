@@ -9,6 +9,9 @@ const US_BOUNDS = '-179.2,17.6,-64.5,71.5'
 const FETCH_LIMIT = 10
 const MAX_SUGGESTIONS = 5
 const UPSTREAM_TIMEOUT_MS = 6000
+// Photon's public instance sheds bursts with 503 or 429, and Cloudflare egress IPs are shared, so one short retry recovers most refusals.
+const BUSY_STATUSES = new Set([429, 503])
+const RETRY_DELAY_MS = 400
 const FOUND_TTL_SECONDS = 60 * 60 * 24
 const MISSING_TTL_SECONDS = 60 * 60
 const UNAVAILABLE_MESSAGE = 'Address suggestions are not available right now.'
@@ -94,7 +97,12 @@ export async function handleSuggest(request: Request, deps: SuggestDeps): Promis
 
   let body: unknown
   try {
-    const res = await deps.fetch(upstream, { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS), headers: { Accept: 'application/json', 'User-Agent': CLIENT_NAME } })
+    const ask = () => deps.fetch(upstream, { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS), headers: { Accept: 'application/json', 'User-Agent': CLIENT_NAME } })
+    let res = await ask()
+    if (BUSY_STATUSES.has(res.status)) {
+      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS))
+      res = await ask()
+    }
     if (!res.ok) return reply(502, { error: 'unavailable', message: UNAVAILABLE_MESSAGE })
     body = await res.json()
   } catch (error) {

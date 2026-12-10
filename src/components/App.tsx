@@ -827,6 +827,12 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
 
   const selectedInCompare = selectedZip !== null && compareZips.includes(selectedZip)
 
+  // A ZIP highlighted from an earlier visit to the list would scroll the list away from its top when the tab opens, so a tab change forgets it.
+  const showTab = useCallback((tab: AreaTab) => {
+    setAreaTab(tab)
+    dispatch({ type: 'CLEAR_HIGHLIGHT' })
+  }, [])
+
   const areaProps = {
     title: commuteActive ? 'Commute zone' : (selectedStateName ?? 'United States'),
     verdict,
@@ -864,7 +870,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     rushHour: rushApplied,
     onZipClick: handleZipSelect,
     tab: areaTab,
-    onTab: setAreaTab,
+    onTab: showTab,
     headingRef: areaHeadingRef,
   } as const
 
@@ -909,6 +915,10 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       drive={commuteActive ? driveEstimates(routeTimes?.[selectedZipInfo.zip], rushState.status === 'ready' ? rushState.estimate : null) : null}
       inCompare={selectedInCompare}
       onToggleCompare={() => toggleCompare(selectedZipInfo.zip)}
+      onViewCompare={() => {
+        dispatch({ type: 'CLOSE_ZIP_INFO' })
+        showAreaTab('compare')
+      }}
     />
   )
 
@@ -931,7 +941,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       return
     }
     if (id === 'area' && selectedZip) dispatch({ type: 'CLOSE_ZIP_INFO' })
-    if (id === 'area' || !selectedZip) setAreaTab(id === 'area' ? 'summary' : 'zips')
+    if (id === 'area' || !selectedZip) showTab(id === 'area' ? 'summary' : 'zips')
     if (medium) setDrawerOpen(true)
     requestAnimationFrame(() => areaHeadingRef.current?.focus({ preventScroll: true }))
   }
@@ -1068,7 +1078,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
           <div className="flex shrink-0 items-center justify-end border-b border-gray-200 px-4 py-1">
             <button type="button" onClick={closeDrawer} className="ctl rounded-lg px-3 text-sm font-medium text-blue-700 hover:bg-blue-50">Close</button>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          <div id="area-scroll" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             <div className="p-4 pb-8">{areaContent}</div>
           </div>
         </div>
@@ -1108,13 +1118,22 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
     })
   }, [narrow])
 
+  // The summary is the answer to the setup, so finishing it shows the summary at its top, whichever tab or ZIP card was open before.
+  const landOnSummary = useCallback(() => {
+    dispatch({ type: 'CLOSE_ZIP_INFO' })
+    showAreaTab('summary')
+    requestAnimationFrame(() => {
+      const scroller = document.querySelector<HTMLElement>(narrow ? '[data-testid="sheet-scroll"]' : '#area-scroll')
+      scroller?.scrollTo({ top: 0 })
+      areaHeadingRef.current?.focus({ preventScroll: true })
+    })
+  }, [narrow, showAreaTab])
+
   const handleOnboardingFinish = useCallback(
     async (action: OnboardingAction, result: OnboardingResult) => {
       setOnboardingOpen(false)
       if (action === 'map') {
-        setDrawerOpen(false)
-        if (narrow) setSnap('peek')
-        settleFocus()
+        landOnSummary()
         return
       }
       if (action === 'compare') {
@@ -1139,7 +1158,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
       if (top) handleSearchPick({ zip: top.zip, state: top.state, name: top.name })
       else showAreaTab('zips')
     },
-    [narrow, handleSearchPick, showAreaTab, settleFocus],
+    [narrow, handleSearchPick, showAreaTab, landOnSummary],
   )
 
   const closeOnboarding = useCallback(() => {
@@ -1277,7 +1296,7 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
         {mapNode}
         {mode === 'wide' && (
           <section aria-label="Area" className="flex w-[var(--column-right)] shrink-0 flex-col border-l border-gray-200 bg-white">
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            <div id="area-scroll" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
               <div className="p-4 pb-8">{areaContent}</div>
             </div>
           </section>

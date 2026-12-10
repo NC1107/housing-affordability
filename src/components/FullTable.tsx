@@ -14,6 +14,8 @@ export interface Column<R> {
   csvLabel?: string
   align?: 'left' | 'right'
   sticky?: boolean
+  /** Left out of the table, for columns that carry nothing in the current view. */
+  hidden?: boolean
   /** Sorting by this column ranks values, so rows flagged by `FullTableProps.sinkLast` stay below the others. */
   ranks?: boolean
   sort: (row: R) => CellValue
@@ -217,7 +219,7 @@ export default function FullTable<R>({
             {TIER_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         )}
-        <span className="ml-auto text-xs text-gray-600" aria-live="polite" data-testid="full-table-count">
+        <span className="mr-auto text-xs tabular-nums text-gray-600 sm:ml-auto sm:mr-0" aria-live="polite" data-testid="full-table-count">
           {sorted.length === rows.length
             ? `${formatNumber(rows.length)} ${noun}`
             : `${formatNumber(sorted.length)} of ${formatNumber(rows.length)} ${noun}`}

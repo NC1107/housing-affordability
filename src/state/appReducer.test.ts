@@ -131,3 +131,12 @@ describe('appReducer state outlines and ZIP boundaries', () => {
     expect(appReducer(initialAppState, { type: 'SET_SHOW_UNAFFORDABLE', value: false }).showUnaffordable).toBe(false)
   })
 })
+
+describe('appReducer highlight', () => {
+  it('clearing the highlight keeps the selection and returns the same state when nothing is highlighted', () => {
+    const next = appReducer(drilled, { type: 'CLEAR_HIGHLIGHT' })
+    expect(next.selection.highlightedZip).toBeNull()
+    expect(next.selection.zip).toBe('90001')
+    expect(appReducer(next, { type: 'CLEAR_HIGHLIGHT' })).toBe(next)
+  })
+})

@@ -29,7 +29,7 @@ function TierBadge({ tier, lowConfidence }: { tier: AffordabilityTier; lowConfid
   )
 }
 
-function zipColumns(opts: { tenure: Tenure; showDrive: boolean; rushHour: boolean; showIncome: boolean; showTrend: boolean; compact: boolean }): Column<ZipRow>[] {
+function zipColumns(opts: { tenure: Tenure; showDrive: boolean; rushHour: boolean; showIncome: boolean; showTrend: boolean; showState: boolean; compact: boolean }): Column<ZipRow>[] {
   const columns: Column<ZipRow>[] = [
     { key: 'zip', label: 'ZIP', sticky: true, sort: (r) => r.zip, csv: (r) => r.zip, cell: (r) => (
         <span className="font-mono text-gray-900">
@@ -39,7 +39,7 @@ function zipColumns(opts: { tenure: Tenure; showDrive: boolean; rushHour: boolea
         </span>
       ) },
     { key: 'city', label: 'City', sort: (r) => r.city.toLowerCase() || null, csv: (r) => r.city, cell: (r) => r.city || NONE },
-    { key: 'state', label: 'State', sort: (r) => r.state || null, csv: (r) => r.state, cell: (r) => r.state || NONE },
+    { key: 'state', label: 'State', hidden: !opts.showState, sort: (r) => r.state || null, csv: (r) => r.state, cell: (r) => r.state || NONE },
     {
       key: 'tier',
       label: 'Tier',
@@ -165,8 +165,14 @@ export function ZipFullTable({ entries, tierByZip, affordability, commuteTimes, 
       rushHour,
       showIncome: rows.some((r) => r.medianHouseholdIncome !== null),
       showTrend: rows.some((r) => r.appreciation5yr !== null),
+      showState: new Set(rows.map((r) => r.state)).size > 1,
       compact: narrow,
-    })
+    }).filter((c) => !c.hidden)
+    // A renter reads rent first, so its columns lead the price ones.
+    if (tenure === 'rent' && !narrow) {
+      const lead = ['zip', 'city', 'state', 'tier', 'rent', 'rentPct']
+      return [...lead.flatMap((key) => all.filter((c) => c.key === key)), ...all.filter((c) => !lead.includes(c.key))]
+    }
     // On a phone only the pinned ZIP column and about one more fit, so the price comes right after it and the tier, which wraps, follows.
     if (!narrow) return all
     const first = ['zip', tenure === 'rent' ? 'rent' : 'value', 'tier', 'payment']

@@ -1,8 +1,9 @@
 // The basemap adds many layers and their first draws, each of which blocks the main thread for a long frame on a
 // slow device, while the choropleth already answers the visitor's question. It therefore waits for a quiet stretch
 // after the choropleth has drawn, and comes at once when the visitor shows they are using the map.
-export const BASEMAP_REST_MS = 4000
-export const BASEMAP_DEFER_CAP_MS = 8000
+// The wait stays short because a map without place names or coastlines reads as broken to a visitor.
+export const BASEMAP_REST_MS = 1000
+export const BASEMAP_DEFER_CAP_MS = 2500
 
 const WAKING_EVENTS = ['pointerdown', 'wheel', 'keydown'] as const
 

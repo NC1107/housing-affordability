@@ -1,7 +1,8 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useWorkSuggestions, type WorkSuggestion } from '../hooks/useWorkSuggestions'
 import { findWorkLocation } from '../services/housingData'
 import { classifyWorkInput } from '../services/workInput'
-import { resolvePlaceOption, resolveWorkInput, type PlaceOption, type WorkContext, type WorkResolution } from '../services/workLocation'
+import { resolvePlaceOption, resolveStreetSuggestion, resolveWorkInput, type PlaceOption, type WorkContext, type WorkResolution } from '../services/workLocation'
 import type { WorkLocation } from '../types'
 import { FIELD_CLASS } from './form/fields'
 import InfoTip from './InfoTip'
@@ -34,7 +35,7 @@ interface Resolved {
   typed?: string
 }
 
-const TIP = 'Filters ZIPs by estimated drive time to work. Enter an address, a city or a ZIP code. Cities and ZIP codes are matched in your browser. A street address is sent to AffordZip and the US Census Geocoder only to find its ZIP, and is never put in a link. We do not store or log it, but Cloudflare request logs and its cache can hold it for up to a week, as the privacy page explains. You can also pick a ZIP on the map and choose Use as my work location.'
+const TIP = 'Filters ZIPs by estimated drive time to work. Enter an address, a city or a ZIP code. Cities and ZIP codes are matched in your browser. A street address, including the part you have typed so far, is sent to AffordZip and on to the US Census Geocoder and Photon (OpenStreetMap data) only to find its ZIP, and is never put in a link. We do not store or log it, but Cloudflare request logs and its cache can hold it for up to a week, as the privacy page explains. You can also pick a ZIP on the map and choose Use as my work location.'
 
 const squash = (text: string) => text.replace(/\s+/g, ' ').trim()
 
@@ -58,6 +59,12 @@ export default function WorkLocationField({ id, zip, onCommit, onClear, hint, di
   const succeeded = useRef<string | null>(null)
   const contextRef = useRef(context)
   contextRef.current = context
+  // What is being typed drives the suggestions; null once a choice or a submit has settled the text.
+  const [query, setQuery] = useState<string | null>(null)
+  const [open, setOpen] = useState(false)
+  const [activeLabel, setActiveLabel] = useState<string | null>(null)
+  const suggestions = useWorkSuggestions(query, context)
+  const listId = useId()
   const statusId = useId()
   const errorId = useId()
   const chooseId = useId()
@@ -91,7 +98,7 @@ export default function WorkLocationField({ id, zip, onCommit, onClear, hint, di
     choicesRef.current?.scrollIntoView({ block: 'start' })
   }, [phase])
 
-  async function accept(resolution: WorkResolution, ticket: number) {
+  async function accept(resolution: WorkResolution, ticket: number, typed = text) {
     if (ticket !== latest.current) return
     if (resolution.status === 'cleared') {
       succeeded.current = null
@@ -108,16 +115,17 @@ export default function WorkLocationField({ id, zip, onCommit, onClear, hint, di
       setPhase({ kind: 'choose', query: resolution.query, options: resolution.options })
       return
     }
-    setResolved({ location: resolution.location, matchedAddress: resolution.matchedAddress, notice: resolution.notice, typed: text })
+    setResolved({ location: resolution.location, matchedAddress: resolution.matchedAddress, notice: resolution.notice, typed })
     const rejected = await onCommit(resolution.location.zip)
     if (ticket !== latest.current) return
-    if (!rejected) succeeded.current = squash(text)
+    if (!rejected) succeeded.current = squash(typed)
     setPhase(rejected ? { kind: 'error', message: rejected } : { kind: 'idle' })
   }
 
   /** A blur only submits text that has not been sent; Set and Enter also skip text that is in flight or already answered. */
   async function submit(origin: 'blur' | 'explicit', raw = text) {
     const key = squash(raw)
+    closeSuggestions()
     if (inFlight.current === key) return
     if (origin === 'blur' ? submitted.current === key : succeeded.current === key) return
     submitted.current = key
@@ -129,6 +137,49 @@ export default function WorkLocationField({ id, zip, onCommit, onClear, hint, di
     } finally {
       if (inFlight.current === key) inFlight.current = null
     }
+  }
+
+  function closeSuggestions() {
+    setQuery(null)
+    setOpen(false)
+    setActiveLabel(null)
+  }
+
+  async function pick(suggestion: WorkSuggestion) {
+    closeSuggestions()
+    setText(suggestion.label)
+    submitted.current = squash(suggestion.label)
+    succeeded.current = null
+    const ticket = ++latest.current
+    setPhase({ kind: 'working' })
+    const resolution = suggestion.kind === 'place' ? await resolvePlaceOption(suggestion.place) : await resolveStreetSuggestion(suggestion.street)
+    await accept(resolution, ticket, suggestion.label)
+    inputRef.current?.focus()
+  }
+
+  function onInputKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    const count = suggestions.length
+    const at = suggestions.findIndex((item) => item.label === activeLabel)
+    const move = (to: number) => {
+      e.preventDefault()
+      setOpen(true)
+      setActiveLabel(suggestions[(to + count) % count].label)
+    }
+    if (e.key === 'ArrowDown' && count > 0) return move(at + 1)
+    if (e.key === 'ArrowUp' && count > 0) return move(at < 0 ? count - 1 : at - 1)
+    if (e.key === 'Escape' && showList) {
+      // The panel and the setup dialog close on Escape too; this press only closes the list.
+      e.preventDefault()
+      e.stopPropagation()
+      setOpen(false)
+      setActiveLabel(null)
+      return
+    }
+    if (e.key === 'Tab') return setOpen(false)
+    if (e.key !== 'Enter') return
+    e.preventDefault()
+    if (showList && at >= 0) void pick(suggestions[at])
+    else void submit('explicit')
   }
 
   async function choose(option: PlaceOption) {
@@ -145,18 +196,22 @@ export default function WorkLocationField({ id, zip, onCommit, onClear, hint, di
     succeeded.current = null
     inFlight.current = null
     setText('')
+    closeSuggestions()
     setPhase({ kind: 'idle' })
     setResolved(null)
     onClear()
     inputRef.current?.focus()
   }
 
+  const showList = open && suggestions.length > 0
+  const optionId = (index: number) => `${listId}-option-${index}`
+  const activeIndex = showList ? suggestions.findIndex((item) => item.label === activeLabel) : -1
   const working = phase.kind === 'working'
   const error = phase.kind === 'error' ? phase.message : null
   const typedKind = classifyWorkInput(text).kind
   const showResolved = resolved && phase.kind !== 'choose' && phase.kind !== 'working'
   const answersText = phase.kind === 'idle' && resolved?.typed === text
-  const showMatch = resolved?.matchedAddress && answersText
+  const showMatch = resolved?.matchedAddress && answersText && squash(resolved.matchedAddress) !== squash(text)
   const showNotice = resolved?.notice && answersText
   const statusContent = working || showResolved
   const describedBy = [error ? errorId : null, phase.kind === 'choose' ? chooseId : null, showResolved ? statusId : null].filter(Boolean).join(' ') || undefined
@@ -175,6 +230,11 @@ export default function WorkLocationField({ id, zip, onCommit, onClear, hint, di
             id={id}
             ref={inputRef}
             type="text"
+            role="combobox"
+            aria-expanded={showList}
+            aria-controls={listId}
+            aria-autocomplete="list"
+            aria-activedescendant={activeIndex >= 0 ? optionId(activeIndex) : undefined}
             inputMode="text"
             enterKeyHint="go"
             autoComplete="off"
@@ -184,14 +244,14 @@ export default function WorkLocationField({ id, zip, onCommit, onClear, hint, di
             value={text}
             onChange={(e) => {
               setText(e.target.value)
+              setQuery(e.target.value)
+              setOpen(true)
+              setActiveLabel(null)
               if (phase.kind !== 'idle') setPhase({ kind: 'idle' })
             }}
-            onKeyDown={(e) => {
-              if (e.key !== 'Enter') return
-              e.preventDefault()
-              void submit('explicit')
-            }}
+            onKeyDown={onInputKeyDown}
             onBlur={() => {
+              setOpen(false)
               if (classifyWorkInput(text).kind === 'zip') void submit('blur')
             }}
             placeholder="Address, city or ZIP"
@@ -201,6 +261,29 @@ export default function WorkLocationField({ id, zip, onCommit, onClear, hint, di
             aria-busy={working}
             className={`${FIELD_CLASS} pr-10 disabled:cursor-not-allowed disabled:opacity-50 ${error ? 'border-red-400' : ''}`}
           />
+          <ul
+            id={listId}
+            role="listbox"
+            aria-label="Suggested places"
+            hidden={!showList}
+            className="absolute left-0 right-0 top-full z-50 mt-1 max-h-64 overflow-auto rounded-lg border border-gray-500 bg-white py-1 shadow-lg"
+          >
+            {suggestions.map((item, index) => (
+              <li
+                key={`${item.kind}-${item.label}`}
+                id={optionId(index)}
+                role="option"
+                aria-selected={index === activeIndex}
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  void pick(item)
+                }}
+                className={`flex min-h-9 cursor-pointer items-center px-3 py-1.5 text-sm pointer-coarse:min-h-11 ${index === activeIndex ? 'bg-blue-50 text-blue-900' : 'text-gray-800'}`}
+              >
+                <span className="min-w-0 truncate">{item.label}</span>
+              </li>
+            ))}
+          </ul>
           {text && !disabled && (
             <button
               onClick={clear}
@@ -256,6 +339,9 @@ export default function WorkLocationField({ id, zip, onCommit, onClear, hint, di
           {error}
         </p>
       )}
+      <div aria-live="polite" className="sr-only">
+        {showList ? `${suggestions.length} ${suggestions.length === 1 ? 'suggestion' : 'suggestions'} available. Use the up and down arrow keys to review them.` : ''}
+      </div>
       <p id={statusId} role="status" data-testid="work-location-using" className={statusContent ? 'mt-1 text-xs text-gray-700' : 'sr-only'}>
         {working && 'Finding that location...'}
         {showResolved && (

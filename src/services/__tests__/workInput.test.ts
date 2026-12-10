@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { housingStore } from '../housingData'
 import { buildPlaceIndex, centreMostPoint, classifyWorkInput, isPoBox, looksLikeStreet, matchPlaces, matchTypedPlace, nearestPoint, normalizePlaceName, preferredOrder, suggestPlaces, withoutPoBox } from '../workInput'
-import { clearSuggestCache } from '../geocode'
+import { clearSuggestCache, type StreetSuggestion } from '../geocode'
 import { placeSuggestions, resolvePlaceOption, resolveStreetSuggestion, resolveWorkInput } from '../workLocation'
 
 describe('classifyWorkInput', () => {
@@ -391,8 +391,8 @@ describe('resolving typed work locations against the shipped data', () => {
     expect(await resolveWorkInput('1 Main St, Denver')).toMatchObject({ status: 'resolved', notice: undefined })
   })
 
-  const K_STREET = { label: 'K Street Northwest, Washington, DC', lat: 38.9025, lon: -77.0425, zip: null, kind: 'street' }
-  const WHITE_HOUSE = { label: '1600 Pennsylvania Avenue Northwest, Washington, DC 20500', lat: 38.8976, lon: -77.0365, zip: '20500', kind: 'address' }
+  const K_STREET: StreetSuggestion = { label: 'K Street Northwest, Washington, DC', lat: 38.9025, lon: -77.0425, zip: null, kind: 'street' }
+  const WHITE_HOUSE: StreetSuggestion = { label: '1600 Pennsylvania Avenue Northwest, Washington, DC 20500', lat: 38.8976, lon: -77.0365, zip: '20500', kind: 'address' }
 
   it('finds a street with no number through the street search and never asks the Census', async () => {
     suggest.mockResolvedValue(new Response(JSON.stringify({ suggestions: [K_STREET] })))

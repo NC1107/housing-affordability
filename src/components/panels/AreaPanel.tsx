@@ -5,6 +5,8 @@ import { describeDti } from '../../services/defaults'
 import type { LocalCosts } from '../../services/localCosts'
 import { calculateComfortablePrice, getEffectiveMaxPrice } from '../../services/mortgage'
 import { compareRentVsBuy } from '../../services/rentVsBuy'
+import { estimateBreakEven } from '../../services/breakEven'
+import BreakEvenLine from '../BreakEvenLine'
 import type { TierCounts } from '../../services/tiers'
 import type { Verdict } from '../../services/verdict'
 import { formatBounded, formatCurrency, formatNumber } from '../../utils/format'
@@ -123,6 +125,17 @@ function SummaryBlock(props: AreaPanelProps) {
       ? compareRentVsBuy(comfortablePrice, affordability, local, stats?.medianRent ?? null)
       : null
 
+  const breakEven =
+    comfortablePrice !== null && comfortablePrice > 0
+      ? estimateBreakEven({
+          price: comfortablePrice,
+          inputs: affordability,
+          local,
+          monthlyRent: stats?.medianRent ?? null,
+          appreciation5yrPct: stats?.appreciation?.median ?? null,
+        })
+      : null
+
   if (!hasIncome || !budget) {
     return <p className="text-sm text-gray-700">Enter your annual income in the You column and this area fills in with what you can afford.</p>
   }
@@ -147,14 +160,15 @@ function SummaryBlock(props: AreaPanelProps) {
         )}
       </div>
       {counts && <TierBar counts={counts} />}
-      {rentVsBuy && (
+      {(rentVsBuy || breakEven) && (
         <section aria-labelledby="summary-rvb" data-testid="summary-rent-vs-buy" className="border-t border-gray-100 pt-3 text-sm text-gray-800">
           <h3 id="summary-rvb" className="mb-1 flex items-center gap-1 font-semibold text-gray-900">
             Rent vs buy <InfoTip term="rent-vs-buy" />
           </h3>
-          <p>Buying at the comfortable price costs {formatCurrency(rentVsBuy.buy.total)}/mo.</p>
-          {rentVsBuy.vsCurrentRent && <p className="font-medium">{comparisonText('your current rent', rentVsBuy.vsCurrentRent)}</p>}
-          {rentVsBuy.vsZipRent && <p className="font-medium">{comparisonText('the area median rent', rentVsBuy.vsZipRent)}</p>}
+          {rentVsBuy && <p>Buying at the comfortable price costs {formatCurrency(rentVsBuy.buy.total)}/mo.</p>}
+          {rentVsBuy?.vsCurrentRent && <p className="font-medium">{comparisonText('your current rent', rentVsBuy.vsCurrentRent)}</p>}
+          {rentVsBuy?.vsZipRent && <p className="font-medium">{comparisonText('the area median rent', rentVsBuy.vsZipRent)}</p>}
+          {breakEven && <div className="font-medium"><BreakEvenLine result={breakEven} testId="summary-break-even" /></div>}
         </section>
       )}
       <CollapsibleSection title="Budget details" defaultExpanded={false}>

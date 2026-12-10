@@ -70,6 +70,9 @@ for (const theme of THEMES) {
       await expect(page.getByTestId('zip-detail')).toContainText('80202', { timeout: 20000 })
       await settle(page)
       await expectNoViolations(page, 'ZIP detail')
+      await page.getByTestId('break-even').getByRole('button', { name: 'About the break-even estimate' }).click()
+      await expect(page.getByRole('tooltip')).toContainText('Assumptions')
+      await expectNoViolations(page, 'ZIP detail with the break-even tip open')
     })
 
     test('full table dialog', async ({ page }) => {

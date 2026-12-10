@@ -36,7 +36,7 @@ Move an item to "Done" with the date and commit when it ships.
 
 ## Earlier open follow-ups
 
-- [ ] Total blocking time: about 1 s of MapLibre work on state links.
+- [x] Total blocking time: about 1 s of MapLibre work on state links (2026-12-10: basemap held back until rest, no camera flight under the static map, nationwide tiers only for the nation view; lab TBT on a Colorado link about 1.35 s to about 0.3 s; Texas about 1.6 s to about 0.5 s, floor is the first WebGL frame).
 - [ ] Rent-vs-buy break-even.
 - [ ] Married-filing-jointly metro tables.
 - [ ] Nick to check Realtor.com link-out URLs.

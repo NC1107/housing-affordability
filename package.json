@@ -8,6 +8,7 @@
     "build": "astro check && astro build",
     "preview": "astro preview",
     "fetch-data": "tsx scripts/fetch-housing-data.ts",
+    "fetch-rate": "tsx scripts/fetch-mortgage-rate.ts",
     "build-metros": "tsx scripts/fetch-housing-data.ts --metros-only",
     "build-zcta": "tsx scripts/build-zcta.ts",
     "build-rush-hour": "tsx scripts/build-rush-hour.ts",

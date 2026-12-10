@@ -36,6 +36,8 @@ import { describeCommuteLookup, loadCommuteMeta, lookupCommuteTimes, MAX_COMMUTE
 import { driveEstimates, estimatedTimes, lookupRushHour, maxDriveMinutes } from '../services/rushHour'
 import { useRushHourEstimate } from '../hooks/useRushHourEstimate'
 import { DEFAULT_AFFORDABILITY } from '../services/defaults'
+import { BUNDLED_MORTGAGE_RATE, marketRateFor } from '../services/mortgageRate'
+import { useMortgageRate } from '../hooks/useMortgageRate'
 import { getHousingBudget } from '../services/budget'
 import { getEffectiveMaxPrice } from '../services/mortgage'
 import { loadStateOutlines } from '../services/stateOutlines'
@@ -146,8 +148,12 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   const { national, tiers, search: searchIndex, shards, failed } = housing
 
   const nonce = useRef(0)
-  const [initialShare] = useState(() => decodeShareState(startingInputs(), DEFAULT_AFFORDABILITY))
-  const [userInputs, setUserInputs] = useState<AffordabilityInputs>(() => applyShareState(DEFAULT_AFFORDABILITY, initialShare))
+  const [startingDefaults] = useState(() => ({ ...DEFAULT_AFFORDABILITY, interestRate: marketRateFor(BUNDLED_MORTGAGE_RATE, DEFAULT_AFFORDABILITY.loanTermYears) }))
+  const [initialShare] = useState(() => decodeShareState(startingInputs(), startingDefaults))
+  const [userInputs, setUserInputs] = useState<AffordabilityInputs>(() => applyShareState(startingDefaults, initialShare))
+  // The rate follows the weekly survey until the visitor sets one, or arrives with one in a link or this tab's stored inputs.
+  const rateFollowsMarket = useRef(!new URLSearchParams(startingInputs()).has('rate'))
+  const marketRate = useMortgageRate()
   const [currentZip, setCurrentZip] = useState<string | null>(initialShare.currentZip)
   const [commuteAvailable, setCommuteAvailable] = useState(false)
   const [tableOpen, setTableOpen] = useState(false)
@@ -171,7 +177,15 @@ function AppContent({ onboarding = defaultOnboardingSlot }: AppProps) {
   const docked = useSideDockedSheet() && narrow
   const resultsButtonRef = useRef<HTMLButtonElement>(null)
 
-  const changeInputs = useCallback((patch: Partial<AffordabilityInputs>) => setUserInputs((prev) => ({ ...prev, ...patch })), [])
+  const changeInputs = useCallback((patch: Partial<AffordabilityInputs>) => {
+    if ('interestRate' in patch) rateFollowsMarket.current = false
+    setUserInputs((prev) => ({ ...prev, ...patch }))
+  }, [])
+  useEffect(() => {
+    if (!rateFollowsMarket.current) return
+    const interestRate = marketRateFor(marketRate, userInputs.loanTermYears)
+    setUserInputs((prev) => (prev.interestRate === interestRate ? prev : { ...prev, interestRate }))
+  }, [marketRate, userInputs.loanTermYears])
 
   const hasIncome = userInputs.annualIncome !== null && userInputs.annualIncome > 0
   const workLocation = work.location

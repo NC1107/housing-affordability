@@ -4,7 +4,7 @@ import { financePurchase } from '../../services/mortgage'
 import { formatCurrency } from '../../utils/format'
 import InfoTip from '../InfoTip'
 import DownPaymentField from './DownPaymentField'
-import { NumberField } from './fields'
+import MortgageRateField from './MortgageRateField'
 
 interface LoanFieldsProps {
   inputs: AffordabilityInputs
@@ -46,16 +46,7 @@ export default function LoanFields({ inputs, referencePrice, onChange }: LoanFie
         <DownPaymentSummary inputs={inputs} referencePrice={referencePrice} />
       </div>
 
-      <NumberField
-        label="Mortgage interest rate"
-        value={inputs.interestRate}
-        onCommit={(interestRate) => onChange({ interestRate })}
-        min={0}
-        max={15}
-        step={0.1}
-        fallback={0}
-        suffix="%"
-      />
+      <MortgageRateField rate={inputs.interestRate} termYears={inputs.loanTermYears} onChange={(interestRate) => onChange({ interestRate })} />
 
       <div>
         <span id={termId} className="mb-1 block text-xs font-medium text-gray-700">Loan term</span>

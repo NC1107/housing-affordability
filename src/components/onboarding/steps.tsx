@@ -13,7 +13,8 @@ import { stateName } from '../../utils/stateNames'
 import InfoTip from '../InfoTip'
 import WorkLocationField from '../WorkLocationField'
 import DownPaymentField from '../form/DownPaymentField'
-import { AffixInput, FIELD_CLASS, MoneyField, NumberField, formatGrouped } from '../form/fields'
+import MortgageRateField from '../form/MortgageRateField'
+import { AffixInput, FIELD_CLASS, MoneyField, formatGrouped } from '../form/fields'
 import { parseIncome } from '../../utils/parseMoney'
 import TierBar from './TierBar'
 
@@ -146,7 +147,7 @@ export function HousingStep({ inputs, onPatch }: HousingStepProps) {
       {buying && (
         <>
           <DownPaymentField inputs={inputs} onChange={onPatch} />
-          <NumberField label="Mortgage interest rate" value={inputs.interestRate} onCommit={(interestRate) => onPatch({ interestRate })} min={0} max={15} step={0.1} fallback={inputs.interestRate} suffix="%" />
+          <MortgageRateField rate={inputs.interestRate} termYears={inputs.loanTermYears} onChange={(interestRate) => onPatch({ interestRate })} />
         </>
       )}
       <fieldset className="grid gap-4 rounded-lg border border-gray-200 p-3">

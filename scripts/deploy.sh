@@ -20,6 +20,9 @@ if ! $dry_run && ! npm run smoke -- --dir public; then
   exit 1
 fi
 
+# The form falls back to this figure when the live endpoint is down; a failed download keeps the previous one.
+npm run fetch-rate || echo "Mortgage rate refresh failed; shipping the previous figure" >&2
+
 npm run build
 
 # Wrangler's auto-setup rewrites an Astro project for Workers when it runs inside one, so upload from a bare copy.

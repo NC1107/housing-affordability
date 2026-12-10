@@ -39,7 +39,7 @@ interface NumberFieldProps {
   integer?: boolean
   prefix?: string
   suffix?: string
-  hint?: string
+  hint?: ReactNode
   compact?: boolean
   /** An InfoTip shown beside the label. */
   info?: ReactNode

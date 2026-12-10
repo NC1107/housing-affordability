@@ -100,7 +100,6 @@ export default function ZipList({ entries, tierByZip, hasIncome, tenure, onZipCl
     })
   }, [entries, sortKey, ranksByValue, commuteTimes, pinnedZip])
 
-  const hasThin = useMemo(() => entries.some((e) => isLowConfidence(e.quality)), [entries])
   const highlightedIndex = highlightedZip ? sorted.findIndex((e) => e.zip === highlightedZip) : -1
   const visibleCount = Math.max(limit, highlightedIndex + 1)
 
@@ -122,9 +121,6 @@ export default function ZipList({ entries, tierByZip, hasIncome, tenure, onZipCl
           <option value="zip">ZIP code</option>
         </select>
       </div>
-      {ranksByValue && hasThin && (
-        <p className="mb-2 text-xs text-gray-700" data-testid="sort-thin-note">ZIPs with low confidence list last, flagged.</p>
-      )}
       <ul aria-label="ZIP codes" className="divide-y divide-gray-100 rounded-xl border border-gray-200">
         {sorted.slice(0, visibleCount).map((entry) => (
           <Row

@@ -26,6 +26,8 @@ interface ZipDetailProps {
   drive: DriveEstimates | null
   inCompare: boolean
   onToggleCompare: () => void
+  /** Opens the Compare tab; offered once this ZIP is in the comparison. */
+  onViewCompare?: () => void
 }
 
 export function comparisonText(label: string, comparison: RentComparison): string {
@@ -125,7 +127,7 @@ function RentVsBuyBlock({ entry, inputs }: { entry: HousingDataEntry; inputs: Af
   )
 }
 
-export default function ZipDetail({ entry, affordability, hasIncome, backLabel, onBack, onSetWorkZip, isWorkZip, drive, inCompare, onToggleCompare }: ZipDetailProps) {
+export default function ZipDetail({ entry, affordability, hasIncome, backLabel, onBack, onSetWorkZip, isWorkZip, drive, inCompare, onToggleCompare, onViewCompare }: ZipDetailProps) {
   const headingRef = useRef<HTMLHeadingElement>(null)
 
   useEffect(() => {
@@ -200,6 +202,11 @@ export default function ZipDetail({ entry, affordability, hasIncome, backLabel, 
         <button type="button" aria-pressed={inCompare} onClick={onToggleCompare} className="ctl rounded-lg border border-gray-300 bg-white px-3 py-1 text-center text-sm font-medium leading-tight text-blue-700 hover:bg-gray-50">
           {inCompare ? 'Remove from compare' : 'Add to compare'}
         </button>
+        {inCompare && onViewCompare && (
+          <button type="button" onClick={onViewCompare} className="ctl col-span-2 rounded-lg px-3 text-center text-sm font-medium text-blue-700 hover:bg-blue-50">
+            See it in Compare
+          </button>
+        )}
       </div>
 
       <div className="space-y-1.5">

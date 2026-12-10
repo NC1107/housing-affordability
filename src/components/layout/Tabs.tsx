@@ -3,6 +3,8 @@ import { useRef, type KeyboardEvent, type ReactNode } from 'react'
 export interface TabDef<T extends string> {
   id: T
   label: string
+  /** A count shown beside the label, so a tab with content in it is noticed. */
+  badge?: number
 }
 
 export const tabId = (prefix: string, id: string) => `${prefix}-tab-${id}`
@@ -59,6 +61,7 @@ export function TabList<T extends string>({ tabs, selected, onSelect, label, idP
               ${active ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-600 hover:text-gray-900'}`}
           >
             {tab.label}
+            {tab.badge ? <span className="ml-1.5 rounded-full bg-blue-100 px-1.5 py-0.5 text-xs font-semibold tabular-nums text-blue-800"><span className="sr-only"> (</span>{tab.badge}<span className="sr-only"> added)</span></span> : null}
           </button>
         )
       })}

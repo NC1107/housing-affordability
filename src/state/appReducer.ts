@@ -31,6 +31,7 @@ export type AppAction =
   | { type: 'SELECT_ZIP'; lat: number; lon: number; zip: string; nonce: number }
   | { type: 'CLICK_ZIP_MARKER'; zip: string }
   | { type: 'CLOSE_ZIP_INFO' }
+  | { type: 'CLEAR_HIGHLIGHT' }
   | { type: 'SET_WORK_LOCATION'; location: WorkLocation }
   | { type: 'CLEAR_WORK_LOCATION' }
   | { type: 'COMMUTE_LOADED'; zip: string; lookup: CommuteLookup; nonce: number }
@@ -96,6 +97,9 @@ export function appReducer(state: AppState, action: AppAction): AppState {
 
     case 'CLOSE_ZIP_INFO':
       return { ...state, selection: { ...state.selection, zip: null } }
+
+    case 'CLEAR_HIGHLIGHT':
+      return state.selection.highlightedZip === null ? state : { ...state, selection: { ...state.selection, highlightedZip: null } }
 
     case 'SET_WORK_LOCATION':
       return {

@@ -50,6 +50,14 @@ for (const theme of THEMES) {
       await expectNoViolations(page, 'state compare')
     })
 
+    test('compare with five ZIPs and a tab badge', async ({ page }) => {
+      await page.goto('/?inc=150000&view=state&state=CO&cur=80203&rent=1800&cmp=80202,80301,81063,80905')
+      await settle(page)
+      await page.getByRole('tab', { name: /^Compare/ }).click()
+      await expect(page.getByTestId('compare-table').locator('tbody tr')).toHaveCount(5)
+      await expectNoViolations(page, 'populated compare')
+    })
+
     test('state view with the legend open', async ({ page }) => {
       await page.goto('/?inc=150000&view=state&state=CO')
       await settle(page)
@@ -68,7 +76,7 @@ for (const theme of THEMES) {
       await page.goto('/?inc=150000&view=state&state=CO')
       await expect(page.getByRole('heading', { name: 'Colorado', level: 2 })).toBeVisible({ timeout: 20000 })
       await page.getByRole('tab', { name: 'ZIPs' }).click()
-      await page.getByRole('button', { name: 'Expand view' }).click()
+      await page.getByRole('button', { name: 'Full table' }).click()
       await expect(page.getByRole('dialog').locator('tbody tr').first()).toBeVisible()
       await expectNoViolations(page, 'full table')
     })

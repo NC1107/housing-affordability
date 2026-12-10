@@ -60,12 +60,12 @@ export async function openFullTable(page: Page) {
     await expect(page.getByTestId('sheet-peek')).toContainText('ZIPs', { timeout: 30000 })
     await sheet.getByRole('button', { name: /results panel|income field/i }).click()
     await page.getByRole('tab', { name: 'Areas' }).click()
-    await page.getByRole('button', { name: 'Expand view' }).click({ timeout: 30000 })
+    await page.getByRole('button', { name: 'Full table' }).click({ timeout: 30000 })
     await expect(sheet).toHaveAttribute('data-snap', 'full')
     return sheet
   }
   await page.getByRole('tab', { name: 'ZIPs' }).click()
-  await page.getByRole('button', { name: 'Expand view' }).click({ timeout: 30000 })
+  await page.getByRole('button', { name: 'Full table' }).click({ timeout: 30000 })
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
   return dialog

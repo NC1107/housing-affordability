@@ -18,7 +18,6 @@ import TierBadge, { TIER_WORD } from '../TierBadge'
 import { TabList, TabPanel, type TabDef } from '../layout/Tabs'
 import BudgetDetails from './BudgetDetails'
 import { comparisonText } from './ZipDetail'
-import { formatDrive } from '../../services/rushHour'
 
 export type AreaTab = 'summary' | 'zips' | 'compare'
 
@@ -71,12 +70,12 @@ export interface AreaPanelProps {
 
 function Tile({ label, value, info, sub }: { label: string; value: string; info?: ReactNode; sub?: string }) {
   return (
-    <div className="min-w-0 rounded-xl border border-gray-200 bg-gray-50 p-3">
+    <div className="min-w-0">
       <div className="flex min-h-6 items-center gap-1 text-xs leading-snug text-gray-700">
         <span className="min-w-0">{label}</span>
         {info}
       </div>
-      <div className="text-lg font-semibold text-gray-900">{value}</div>
+      <div className="text-base font-semibold tabular-nums text-gray-900">{value}</div>
       {sub && <div className="text-xs text-gray-700">{sub}</div>}
     </div>
   )
@@ -109,7 +108,7 @@ function ThinNote({ counts }: { counts: TierCounts }) {
   const fitting = counts.thinFit > 0 ? `, ${formatNumber(counts.thinFit)} of which would fit` : ''
   return (
     <p className="text-xs text-gray-700" data-testid="thin-data-note">
-      Plus {formatNumber(counts.thin)} {counts.thin === 1 ? 'ZIP' : 'ZIPs'} with thin data{fitting}. They are not counted above and keep a low confidence flag in the list.
+      Plus {formatNumber(counts.thin)} {counts.thin === 1 ? 'ZIP' : 'ZIPs'} with thin data{fitting}, flagged in the list.
     </p>
   )
 }
@@ -129,7 +128,7 @@ function SummaryBlock(props: AreaPanelProps) {
   }
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-3 border-t border-gray-100 pt-3">
         {isRent ? (
           <>
             <Tile label="Comfortable rent" value={`${formatCurrency(budget.comfortableMonthly)}/mo`} sub={`${affordability.comfortPct}% of take-home pay`} info={<InfoTip term="comfortable-price" />} />
@@ -149,7 +148,7 @@ function SummaryBlock(props: AreaPanelProps) {
       </div>
       {counts && <TierBar counts={counts} />}
       {rentVsBuy && (
-        <section aria-labelledby="summary-rvb" data-testid="summary-rent-vs-buy" className="rounded-xl border border-gray-200 p-3 text-sm text-gray-800">
+        <section aria-labelledby="summary-rvb" data-testid="summary-rent-vs-buy" className="border-t border-gray-100 pt-3 text-sm text-gray-800">
           <h3 id="summary-rvb" className="mb-1 flex items-center gap-1 font-semibold text-gray-900">
             Rent vs buy <InfoTip term="rent-vs-buy" />
           </h3>
@@ -168,7 +167,7 @@ function SummaryBlock(props: AreaPanelProps) {
 function SummaryTab(props: AreaPanelProps) {
   return (
     <div className="space-y-4">
-      {!props.stacked && <p className="text-base font-semibold leading-snug text-gray-900" data-testid="verdict">{props.verdict.headline}</p>}
+      {!props.stacked && <p className="text-xl font-semibold leading-snug tracking-tight text-gray-900" data-testid="verdict">{props.verdict.headline}</p>}
       {props.boundaryStatus && <p className="text-xs italic text-gray-700">{props.boundaryStatus}</p>}
       <SummaryBlock {...props} />
       <CollapsibleSection title="Area details" defaultExpanded={false} badge={props.counts ? formatNumber(props.counts.withData) : props.stats ? formatNumber(props.stats.zipCount) : undefined}>
@@ -189,36 +188,52 @@ function ListTab(props: AreaPanelProps) {
       ? `${formatNumber(counts.withData)} have ${props.affordability.tenure === 'rent' ? 'rent' : 'home value'} data; the other ${formatNumber(counts.total - counts.withData)} have no tier.`
       : null
   const pinnedExtra = listing.kind === 'zips' && listing.pinnedZip !== null && listing.entries.length > listing.count
+  const heading = listing.kind === 'zips' ? `${formatNumber(count)} ${count === 1 ? 'result' : 'results'}` : `${formatNumber(count)} ${listingNoun(listing)}`
   return (
     <div className="space-y-3">
-      {showUnaffordableToggle && (
-        <div className="flex items-center justify-between gap-2 text-sm">
-          <label className="flex min-h-6 cursor-pointer items-center gap-2 pointer-coarse:min-h-11">
-            <input type="checkbox" checked={showUnaffordable} onChange={(e) => onShowUnaffordable(e.target.checked)} className="size-4 accent-blue-600" />
-            <span className="text-gray-900">Show over-budget ZIPs</span>
-          </label>
-          <span className="text-xs text-gray-700">
-            {showUnaffordable ? `All ${formatNumber(total)} ZIPs shown` : `${formatNumber(shown)} shown, ${formatNumber(total - shown)} hidden`}
-          </span>
-        </div>
-      )}
       {count > 0 ? (
         <>
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-gray-900">{formatNumber(count)} {listingNoun(listing)}</h3>
-            <button type="button" onClick={props.onExpand} className="touch-target inline-flex items-center gap-1 rounded-lg px-1.5 text-sm font-medium text-blue-700 hover:bg-blue-50">
-              <svg className="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="flex items-center gap-1 text-sm font-semibold tabular-nums text-gray-900">
+              {heading}
+              {listing.kind === 'zips' && (
+                <InfoTip label="About this list">
+                  <span className="block space-y-1">
+                    {withDataNote && <span className="block" data-testid="zip-data-note">{withDataNote}</span>}
+                    {pinnedExtra && <span className="block">Your current ZIP is listed first for comparison and is not in the count.</span>}
+                    <span className="block">ZIPs with low confidence list last when sorted by price, and are flagged.</span>
+                  </span>
+                </InfoTip>
+              )}
+            </h3>
+            <button type="button" onClick={props.onExpand} className="touch-target inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-sm font-medium text-on-accent hover:bg-accent-hover active:bg-accent-active">
+              <svg className="size-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 5h18M3 12h18M3 19h18M9 5v14" />
               </svg>
-              Expand view
+              Full table
             </button>
           </div>
-          {withDataNote && <p className="text-xs text-gray-700" data-testid="zip-data-note">{withDataNote}</p>}
-          {pinnedExtra && <p className="text-xs text-gray-700">Your current ZIP is listed first for comparison and is not in the count.</p>}
+          {showUnaffordableToggle && (
+            <div className="flex items-center justify-between gap-2 text-sm">
+              <label className="flex min-h-6 cursor-pointer items-center gap-2 pointer-coarse:min-h-11">
+                <input type="checkbox" checked={showUnaffordable} onChange={(e) => onShowUnaffordable(e.target.checked)} className="size-4 accent-blue-600" />
+                <span className="text-gray-900">Show over-budget ZIPs</span>
+              </label>
+              {!showUnaffordable && <span className="text-xs tabular-nums text-gray-700">{formatNumber(total - shown)} hidden</span>}
+            </div>
+          )}
           <ResultsTable listing={listing} />
         </>
       ) : (
-        <p className="text-sm text-gray-700">No ZIPs to list for this area yet.</p>
+        <>
+          {showUnaffordableToggle && (
+            <label className="flex min-h-6 cursor-pointer items-center gap-2 text-sm pointer-coarse:min-h-11">
+              <input type="checkbox" checked={showUnaffordable} onChange={(e) => onShowUnaffordable(e.target.checked)} className="size-4 accent-blue-600" />
+              <span className="text-gray-900">Show over-budget ZIPs</span>
+            </label>
+          )}
+          <p className="text-sm text-gray-700">No ZIPs to list for this area yet.</p>
+        </>
       )}
     </div>
   )
@@ -231,7 +246,7 @@ interface CompareCell {
   best?: boolean
 }
 
-const signed = (diff: number, unit = '') => (diff === 0 ? 'same' : `${diff > 0 ? '+' : '-'}${formatCurrency(Math.abs(diff))}${unit}`)
+const signed = (diff: number) => (diff === 0 ? 'same' : `${diff > 0 ? '+' : '-'}${formatCurrency(Math.abs(diff))}`)
 
 function CompareTab(props: AreaPanelProps) {
   const { compareEntries, affordability, hasIncome, tierByZip, currentZip, commuteTimes, rushHour } = props
@@ -261,13 +276,14 @@ function CompareTab(props: AreaPanelProps) {
   const lowestRent = Math.min(...compareEntries.map((entry) => entry.medianRent).filter((value): value is number => value !== null))
   const lowestValue = Math.min(...compareEntries.map((entry) => entry.medianHomeValue).filter((value): value is number => value !== null))
   const several = compareEntries.length > 1
-  const delta = (value: number | null, base: number | null, unit = ''): string | undefined =>
-    reference && value !== null && base !== null ? signed(value - base, unit) : undefined
+  const delta = (value: number | null, base: number | null): string | undefined =>
+    reference && value !== null && base !== null ? signed(value - base) : undefined
 
-  const rows: { label: string; cells: CompareCell[] }[] = [
-    ...(hasIncome ? [{ label: 'Tier', cells: compareEntries.map((entry) => ({ text: TIER_WORD[tierByZip.get(entry.zip) ?? 'unknown'] })) }] : []),
+  const driveText = (minutes: number | undefined) => (minutes === undefined ? 'No data' : minutes === 0 ? 'Work' : `${minutes} min`)
+  const columns: { label: string; title: string; cells: CompareCell[] }[] = [
     {
       label: 'Home value',
+      title: 'Median home value',
       cells: compareEntries.map((entry) => ({
         text: formatBounded(entry.medianHomeValue, isTopCoded(entry.quality, 'value'), 'No data'),
         delta: entry === reference ? undefined : delta(entry.medianHomeValue, reference?.medianHomeValue ?? null),
@@ -275,21 +291,23 @@ function CompareTab(props: AreaPanelProps) {
       })),
     },
     {
-      label: 'Median rent',
+      label: 'Rent/mo',
+      title: 'Median rent per month',
       cells: compareEntries.map((entry) => ({
-        text: entry.medianRent === null ? 'No data' : `${formatBounded(entry.medianRent, isTopCoded(entry.quality, 'rent'))}/mo`,
-        delta: entry === reference ? undefined : delta(entry.medianRent, reference?.medianRent ?? null, '/mo'),
+        text: entry.medianRent === null ? 'No data' : formatBounded(entry.medianRent, isTopCoded(entry.quality, 'rent')),
+        delta: entry === reference ? undefined : delta(entry.medianRent, reference?.medianRent ?? null),
         best: several && entry.medianRent === lowestRent,
       })),
     },
     ...(hasIncome
       ? [{
-          label: 'Monthly to buy',
+          label: 'Buy/mo',
+          title: 'Monthly cost to buy the median home',
           cells: compareEntries.map((entry) => {
             const value = monthly.get(entry.zip) ?? null
             return {
-              text: value === null ? 'No data' : `${formatCurrency(value)}/mo`,
-              delta: entry === reference ? undefined : delta(value, referenceMonthly, '/mo'),
+              text: value === null ? 'No data' : formatCurrency(value),
+              delta: entry === reference ? undefined : delta(value, referenceMonthly),
               best: several && value !== null && value === lowestMonthly,
             }
           }),
@@ -298,19 +316,18 @@ function CompareTab(props: AreaPanelProps) {
     ...(hasIncome && rentNow !== null
       ? [{
           label: 'Vs your rent',
+          title: 'Monthly cost to buy against your current rent',
           cells: compareEntries.map((entry) => {
             const value = monthly.get(entry.zip) ?? null
-            return { text: value === null ? 'No data' : signed(value - rentNow, '/mo') }
+            return { text: value === null ? 'No data' : signed(value - rentNow) }
           }),
         }]
       : []),
     ...(commuteTimes
       ? [{
-          label: rushHour ? 'Drive to work at rush hour' : 'Drive to work off-peak',
-          cells: compareEntries.map((entry) => {
-            const minutes = commuteTimes[entry.zip]
-            return { text: minutes === undefined ? 'No data' : formatDrive(minutes) }
-          }),
+          label: rushHour ? 'Rush drive' : 'Off-peak drive',
+          title: rushHour ? 'Drive to work at rush hour' : 'Drive to work off-peak',
+          cells: compareEntries.map((entry) => ({ text: driveText(commuteTimes[entry.zip]) })),
         }]
       : []),
   ]
@@ -318,46 +335,50 @@ function CompareTab(props: AreaPanelProps) {
   return (
     <div className="space-y-2">
       {addCurrent}
-      <div className="overflow-x-auto rounded-xl border border-gray-200">
-        <table className="w-full border-collapse text-xs">
-          <caption className="sr-only">Compared ZIPs. The lowest figure in each row is marked.</caption>
+      <div className="rounded-xl border border-gray-200">
+        <table className="w-full table-fixed border-collapse text-xs" data-testid="compare-table">
+          <caption className="sr-only">Compared ZIPs. The lowest figure in each column is marked.</caption>
           <thead>
-            <tr className="border-b border-gray-200 align-top">
-              <th scope="col" className="sticky left-0 bg-white p-2 text-left font-normal text-gray-700"><span className="sr-only">Measure</span></th>
-              {compareEntries.map((entry) => {
-                const isCurrent = entry.zip === currentZip
-                return (
-                  <th key={entry.zip} scope="col" className="min-w-24 p-2 text-left font-normal">
-                    <div className="flex items-start justify-between gap-1">
+            <tr className="border-b border-gray-200 align-bottom">
+              <th scope="col" className="w-24 p-1.5 pl-2 text-left font-normal text-gray-700">ZIP</th>
+              {columns.map((column) => (
+                <th key={column.label} scope="col" title={column.title} className="p-1.5 text-right font-normal leading-tight text-gray-700">{column.label}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {compareEntries.map((entry, index) => {
+              const isCurrent = entry.zip === currentZip
+              return (
+                <tr key={entry.zip} className="border-b border-gray-100 align-top last:border-0">
+                  <th scope="row" className="p-1.5 pl-2 text-left font-normal">
+                    <div className="flex items-start justify-between gap-0.5">
                       <button type="button" onClick={() => props.onZipClick(entry.lat, entry.lon, entry.zip)} className="min-w-0 rounded text-left">
                         <span className="block font-mono text-sm font-semibold text-gray-900">{entry.zip}</span>
                         <span className="block truncate text-gray-700">{entry.name}</span>
                         {isCurrent && <span className="mt-0.5 inline-block rounded bg-blue-100 px-1.5 py-0.5 text-xs font-medium text-blue-800">Your ZIP</span>}
+                        {hasIncome && <span className="block truncate text-gray-700">{TIER_WORD[tierByZip.get(entry.zip) ?? 'unknown']}</span>}
                       </button>
                       {!isCurrent && (
-                        <button type="button" onClick={() => props.onCompareRemove(entry.zip)} aria-label={`Remove ${entry.zip} from compare`} className="touch-target -mr-1.5 -mt-1.5 inline-grid shrink-0 place-items-center rounded-lg text-gray-700 hover:bg-gray-100">
+                        <button type="button" onClick={() => props.onCompareRemove(entry.zip)} aria-label={`Remove ${entry.zip} from compare`} className="touch-target -mr-1 -mt-1 inline-grid shrink-0 place-items-center rounded-lg text-gray-700 hover:bg-gray-100">
                           <svg className="size-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>
                         </button>
                       )}
                     </div>
                   </th>
-                )
-              })}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.label} className="border-b border-gray-100 last:border-0">
-                <th scope="row" className="sticky left-0 bg-white p-2 text-left font-normal text-gray-700">{row.label}</th>
-                {row.cells.map((cell, index) => (
-                  <td key={compareEntries[index].zip} className={`p-2 tabular-nums ${cell.best ? 'bg-green-50 font-semibold text-green-800' : 'text-gray-900'}`}>
-                    {cell.text}
-                    {cell.best && <span className="sr-only"> (lowest)</span>}
-                    {cell.delta && <span className="block font-normal text-gray-700">{cell.delta}</span>}
-                  </td>
-                ))}
-              </tr>
-            ))}
+                  {columns.map((column) => {
+                    const cell = column.cells[index]
+                    return (
+                      <td key={column.label} className={`p-1.5 text-right tabular-nums ${cell.best ? 'bg-green-50 font-semibold text-green-800' : 'text-gray-900'}`}>
+                        {cell.text}
+                        {cell.best && <span className="sr-only"> (lowest)</span>}
+                        {cell.delta && <span className="block font-normal text-gray-700">{cell.delta}</span>}
+                      </td>
+                    )
+                  })}
+                </tr>
+              )
+            })}
           </tbody>
         </table>
       </div>
@@ -378,25 +399,33 @@ export default function AreaPanel(props: AreaPanelProps) {
     </h2>
   )
   if (stacked) {
+    const compare = (
+      <section aria-labelledby="stack-compare" className="space-y-2">
+        <h3 id="stack-compare" className="text-sm font-semibold text-gray-900">Compare</h3>
+        <CompareTab {...props} />
+      </section>
+    )
+    // A comparison already started sits above the long list, where it is not buried; an empty one is just a hint and follows the list.
+    const started = props.compareEntries.some((entry) => entry.zip !== props.currentZip)
     return (
       <div className="space-y-5">
         {heading}
         <SummaryTab {...props} />
+        {started && compare}
         <section aria-labelledby="stack-zips" className="space-y-2">
           <h3 id="stack-zips" className="sr-only">{props.listing.kind === 'states' ? 'States' : 'ZIPs'}</h3>
           <ListTab {...props} />
         </section>
-        <section aria-labelledby="stack-compare" className="space-y-2">
-          <h3 id="stack-compare" className="text-sm font-semibold text-gray-900">Compare</h3>
-          <CompareTab {...props} />
-        </section>
+        {!started && compare}
       </div>
     )
   }
+  const compared = props.compareEntries.filter((entry) => entry.zip !== props.currentZip).length
+  const tabs = AREA_TABS.map((def) => (def.id === 'compare' ? { ...def, badge: compared } : def))
   return (
     <div className="space-y-3">
       {heading}
-      <TabList tabs={AREA_TABS} selected={tab} onSelect={onTab} label="Area views" idPrefix={ID_PREFIX} />
+      <TabList tabs={tabs} selected={tab} onSelect={onTab} label="Area views" idPrefix={ID_PREFIX} />
       <TabPanel idPrefix={ID_PREFIX} id="summary" active={tab === 'summary'}><SummaryTab {...props} /></TabPanel>
       <TabPanel idPrefix={ID_PREFIX} id="zips" active={tab === 'zips'}><ListTab {...props} /></TabPanel>
       <TabPanel idPrefix={ID_PREFIX} id="compare" active={tab === 'compare'}><CompareTab {...props} /></TabPanel>

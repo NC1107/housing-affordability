@@ -19,7 +19,7 @@ const dollars = (n: number) => `$${n.toLocaleString('en-US')}`
   <ul>
     <li>There are no accounts or logins.</li>
     <li>Your income, debts, down payment and any ZIP or city you enter are computed in your browser.</li>
-    <li>A street address you type as your work location is the one exception: it is sent to our server and the US Census Geocoder to find its ZIP, as described under Work location below.</li>
+    <li>A street address you type as your work location is the one exception: it is sent to our server, the US Census Geocoder and the Photon search (OpenStreetMap data) to find its ZIP, as described under Work location below.</li>
     <li>We do not store any of those values on a server and we do not ask for your name or email to use the tool.</li>
   </ul>
 
@@ -81,8 +81,11 @@ const dollars = (n: number) => `$${n.toLocaleString('en-US')}`
   </p>
   <p>
     A street address is different, because only a geocoder can find a street.
-    When you press Set on an address, your browser sends it to AffordZip's own server, which passes it to the US Census Bureau's public Geocoder (geocoding.geo.census.gov) and returns only the matched ZIP, coordinates and matched address.
-    The Census Bureau sees the address and our server's IP address, not yours, and handles it under its own terms.
+    While you type text that looks like a street, and when you press Set or pick a suggestion, your browser sends what you have typed to AffordZip's own server.
+    For suggestions the server passes it to Photon (photon.komoot.io), a public search over OpenStreetMap data run by Komoot, and returns only matching streets and addresses with their coordinates and ZIPs.
+    When you press Set on a numbered address, the server passes it to the US Census Bureau's public Geocoder (geocoding.geo.census.gov) and returns only the matched ZIP, coordinates and matched address.
+    A ZIP code or a city the site already knows is never sent, even while you type it; only a name the site cannot find is tried as a street.
+    The Census Bureau and Photon see the text and our server's IP address, not yours, and handle it under their own terms.
     We do not store or log the address.
     Because the address travels in the request URL, Cloudflare's standard request logs for our site can include it, as they include every URL you load, and Cloudflare may keep the answer in its cache for up to a week so a repeat lookup is quicker.
     Our code uses that cache only to answer a repeat lookup, and does not log, list or export any address.

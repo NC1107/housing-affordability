@@ -1,4 +1,4 @@
-import { cleanStreetQuery } from '../../src/shared/address'
+import { cleanStreetQuery, type StreetSuggestion } from '../../src/shared/address'
 import { CLIENT_NAME, edgeCache, readCache, reply, upstreamFetch, writeCache, type EdgeCache } from '../../src/shared/edge'
 import { STATE_NAMES } from '../../src/utils/stateNames'
 
@@ -14,15 +14,6 @@ const MISSING_TTL_SECONDS = 60 * 60
 const UNAVAILABLE_MESSAGE = 'Address suggestions are not available right now.'
 
 const STATE_CODES = new Map(Object.entries(STATE_NAMES).map(([code, name]) => [name.toLowerCase(), code]))
-
-export interface StreetSuggestion {
-  label: string
-  lat: number
-  lon: number
-  /** Only set for a numbered address; a whole street has no single ZIP. */
-  zip: string | null
-  kind: 'address' | 'street'
-}
 
 interface PhotonProperties {
   name?: unknown

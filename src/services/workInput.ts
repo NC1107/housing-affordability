@@ -11,11 +11,19 @@ export type WorkInput =
   | { kind: 'place'; name: string; state: string | null }
   | { kind: 'invalid'; message: string }
 
+const ZIP_START = /^\d/
 const ZIP_PATTERN = /^\d{5}(-\d{4})?$/
 const PLACE_PATTERN = /^[\p{L} .'’-]+$/u
 const STATE_BY_NAME = new Map(Object.entries(STATE_NAMES).map(([code, name]) => [name.toLowerCase(), code]))
 
 export const UNREADABLE_MESSAGE = 'Enter an address, a city like "Austin, TX", or a 5-digit ZIP code.'
+
+// A street word only counts after the first word, so "Dr. Phillips" and "St. Louis" stay places; "St" also needs to end the street part.
+const STREET_WORD = /\S\s+(?:street|avenue|ave|road|rd|boulevard|blvd|drive|dr|lane|ln|way|parkway|pkwy|highway|hwy|court|ct|place|pl|terrace|trail|circle|cir|plaza)\.?(?![\p{L}\p{N}])/iu
+const SAINT_STREET = /\S\s+st\.?(?=\s*(?:,|$)|\s+(?:n|s|e|w|ne|nw|se|sw)\b)/i
+
+/** Text that names a street, with or without a number, as opposed to a city. */
+export const looksLikeStreet = (text: string) => (/\d/.test(text) && /\p{L}/u.test(text)) || STREET_WORD.test(text) || SAINT_STREET.test(text)
 
 const PO_BOX = /\b(?:p\.?\s*o\.?\s*box|post\s+office\s+box)\s*#?\s*[\w-]*/i
 
@@ -30,8 +38,8 @@ export function classifyWorkInput(raw: string): WorkInput {
   if (text.length > MAX_WORK_INPUT_LENGTH) return { kind: 'invalid', message: `Use ${MAX_WORK_INPUT_LENGTH} characters or fewer, or try just the city or ZIP.` }
   if (ZIP_PATTERN.test(text)) return { kind: 'zip', zip: text.slice(0, 5) }
   if (/^\d+$/.test(text)) return { kind: 'invalid', message: 'A ZIP code has 5 digits.' }
-  // A digit alongside letters is a street number or a ZIP after the place, which only the address lookup can read.
-  if (/\d/.test(text) && /\p{L}/u.test(text)) return { kind: 'address', address: text }
+  // A digit alongside letters is a street number or a ZIP after the place, and a street word is a street name; only the address lookup can read those.
+  if (looksLikeStreet(text)) return { kind: 'address', address: text }
   const place = parsePlace(text)
   return place ? { kind: 'place', ...place } : { kind: 'invalid', message: UNREADABLE_MESSAGE }
 }
@@ -168,6 +176,26 @@ export function matchTypedPlace(index: PlaceIndex, place: { name: string; state:
   }
   const split = matchPlaces(index, place.name, place.state, { order })
   return split.length > 0 || !guessed ? split : matchPlaces(index, text, null, { order })
+}
+
+const MAX_PLACE_SUGGESTIONS = 4
+
+/**
+ * Cities to offer while the text is still being typed, so a half-written name ("Denv", "Denver, C") already lists matches.
+ * Text with a street in it gets none: those suggestions come from the address service.
+ */
+export function suggestPlaces(index: PlaceIndex, typed: string, order?: PlaceOrder): PlaceGroup[] {
+  const text = normalizeAddressText(typed)
+  if (text.length < 2 || looksLikeStreet(text) || ZIP_START.test(text)) return []
+  const place = parsePlace(text)
+  if (place) return matchTypedPlace(index, place, text, order).slice(0, MAX_PLACE_SUGGESTIONS)
+  const [name, ...rest] = text.split(',')
+  const stateStart = rest.join(',').trim().toLowerCase()
+  if (!stateStart || !PLACE_PATTERN.test(name)) return []
+  const startsState = (group: PlaceGroup) => group.state.toLowerCase().startsWith(stateStart) || (STATE_NAMES[group.state] ?? '').toLowerCase().startsWith(stateStart)
+  return matchPlaces(index, name, null, { order })
+    .filter(startsState)
+    .slice(0, MAX_PLACE_SUGGESTIONS)
 }
 
 interface Point {

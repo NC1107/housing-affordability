@@ -25,3 +25,12 @@ export function cleanStreetQuery(raw: string | null): string | null {
   if (!ADDRESS_PATTERN.test(text) || !/\p{L}/u.test(text)) return null
   return text
 }
+
+export interface StreetSuggestion {
+  label: string
+  lat: number
+  lon: number
+  /** Only set for a numbered address; a whole street has no single ZIP. */
+  zip: string | null
+  kind: 'address' | 'street'
+}

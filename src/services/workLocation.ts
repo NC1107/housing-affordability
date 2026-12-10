@@ -1,7 +1,7 @@
 import type { WorkLocation } from '../types'
-import { geocodeAddress } from './geocode'
+import { geocodeAddress, suggestStreets, type GeocodeResult, type StreetSuggestion } from './geocode'
 import { findWorkLocation, hasFailedData, loadPlaceIndex, locateZip, locateZips, nearestWorkLocation, retryFailedData, stateCentres } from './housingData'
-import { centreMostPoint, classifyWorkInput, isPoBox, matchTypedPlace, preferredOrder, withoutPoBox } from './workInput'
+import { centreMostPoint, classifyWorkInput, isPoBox, matchTypedPlace, preferredOrder, suggestPlaces, withoutPoBox } from './workInput'
 
 export interface PlaceOption {
   label: string
@@ -26,6 +26,8 @@ const ADDRESS_FALLBACK = 'Try just the city or the ZIP code instead.'
 const OFFLINE_MESSAGE = 'You seem to be offline, so we could not look that up. Reconnect and try again.'
 const DATA_FAILED_MESSAGE = 'We could not load the data for that lookup. Check your connection and try again.'
 const PO_BOX_MESSAGE = 'A PO box is not a street address. Enter its ZIP code or city instead.'
+
+const isMultiWord = (query: string) => /\s|,/.test(query.trim())
 
 const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false
 
@@ -64,7 +66,10 @@ async function resolvePlace(name: string, state: string | null, query: string, c
   const index = await loadPlaceIndex()
   if (!index) return connectionProblem() ?? fail('Could not load place names. Check your connection, or enter a ZIP code.')
   const matches = matchTypedPlace(index, { name, state }, query, await placeOrder(context))
-  if (matches.length === 0) return fail(`We could not find "${query}". Try the city with its state, like "Austin, TX", or a ZIP code.`)
+  if (matches.length === 0) {
+    // "Main St Denver CO" reads as a place with a state until the city lookup misses.
+    return (isMultiWord(query) ? await resolveFirstStreet(query) : null) ?? fail(`We could not find "${query}". Try the city with its state, like "Austin, TX", or a ZIP code.`)
+  }
   if (matches.length > 1) return { status: 'choose', query, options: matches.map(({ label, zips }) => ({ label, zips })) }
   return resolvePlaceOption(matches[0])
 }
@@ -77,25 +82,56 @@ export async function resolvePlaceOption(option: PlaceOption): Promise<WorkResol
 
 type FallbackReason = 'not-found' | 'unavailable' | 'po-box'
 
+/** What the street search found for typed text, as a resolution, or null when it found nothing or could not be reached. */
+async function resolveFirstStreet(address: string): Promise<WorkResolution | null> {
+  const [first] = await suggestStreets(address)
+  return first ? resolveStreetSuggestion(first) : null
+}
+
 async function resolveAddress(address: string, context: WorkContext): Promise<WorkResolution> {
   await retryFailedData()
   if (isPoBox(address)) return resolvePoBox(address, context)
 
-  const outcome = await geocodeAddress(address)
-  if (!outcome.ok) {
-    const reason: FallbackReason = outcome.reason === 'no-match' || outcome.reason === 'invalid' ? 'not-found' : 'unavailable'
-    const fallback = await resolveAddressTail(address, reason, context)
-    if (fallback) return fallback
-    if (outcome.reason === 'no-match') return fail(`We could not find that address. ${ADDRESS_FALLBACK}`)
-    if (outcome.reason === 'invalid') return fail(`That does not look like a street address. ${ADDRESS_FALLBACK}`)
-    if (outcome.reason === 'network') return fail(OFFLINE_MESSAGE)
-    return fail(`Address lookup is not available right now. ${ADDRESS_FALLBACK}`)
-  }
-  const { zip, lat, lon, matchedAddress } = outcome.result
+  // The Census file is the precise source for numbered addresses; a street with no number can only be found by the street search.
+  const outcome = /\d/.test(address) ? await geocodeAddress(address) : null
+  if (outcome?.ok) return resolveGeocoded(outcome.result)
+
+  const searched = await resolveFirstStreet(address)
+  if (searched) return searched
+  const reason: FallbackReason = !outcome || outcome.reason === 'no-match' || outcome.reason === 'invalid' ? 'not-found' : 'unavailable'
+  const fallback = await resolveAddressTail(address, reason, context)
+  if (fallback) return fallback
+  if (!outcome || outcome.reason === 'no-match') return fail(`We could not find that address. ${ADDRESS_FALLBACK}`)
+  if (outcome.reason === 'invalid') return fail(`That does not look like a street address. ${ADDRESS_FALLBACK}`)
+  if (outcome.reason === 'network') return fail(OFFLINE_MESSAGE)
+  return fail(`Address lookup is not available right now. ${ADDRESS_FALLBACK}`)
+}
+
+async function resolveGeocoded({ zip, lat, lon, matchedAddress }: GeocodeResult): Promise<WorkResolution> {
   const own = zip ? await findWorkLocation(zip) : null
   const location = own ?? (await nearestWorkLocation(lat, lon))
   if (!location) return connectionProblem() ?? fail(`That address is outside the areas we cover. ${ADDRESS_FALLBACK}`)
   return { status: 'resolved', location, matchedAddress, notice: own ? undefined : nearestNotice(zip, location.zip) }
+}
+
+/**
+ * Commute times are precomputed from each ZIP's own point, so a precise address can only choose its ZIP:
+ * a numbered address uses the ZIP it sits in, and a street with no number uses the ZIP nearest the point found.
+ */
+export async function resolveStreetSuggestion(suggestion: StreetSuggestion): Promise<WorkResolution> {
+  await retryFailedData()
+  const { zip, lat, lon, label, kind } = suggestion
+  if (kind === 'address') return resolveGeocoded({ zip, lat, lon, matchedAddress: label })
+  const location = await nearestWorkLocation(lat, lon)
+  if (!location) return connectionProblem() ?? fail(`That street is outside the areas we cover. ${ADDRESS_FALLBACK}`)
+  return { status: 'resolved', location, matchedAddress: label, notice: `No house number, so this uses the nearest ZIP, ${location.zip}.` }
+}
+
+/** Cities that match the text so far, for the suggestion list; nothing when the place names cannot be loaded. */
+export async function placeSuggestions(text: string, context: WorkContext = { state: null, zip: null }): Promise<PlaceOption[]> {
+  const index = await loadPlaceIndex()
+  if (!index) return []
+  return suggestPlaces(index, text, await placeOrder(context)).map(({ label, zips }) => ({ label, zips }))
 }
 
 function nearestNotice(zip: string | null, used: string): string {

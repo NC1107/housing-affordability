@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { housingStore } from '../housingData'
-import { buildPlaceIndex, centreMostPoint, classifyWorkInput, isPoBox, matchPlaces, matchTypedPlace, nearestPoint, normalizePlaceName, preferredOrder, withoutPoBox } from '../workInput'
-import { resolvePlaceOption, resolveWorkInput } from '../workLocation'
+import { buildPlaceIndex, centreMostPoint, classifyWorkInput, isPoBox, looksLikeStreet, matchPlaces, matchTypedPlace, nearestPoint, normalizePlaceName, preferredOrder, suggestPlaces, withoutPoBox } from '../workInput'
+import { clearSuggestCache } from '../geocode'
+import { placeSuggestions, resolvePlaceOption, resolveStreetSuggestion, resolveWorkInput } from '../workLocation'
 
 describe('classifyWorkInput', () => {
   it('treats nothing as empty', () => {
@@ -35,6 +36,19 @@ describe('classifyWorkInput', () => {
   it('sends anything with a number and letters to the address lookup', () => {
     expect(classifyWorkInput('4600 Silver  Hill Rd, Washington DC')).toEqual({ kind: 'address', address: '4600 Silver Hill Rd, Washington DC' })
     expect(classifyWorkInput('Bethesda, MD 20814')).toMatchObject({ kind: 'address' })
+  })
+
+  it('reads a street name with no number as an address', () => {
+    expect(classifyWorkInput('K Street, Washington DC')).toEqual({ kind: 'address', address: 'K Street, Washington DC' })
+    expect(classifyWorkInput('Pennsylvania Ave NW Washington')).toMatchObject({ kind: 'address' })
+    expect(classifyWorkInput('Main St')).toMatchObject({ kind: 'address' })
+  })
+
+  it('keeps cities that start or contain an abbreviated street word as places', () => {
+    expect(classifyWorkInput('St. Louis, MO')).toEqual({ kind: 'place', name: 'St. Louis', state: 'MO' })
+    expect(classifyWorkInput('Port St. Lucie, FL')).toMatchObject({ kind: 'place' })
+    expect(classifyWorkInput('Dr. Phillips, FL')).toMatchObject({ kind: 'place' })
+    expect(classifyWorkInput('Streetsboro, OH')).toMatchObject({ kind: 'place' })
   })
 
   it('rejects punctuation soup and over-long text', () => {
@@ -102,6 +116,46 @@ describe('matching places', () => {
   it('falls back to a prefix only when nothing matches whole', () => {
     expect(matchPlaces(index, 'Bethes', null).map((group) => group.label)).toEqual(['Bethesda, MD'])
     expect(matchPlaces(index, 'Be', null)).toEqual([])
+  })
+})
+
+describe('suggesting places while typing', () => {
+  const index = buildPlaceIndex([
+    { zip: '80202', name: 'Denver, CO', state: 'CO' },
+    { zip: '80203', name: 'Denver, CO', state: 'CO' },
+    { zip: '28037', name: 'Denver, NC', state: 'NC' },
+    { zip: '78701', name: 'Austin, TX', state: 'TX' },
+    { zip: '55901', name: 'Austin, MN', state: 'MN' },
+    { zip: '20814', name: 'Bethesda, MD', state: 'MD' },
+  ])
+  const labels = (text: string) => suggestPlaces(index, text).map((group) => group.label)
+
+  it('lists matches for a half-typed name', () => {
+    expect(labels('Denv')).toEqual(['Denver, CO', 'Denver, NC'])
+    expect(labels('beth')).toEqual(['Bethesda, MD'])
+  })
+
+  it('narrows by a half-typed state after the comma', () => {
+    expect(labels('Austin, T')).toEqual(['Austin, TX'])
+    expect(labels('Austin, Min')).toEqual(['Austin, MN'])
+  })
+
+  it('offers nothing for streets, ZIPs, one letter or text with no match', () => {
+    expect(labels('K Street')).toEqual([])
+    expect(labels('1600 Penn')).toEqual([])
+    expect(labels('802')).toEqual([])
+    expect(labels('D')).toEqual([])
+    expect(labels('Zzyzx')).toEqual([])
+  })
+})
+
+describe('looksLikeStreet', () => {
+  it.each(['1600 Penn', 'K Street', 'main st, austin', 'Elm Ave', 'Broad St NW', 'Denver CO 80202'])('says %j is a street', (text) => {
+    expect(looksLikeStreet(text)).toBe(true)
+  })
+
+  it.each(['Denver', 'St. Louis', 'Austin, TX', 'Mount Pleasant', 'Dr. Phillips'])('says %j is not', (text) => {
+    expect(looksLikeStreet(text)).toBe(false)
   })
 })
 
@@ -195,14 +249,19 @@ describe('picking a ZIP for a place', () => {
 describe('resolving typed work locations against the shipped data', () => {
   const DATA_DIR = join(process.cwd(), 'public', 'data')
   const geocode = vi.fn()
+  const suggest = vi.fn()
 
   beforeEach(() => {
     housingStore.reset()
+    clearSuggestCache()
     geocode.mockReset()
+    suggest.mockReset()
+    suggest.mockResolvedValue(new Response(JSON.stringify({ suggestions: [] })))
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: string) => {
         if (input.startsWith('/api/geocode')) return geocode(input)
+        if (input.startsWith('/api/suggest')) return suggest(input)
         return new Response(readFileSync(join(DATA_DIR, input.replace(/^\/data\//, ''))), { status: 200 })
       }),
     )
@@ -330,6 +389,48 @@ describe('resolving typed work locations against the shipped data', () => {
   it('has no notice when the address ZIP is in the data', async () => {
     geocode.mockResolvedValue(new Response(JSON.stringify({ lat: 39.74, lon: -104.99, zip: '80202', matchedAddress: 'X' })))
     expect(await resolveWorkInput('1 Main St, Denver')).toMatchObject({ status: 'resolved', notice: undefined })
+  })
+
+  const K_STREET = { label: 'K Street Northwest, Washington, DC', lat: 38.9025, lon: -77.0425, zip: null, kind: 'street' }
+  const WHITE_HOUSE = { label: '1600 Pennsylvania Avenue Northwest, Washington, DC 20500', lat: 38.8976, lon: -77.0365, zip: '20500', kind: 'address' }
+
+  it('finds a street with no number through the street search and never asks the Census', async () => {
+    suggest.mockResolvedValue(new Response(JSON.stringify({ suggestions: [K_STREET] })))
+    const result = await resolveWorkInput('K Street, Washington DC')
+    expect(geocode).not.toHaveBeenCalled()
+    expect(suggest).toHaveBeenCalledWith('/api/suggest?q=K+Street%2C+Washington+DC')
+    expect(result.status).toBe('resolved')
+    if (result.status !== 'resolved') return
+    expect(result.location.state).toBe('DC')
+    expect(result.matchedAddress).toBe('K Street Northwest, Washington, DC')
+    expect(result.notice).toBe(`No house number, so this uses the nearest ZIP, ${result.location.zip}.`)
+  })
+
+  it('uses the street search when the Census does not know a numbered address', async () => {
+    geocode.mockResolvedValue(new Response('{}', { status: 404 }))
+    suggest.mockResolvedValue(new Response(JSON.stringify({ suggestions: [{ ...WHITE_HOUSE, zip: '20006', label: '1 New Build Ave, Washington, DC 20006' }] })))
+    expect(await resolveWorkInput('1 New Build Ave, Washington DC')).toMatchObject({ status: 'resolved', location: { zip: '20006' }, matchedAddress: '1 New Build Ave, Washington, DC 20006' })
+  })
+
+  it('reads a street the place lookup took for a city', async () => {
+    suggest.mockResolvedValue(new Response(JSON.stringify({ suggestions: [K_STREET] })))
+    expect(await resolveWorkInput('Zzyzx Qwerty')).toMatchObject({ status: 'resolved', matchedAddress: 'K Street Northwest, Washington, DC' })
+  })
+
+  it('says the address was not found when neither service knows a street', async () => {
+    expect(await resolveWorkInput('Nowhere Road')).toMatchObject({ status: 'error', message: expect.stringContaining('could not find that address') })
+  })
+
+  it('resolves a chosen numbered suggestion to its own ZIP, or the nearest when that ZIP is not in the data', async () => {
+    expect(await resolveStreetSuggestion({ ...WHITE_HOUSE, zip: '80202', lat: 39.74, lon: -104.99 })).toMatchObject({ status: 'resolved', location: { zip: '80202' }, notice: undefined })
+    const nearest = await resolveStreetSuggestion(WHITE_HOUSE)
+    expect(nearest).toMatchObject({ status: 'resolved', notice: expect.stringContaining('20500 has no housing data') })
+  })
+
+  it('offers cities for half-typed text from the shipped data', async () => {
+    const options = await placeSuggestions('Denv')
+    expect(options.map((option) => option.label)).toContain('Denver, CO')
+    expect(suggest).not.toHaveBeenCalled()
   })
 
   describe('when the connection is lost', () => {

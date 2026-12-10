@@ -50,7 +50,7 @@ export default function DownPaymentField({ inputs, onChange, info, describedBy }
               type="button"
               aria-pressed={mode === option.value}
               onClick={() => pick(option.value)}
-              className={`px-3 py-0.5 text-xs font-medium transition-colors pointer-coarse:min-h-11 ${i > 0 ? 'border-l border-edge' : ''}
+              className={`min-h-7 px-3 text-xs font-medium transition-colors pointer-coarse:min-h-11 ${i > 0 ? 'border-l border-edge' : ''}
                 ${mode === option.value ? 'bg-blue-600 text-on-accent' : 'bg-white text-gray-800 hover:bg-gray-50'}`}
             >
               {option.label}

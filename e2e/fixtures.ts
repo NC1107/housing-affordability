@@ -37,10 +37,19 @@ function isUnexpectedExternal(url: URL): boolean {
   return isWeb && !isLocal && !ALLOWED_EXTERNAL_HOSTS.has(url.hostname)
 }
 
-export const test = base.extend<{ onboardingSeen: boolean }>({
+const BUNDLED_RATE = path.join(here, '..', 'src', 'data', 'mortgageRate.json')
+
+export const test = base.extend<{ onboardingSeen: boolean; startChoice: 'own' | 'none' }>({
   // Most specs are about the tool, so they start as a returning visitor; the onboarding spec turns this off.
   onboardingSeen: [true, { option: true }],
-  page: async ({ page, onboardingSeen }, use) => {
+  // The guided setup opens on a choice between your own numbers and the average household; specs that walk the steps want their own numbers.
+  startChoice: ['own', { option: true }],
+  page: async ({ page, onboardingSeen, startChoice }, use) => {
+    if (startChoice === 'own') {
+      await page.addLocatorHandler(page.getByRole('button', { name: /^Use your own numbers/ }), (own) => own.click())
+    }
+    // The preview server cannot run Pages Functions, so the live rate is answered with the figure the page already bundles.
+    await page.route('**/api/mortgage-rate', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: fs.readFileSync(BUNDLED_RATE) }))
     if (onboardingSeen) await page.addInitScript(() => window.localStorage.setItem('affordzip:onboarding-done', '1'))
     const blockedHosts: string[] = []
     await page.route(isUnexpectedExternal, (route) => {

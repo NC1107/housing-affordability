@@ -30,6 +30,7 @@ test.describe('Onboarding wording and guards', () => {
     await dialog.getByLabel('Annual income (before tax)').blur()
     await dialog.getByLabel('State').selectOption({ label: 'Not sure: federal and payroll tax only' })
     await dialog.getByRole('button', { name: 'Continue' }).click()
+    await dialog.getByRole('button', { name: 'Cash', exact: true }).click()
     await dialog.getByLabel(/Cash for down payment/).fill('25000')
     await dialog.getByLabel(/Cash for down payment/).blur()
     await dialog.getByRole('button', { name: 'Continue' }).click()

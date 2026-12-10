@@ -41,7 +41,7 @@ test.describe('Dollar fields', () => {
     await income.fill('95k')
     await income.blur()
     const before = await takeHomeMonthly(page)
-    for (const bad of ['abc', '1e6', '-5', '1,2,3']) {
+    for (const bad of ['abc', '1e6', '-5', '12a']) {
       await income.fill(bad)
       await income.blur()
       const alert = page.getByRole('alert').filter({ hasText: 'Enter an amount like' })

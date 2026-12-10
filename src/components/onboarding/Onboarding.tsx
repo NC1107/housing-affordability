@@ -113,6 +113,11 @@ export default function Onboarding({
   const headingRef = useRef<HTMLHeadingElement>(null)
   const headingId = useId()
 
+  // The app can change the rate while the dialog is open (the weekly average arriving), and the dialog keeps its own copy.
+  useEffect(() => {
+    setInputs((current) => (current.interestRate === initialInputs.interestRate ? current : { ...current, interestRate: initialInputs.interestRate }))
+  }, [initialInputs.interestRate])
+
   const result = (): OnboardingResult => ({ inputs, workZip, commuteMinutes: driveMinutes, rushHour })
   const close = (finish: () => void) => {
     markOnboardingDone(storage === undefined ? defaultStorage() : storage)

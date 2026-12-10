@@ -5,6 +5,7 @@ test.describe('Correctness regressions', () => {
   test('a typed cash amount stays exactly as typed and is not rewritten after later edits', async ({ page }) => {
     await page.goto('/')
     await page.getByLabel('Annual income').fill('78000')
+    await page.getByRole('button', { name: 'Cash', exact: true }).click()
     const cash = page.getByLabel('Cash for down payment and closing costs')
     await cash.fill('25000')
     await cash.blur()

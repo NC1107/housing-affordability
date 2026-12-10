@@ -35,7 +35,7 @@ interface Resolved {
   typed?: string
 }
 
-const TIP = 'Filters ZIPs by estimated drive time to work. Enter an address, a city or a ZIP code. Cities and ZIP codes are matched in your browser. A street address, including the part you have typed so far, is sent to AffordZip and on to the US Census Geocoder and Photon (OpenStreetMap data) only to find its ZIP, and is never put in a link. We do not store or log it, but Cloudflare request logs and its cache can hold it for up to a week, as the privacy page explains. You can also pick a ZIP on the map and choose Use as my work location.'
+const TIP = 'Filters ZIPs by drive time to work. Enter an address, city or ZIP; a street address is looked up only to find its ZIP (see Privacy).'
 
 const squash = (text: string) => text.replace(/\s+/g, ' ').trim()
 

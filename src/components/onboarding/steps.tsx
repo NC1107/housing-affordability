@@ -132,7 +132,7 @@ export function IncomeStep({ inputs, onPatch, incomeMissing, stateSkipped, state
             className={`${FIELD_CLASS} ${stateMissing ? 'border-red-500' : ''}`}
           >
             <option value="">Choose your state</option>
-            <option value={SKIP_STATE}>Not sure: federal and payroll tax only</option>
+            <option value={SKIP_STATE}>Not sure</option>
             {STATE_CODES.map((code) => <option key={code} value={code}>{stateName(code)}</option>)}
           </select>
           {stateMissing

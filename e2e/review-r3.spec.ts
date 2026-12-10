@@ -85,7 +85,7 @@ test.describe('Guided setup progress', () => {
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('Annual income (before tax)').fill('90000')
     await dialog.getByLabel('Annual income (before tax)').blur()
-    await dialog.getByLabel('State').selectOption({ label: 'Not sure: federal and payroll tax only' })
+    await dialog.getByLabel('State').selectOption({ label: 'Not sure' })
     const current = page.getByRole('navigation', { name: 'Progress' }).locator('[aria-current="step"]')
     await expect(current).toHaveText(/You/)
     for (const title of ['Rent or buy', 'Where do you work?']) {

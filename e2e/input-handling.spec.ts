@@ -143,13 +143,13 @@ test.describe('Work location text', () => {
   })
 
   test('the help tip does not claim the address is never stored', async ({ page }) => {
-    const tip = page.getByText(/Filters ZIPs by estimated drive time/)
+    const tip = page.getByText(/Filters ZIPs by drive time/)
     await expect(async () => {
       await page.getByRole('button', { name: 'About the work location' }).hover()
       await expect(tip).toBeVisible({ timeout: 500 })
     }).toPass()
     await expect(tip).not.toContainText('never stored')
-    await expect(tip).toContainText('cache')
+    await expect(tip).toContainText('see Privacy')
   })
 
   test('the status region exists from the start, empty, and announces the lookup while it runs', async ({ page }) => {

@@ -37,7 +37,7 @@ Move an item to "Done" with the date and commit when it ships.
 ## Earlier open follow-ups
 
 - [ ] Total blocking time: about 1 s of MapLibre work on state links.
-- [ ] Rent-vs-buy break-even.
+- [x] Rent-vs-buy break-even (ZIP card line since c48589d; 2026-12-10 added the summary line, renter investing the monthly gap, assumptions tip linking to the methodology).
 - [ ] Married-filing-jointly metro tables.
 - [ ] Nick to check Realtor.com link-out URLs.
 - [ ] Longer off-peak commute ranges (needs a Valhalla rerun at concurrency 1-2 with a memory watch; only if wanted).

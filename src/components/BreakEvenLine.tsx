@@ -4,11 +4,11 @@ import InfoTip from './InfoTip'
 function Assumptions({ result }: { result: BreakEven }) {
   if (result.kind !== 'months' && result.kind !== 'not-within-horizon') return <>{breakEvenMissingReason(result.kind)}</>
   const { used } = result
-  const appreciation = used.appreciationIsDefault ? `${used.defaultAppreciationPct}% (no local figure)` : `${used.appreciationPct.toFixed(1)}% from the 5-year trend`
+  const appreciation = used.appreciationIsDefault ? `${used.defaultAppreciationPct}% a year (no local figure)` : `${used.appreciationPct.toFixed(1)}% a year (5-year trend)`
   return (
     <>
       <span className="block font-semibold">Assumptions</span>
-      <span className="block">Home value +{appreciation} a year, rent +{used.rentGrowthPct}%, upkeep {used.maintenancePct}% of value, selling costs {used.sellingCostPct}%, {used.opportunityRatePct}% return on the cash.</span>
+      <span className="block">Home value +{appreciation}, rent +{used.rentGrowthPct}%, upkeep {used.maintenancePct}% of value, selling costs {used.sellingCostPct}%, {used.opportunityRatePct}% return on the cash.</span>
       <span className="block">An estimate, not advice.</span>
       <a href="/methodology#break-even" target="_blank" rel="noopener" className="mt-1 inline-block rounded text-blue-700 underline underline-offset-2 hover:text-blue-900 focus-visible:outline-2 focus-visible:outline-blue-600">
         How it works<span className="sr-only"> (opens in a new tab)</span>

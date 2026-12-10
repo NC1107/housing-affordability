@@ -20,6 +20,10 @@ Node comes from `~/.local/node24/bin`, so start shells with `export PATH=~/.loca
 ## Data
 
 - Housing data: `npm run fetch-data` (Census ACS, FHFA HPI), metros via `npm run build-metros`, boundaries via `npm run build-zcta`.
+- Mortgage rate: `npm run fetch-rate` writes `src/data/mortgageRate.json` from Freddie Mac's weekly PMMS history (no key); `scripts/deploy.sh` runs it before the build.
+  The form asks `/api/mortgage-rate` (`functions/api/mortgage-rate.ts`, edge cached six hours) for the latest week and falls back to the bundled file.
+  Static pages, metro guides and `/afford` keep the fixed 6.5 percent default on purpose, so their numbers do not move weekly.
+- The average household figure in `src/services/averageHousehold.ts` is the ACS national median household income (table B19013); a test fails when the housing data moves to a newer ACS vintage, as the cue to update it.
 - Commute times: `npm run precompute-commute` against a Valhalla matrix service on the home server (`npc_projects/affordzip-routing`), stopped when not in use.
   Notes on limits, snapping and run time are in `docs/build-plan.md`.
   Valhalla's default speeds run well above mapping apps' no-traffic times, so smoke reference minutes come from Valhalla itself.

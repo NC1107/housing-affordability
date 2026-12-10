@@ -7,13 +7,13 @@ Move an item to "Done" with the date and commit when it ships.
 
 ### Setup and inputs
 
-- [ ] Bring back the "average American" option: a first screen that asks "Use your own numbers" or "Start with an average American household", instead of only personalized.
-- [ ] The "Estimated take-home" box shows "Enter your income" before any income is typed; hide it, or show a dash, until the user starts typing an income.
-- [ ] Income fields format only on blur; format live while typing (thousands separators).
-- [ ] Down payment: allow zero; default to 20%; consider a percent slider (or percent and dollar toggle) if that is the better UX.
-- [ ] Mortgage rate: people don't know it; prefill from a live source (for example the weekly Freddie Mac PMMS 30-year average), show "as of" date, keep it editable.
-- [ ] Home type: make it a dropdown.
-- [ ] Look for other optional inputs that would sharpen results (for example credit score band, HOA, first-time buyer, household size); only add ones that change the numbers.
+- [x] Bring back the "average American" option: a first screen that asks "Use your own numbers" or "Start with an average American household", instead of only personalized.
+- [x] The "Estimated take-home" box shows "Enter your income" before any income is typed; hide it, or show a dash, until the user starts typing an income.
+- [x] Income fields format only on blur; format live while typing (thousands separators).
+- [x] Down payment: allow zero; default to 20%; consider a percent slider (or percent and dollar toggle) if that is the better UX.
+- [x] Mortgage rate: people don't know it; prefill from a live source (for example the weekly Freddie Mac PMMS 30-year average), show "as of" date, keep it editable.
+- [x] Home type: make it a dropdown.
+- [x] Look for other optional inputs that would sharpen results (for example credit score band, HOA, first-time buyer, household size); only add ones that change the numbers.
 
 ### Work location
 
@@ -44,3 +44,5 @@ Move an item to "Done" with the date and commit when it ships.
 - [ ] AdSense: waiting on Google review; ad slots stay off until approval.
 
 ## Done
+
+- 2026-12-10, setup and inputs (all seven items above): first screen asks own numbers or average household (Census ACS 2020-2024 median income, `src/services/averageHousehold.ts`); take-home shows a dash until an income is typed; dollar fields group thousands live with the caret kept; down payment is a percent slider (0 to 50, default 20) or cash on hand; mortgage rate prefills from the weekly Freddie Mac average through `/api/mortgage-rate` with a bundled fallback (`npm run fetch-rate`, run by deploy.sh); listing search home type is a dropdown; HOA dues and loan term sit under More options in the guided setup. Rejected: credit score band, first-time buyer, household size (no data behind a number we could defend).

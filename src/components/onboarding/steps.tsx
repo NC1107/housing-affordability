@@ -190,6 +190,14 @@ export function HousingStep({ inputs, onPatch }: HousingStepProps) {
           <MortgageRateField rate={inputs.interestRate} termYears={inputs.loanTermYears} onChange={(interestRate) => onPatch({ interestRate })} />
         </>
       )}
+      <fieldset className="grid gap-4 rounded-lg border border-gray-200 p-3">
+        <legend className="px-1 text-xs font-medium text-gray-700">Optional</legend>
+        <div>
+          <MoneyField label="Monthly debt payments (car, loans, cards)" value={inputs.monthlyDebts > 0 ? inputs.monthlyDebts : null} onCommit={(debts) => onPatch({ monthlyDebts: debts ?? 0 })} placeholder="0" />
+          {debtNote && <p className="mt-1 text-xs text-gray-700">{debtNote.changesResult ? 'Your debts lower the lender maximum.' : 'Your debts do not change the lender maximum.'} <InfoTip label="About your debts">{debtNote.reason}</InfoTip></p>}
+        </div>
+        <MoneyField label="Rent you pay now" value={inputs.currentRent} onCommit={(currentRent) => onPatch({ currentRent })} placeholder="e.g. 1,800" />
+      </fieldset>
       {buying && (
         <div>
           <button
@@ -217,14 +225,6 @@ export function HousingStep({ inputs, onPatch }: HousingStepProps) {
           )}
         </div>
       )}
-      <fieldset className="grid gap-4 rounded-lg border border-gray-200 p-3">
-        <legend className="px-1 text-xs font-medium text-gray-700">Optional</legend>
-        <div>
-          <MoneyField label="Monthly debt payments (car, loans, cards)" value={inputs.monthlyDebts > 0 ? inputs.monthlyDebts : null} onCommit={(debts) => onPatch({ monthlyDebts: debts ?? 0 })} placeholder="0" />
-          {debtNote && <p className="mt-1 text-xs text-gray-700">{debtNote.changesResult ? 'Your debts lower the lender maximum.' : 'Your debts do not change the lender maximum.'} <InfoTip label="About your debts">{debtNote.reason}</InfoTip></p>}
-        </div>
-        <MoneyField label="Rent you pay now" value={inputs.currentRent} onCommit={(currentRent) => onPatch({ currentRent })} placeholder="e.g. 1,800" />
-      </fieldset>
     </div>
   )
 }

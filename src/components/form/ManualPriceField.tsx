@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { formatMoneyLive } from '../../utils/liveMoney'
 import { useCommittedInput } from '../../hooks/useCommittedInput'
 import { formatCurrency } from '../../utils/format'
 import { parseMoneyField } from '../../utils/parseMoney'
@@ -20,6 +21,7 @@ export default function ManualPriceField({ manualMaxPrice, calculatedMaxPrice, o
     },
     format: formatGrouped,
     onCommit: onChange,
+    liveFormat: formatMoneyLive,
   })
 
   function toggle(enabled: boolean) {

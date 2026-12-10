@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { formatMoneyLive } from '../../utils/liveMoney'
 import { useCommittedInput } from '../../hooks/useCommittedInput'
 import { formatCurrency } from '../../utils/format'
 import InfoTip from '../InfoTip'
@@ -13,7 +14,7 @@ interface IncomeFieldProps {
 export default function IncomeField({ value, onCommit }: IncomeFieldProps) {
   const id = useId()
   const errorId = `${id}-error`
-  const { error, inputProps } = useCommittedInput({ value, parse: (text) => parseIncome(text, value), format: formatGrouped, onCommit })
+  const { error, inputProps } = useCommittedInput({ value, parse: (text) => parseIncome(text, value), format: formatGrouped, onCommit, liveFormat: formatMoneyLive })
 
   return (
     <div>

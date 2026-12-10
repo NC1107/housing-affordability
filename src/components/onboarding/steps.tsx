@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from 'react'
+import { formatMoneyLive } from '../../utils/liveMoney'
 import { useCommittedInput } from '../../hooks/useCommittedInput'
 import { describeDebtImpact, getHousingBudget } from '../../services/budget'
 import { MAX_COMMUTE_MINUTES, MIN_COMMUTE_MINUTES, COMMUTE_STEP } from '../../services/commute'
@@ -46,6 +47,7 @@ export function IncomeStep({ inputs, onPatch, incomeMissing, stateSkipped, state
     format: formatGrouped,
     onCommit: (annualIncome) => onPatch({ annualIncome }),
     delayMs: 250,
+    liveFormat: formatMoneyLive,
   })
   const budget = getHousingBudget(inputs)
   const message = error ?? (incomeMissing ? 'Enter your income to continue.' : null)

@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from 'react'
+import { formatMoneyLive } from '../../utils/liveMoney'
 import { boundedNumberParser, useCommittedInput } from '../../hooks/useCommittedInput'
 import { formatNumber } from '../../utils/format'
 import { parseMoneyField } from '../../utils/parseMoney'
@@ -99,6 +100,7 @@ export function MoneyField({ label, value, onCommit, placeholder, hint, compact,
     format: formatGrouped,
     onCommit,
     delayMs: 700,
+    liveFormat: formatMoneyLive,
   })
   const described = [error ? errorId : null, describedBy].filter(Boolean).join(' ') || undefined
   return (

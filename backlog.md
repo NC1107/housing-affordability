@@ -45,4 +45,5 @@ Move an item to "Done" with the date and commit when it ships.
 
 ## Done
 
+- 2026-12-10, all 17 items from Nick's 2026-12-09 pass deployed to affordzip.com (merge 28440ce, follow-ups 6645be9 and the Photon busy retry). Watch: Photon's public instance sheds bursts with 503, now retried once; if suggestions fail often under real traffic, consider self-hosting Photon on the home server.
 - 2026-12-10, setup and inputs (all seven items above): first screen asks own numbers or average household (Census ACS 2020-2024 median income, `src/services/averageHousehold.ts`); take-home shows a dash until an income is typed; dollar fields group thousands live with the caret kept; down payment is a percent slider (0 to 50, default 20) or cash on hand; mortgage rate prefills from the weekly Freddie Mac average through `/api/mortgage-rate` with a bundled fallback (`npm run fetch-rate`, run by deploy.sh); listing search home type is a dropdown; HOA dues and loan term sit under More options in the guided setup. Rejected: credit score band, first-time buyer, household size (no data behind a number we could defend).

@@ -69,12 +69,6 @@ test.describe('Onboarding', () => {
     expect(await page.evaluate((flag) => localStorage.getItem(flag), FLAG)).toBe('1')
   })
 
-  test('asks for an income before moving on', async ({ page }) => {
-    await page.goto('/')
-    await dialogOf(page).getByRole('button', { name: 'Continue' }).click({ force: true })
-    await expect(dialogOf(page).getByRole('alert')).toContainText('Enter your income')
-    await expect(dialogOf(page).getByRole('heading', { name: 'Your income' })).toBeVisible()
-  })
 
   test('income and housing choices reach the tool behind it as you type', async ({ page }) => {
     await page.goto('/')
@@ -187,5 +181,17 @@ test.describe('Onboarding', () => {
       await page.getByRole('button', { name: 'Redo guided setup' }).click()
       await expect(dialogOf(page)).toBeVisible()
     })
+  })
+})
+
+test.describe('Onboarding first screen', () => {
+  test.use({ onboardingSeen: false, startChoice: 'none' })
+
+  test('asks for an income before moving on', async ({ page }) => {
+    await page.goto('/')
+    await dialogOf(page).getByRole('button', { name: /^Use your own numbers/ }).click()
+    await dialogOf(page).getByRole('button', { name: 'Continue' }).click({ force: true })
+    await expect(dialogOf(page).getByRole('alert')).toContainText('Enter your income')
+    await expect(dialogOf(page).getByRole('heading', { name: 'Your income' })).toBeVisible()
   })
 })

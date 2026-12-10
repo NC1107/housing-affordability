@@ -1,4 +1,5 @@
-import { useId, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
+import { formatMoneyLive } from '../../utils/liveMoney'
 import { useCommittedInput } from '../../hooks/useCommittedInput'
 import { describeDebtImpact, getHousingBudget } from '../../services/budget'
 import { MAX_COMMUTE_MINUTES, MIN_COMMUTE_MINUTES, COMMUTE_STEP } from '../../services/commute'
@@ -7,11 +8,17 @@ import DriveTimeChoice from '../DriveTimeChoice'
 import { STATE_CODES, type FilingStatus, type StateCode } from '../../services/tax'
 import type { Standing } from '../../services/onboarding'
 import type { AffordabilityInputs, Tenure } from '../../types'
+import { DEFAULT_AFFORDABILITY } from '../../services/defaults'
+import { AVERAGE_HOUSEHOLD } from '../../services/averageHousehold'
 import { formatCurrency } from '../../utils/format'
 import { stateName } from '../../utils/stateNames'
 import InfoTip from '../InfoTip'
 import WorkLocationField from '../WorkLocationField'
-import { AffixInput, FIELD_CLASS, MoneyField, NumberField, formatGrouped } from '../form/fields'
+import Chevron from '../Chevron'
+import DownPaymentField from '../form/DownPaymentField'
+import LoanTermChoice from '../form/LoanTermChoice'
+import MortgageRateField from '../form/MortgageRateField'
+import { AffixInput, FIELD_CLASS, MoneyField, formatGrouped } from '../form/fields'
 import { parseIncome } from '../../utils/parseMoney'
 import TierBar from './TierBar'
 
@@ -26,6 +33,32 @@ const FILING_OPTIONS: { value: FilingStatus; label: string }[] = [
 
 type Patch = (patch: Partial<AffordabilityInputs>) => void
 
+const START_CARD = 'flex min-h-11 w-full flex-col gap-1 rounded-xl border border-edge bg-white p-4 text-left hover:border-blue-600 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+
+interface StartStepProps {
+  onOwn: () => void
+  onAverage: () => void
+}
+
+/** The first screen: enter your own numbers, or look around with the average American household first. */
+export function StartStep({ onOwn, onAverage }: StartStepProps) {
+  return (
+    <div className="grid gap-3">
+      <button type="button" data-autofocus onClick={onOwn} className={START_CARD}>
+        <span className="text-base font-semibold text-gray-900">Use your own numbers</span>
+        <span className="text-sm text-gray-700">Enter your income and state. It takes about a minute.</span>
+      </button>
+      <button type="button" onClick={onAverage} className={START_CARD}>
+        <span className="text-base font-semibold text-gray-900">Start with an average American household</span>
+        <span className="text-sm text-gray-700">
+          Begins at the median household income of {formatCurrency(AVERAGE_HOUSEHOLD.medianIncome)}. You can change any number.
+        </span>
+      </button>
+      <p className="text-xs text-gray-700" data-testid="average-source">Median income source: {AVERAGE_HOUSEHOLD.sourceLabel}.</p>
+    </div>
+  )
+}
+
 interface IncomeStepProps {
   inputs: AffordabilityInputs
   onPatch: Patch
@@ -34,11 +67,13 @@ interface IncomeStepProps {
   stateSkipped: boolean
   stateMissing: boolean
   onStateSkipped: (skipped: boolean) => void
+  /** True while the income is still the average household's, which the first screen offered as a starting point. */
+  startedFromAverage?: boolean
 }
 
 const SKIP_STATE = 'skip'
 
-export function IncomeStep({ inputs, onPatch, incomeMissing, stateSkipped, stateMissing, onStateSkipped }: IncomeStepProps) {
+export function IncomeStep({ inputs, onPatch, incomeMissing, stateSkipped, stateMissing, onStateSkipped, startedFromAverage = false }: IncomeStepProps) {
   const id = useId()
   const { error, inputProps } = useCommittedInput({
     value: inputs.annualIncome,
@@ -46,12 +81,18 @@ export function IncomeStep({ inputs, onPatch, incomeMissing, stateSkipped, state
     format: formatGrouped,
     onCommit: (annualIncome) => onPatch({ annualIncome }),
     delayMs: 250,
+    liveFormat: formatMoneyLive,
   })
   const budget = getHousingBudget(inputs)
   const message = error ?? (incomeMissing ? 'Enter your income to continue.' : null)
 
   return (
     <div className={FIELDS_CLASS}>
+      {startedFromAverage && inputs.annualIncome === AVERAGE_HOUSEHOLD.medianIncome && (
+        <p data-testid="average-note" className="text-xs text-gray-700">
+          Starting from the average American household: median household income, {AVERAGE_HOUSEHOLD.sourceLabel}. Change anything below.
+        </p>
+      )}
       <div>
         <label htmlFor={`${id}-income`} className="mb-1 block text-sm font-medium text-gray-700">Annual income (before tax)</label>
         <AffixInput prefix="$">
@@ -104,7 +145,7 @@ export function IncomeStep({ inputs, onPatch, incomeMissing, stateSkipped, state
           Estimated take-home <InfoTip term="take-home" />
         </div>
         <div className="text-2xl font-semibold text-gray-900" data-testid="take-home-live">
-          {budget ? `${formatCurrency(budget.takeHome.takeHomeMonthly)} / month` : 'Enter your income'}
+          {budget ? `${formatCurrency(budget.takeHome.takeHomeMonthly)} / month` : <><span aria-hidden="true">-</span><span className="sr-only">Not calculated yet</span></>}
         </div>
         {budget && <div className="text-xs text-gray-700">{budget.stateTaxIncluded ? 'After federal, state and payroll tax' : 'After federal and payroll tax only, state tax skipped'}</div>}
       </div>
@@ -129,7 +170,10 @@ function TenureChoice({ value, current, label, onPick }: { value: Tenure; curren
 }
 
 export function HousingStep({ inputs, onPatch }: HousingStepProps) {
+  const id = useId()
   const buying = inputs.tenure === 'buy'
+  // Open from the start when either value is already off its default, so a returning visitor sees what is set.
+  const [moreOpen, setMoreOpen] = useState(inputs.hoaMonthly > 0 || inputs.loanTermYears !== DEFAULT_AFFORDABILITY.loanTermYears)
   const debtNote = inputs.monthlyDebts > 0 ? describeDebtImpact(inputs) : null
   return (
     <div className={FIELDS_CLASS}>
@@ -142,14 +186,8 @@ export function HousingStep({ inputs, onPatch }: HousingStepProps) {
       </fieldset>
       {buying && (
         <>
-          <MoneyField
-            label="Cash for down payment and closing costs"
-            value={inputs.cashForDownPayment}
-            onCommit={(cashForDownPayment) => onPatch({ cashForDownPayment })}
-            placeholder="e.g. 40,000"
-            hint={`Leave empty to assume ${inputs.assumedDownPct}% down.`}
-          />
-          <NumberField label="Mortgage interest rate" value={inputs.interestRate} onCommit={(interestRate) => onPatch({ interestRate })} min={0} max={15} step={0.1} fallback={inputs.interestRate} suffix="%" />
+          <DownPaymentField inputs={inputs} onChange={onPatch} />
+          <MortgageRateField rate={inputs.interestRate} termYears={inputs.loanTermYears} onChange={(interestRate) => onPatch({ interestRate })} />
         </>
       )}
       <fieldset className="grid gap-4 rounded-lg border border-gray-200 p-3">
@@ -160,6 +198,33 @@ export function HousingStep({ inputs, onPatch }: HousingStepProps) {
         </div>
         <MoneyField label="Rent you pay now" value={inputs.currentRent} onCommit={(currentRent) => onPatch({ currentRent })} placeholder="e.g. 1,800" />
       </fieldset>
+      {buying && (
+        <div>
+          <button
+            type="button"
+            onClick={() => setMoreOpen(!moreOpen)}
+            aria-expanded={moreOpen}
+            aria-controls={`${id}-more`}
+            className="touch-target inline-flex items-center gap-1 rounded text-sm font-medium text-blue-700 hover:text-blue-900"
+          >
+            More options
+            <Chevron direction={moreOpen ? 'up' : 'down'} />
+          </button>
+          {moreOpen && (
+            <div id={`${id}-more`} className="mt-2 grid gap-4 rounded-lg border border-gray-200 p-3">
+              <LoanTermChoice value={inputs.loanTermYears} onChange={(loanTermYears) => onPatch({ loanTermYears })} />
+              <MoneyField
+                label="Monthly HOA dues"
+                value={inputs.hoaMonthly > 0 ? inputs.hoaMonthly : null}
+                onCommit={(hoa) => onPatch({ hoaMonthly: hoa ?? 0 })}
+                placeholder="0"
+                hint="Condos and some neighborhoods. Leave empty if none."
+                info={<InfoTip term="hoa" />}
+              />
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import '@testing-library/jest-dom/vitest'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -27,7 +27,7 @@ const ENTRIES: HousingDataEntry[] = [100, 150, 200, 250, 300, 400, 500, 800, 100
 
 const BASE = { ...DEFAULT_AFFORDABILITY, annualIncome: null, residenceState: 'TX' as const }
 
-function setup(overrides: Partial<OnboardingProps> = {}) {
+function setup(overrides: Partial<OnboardingProps> = {}, { pastStart = true } = {}) {
   const storage = { setItem: vi.fn() }
   const props: OnboardingProps = {
     inputs: BASE,
@@ -43,6 +43,7 @@ function setup(overrides: Partial<OnboardingProps> = {}) {
   }
   const user = userEvent.setup()
   const view = render(<><button>opener</button><Onboarding {...props} /></>)
+  if (pastStart && props.inputs.annualIncome === null) fireEvent.click(screen.getByRole('button', { name: /^Use your own numbers/ }))
   return { user, props, storage, ...view }
 }
 
@@ -121,7 +122,7 @@ describe('Onboarding dialog semantics', () => {
     const dialog = screen.getByRole('dialog')
     within(dialog).getByRole('button', { name: 'Skip' }).focus()
     await user.tab({ shift: true })
-    expect(within(dialog).getByRole('button', { name: 'Continue' })).toHaveFocus()
+    expect(within(dialog).getByRole('button', { name: 'Back' })).toHaveFocus()
     await user.tab()
     expect(dialog.contains(document.activeElement)).toBe(true)
     expect(document.activeElement).not.toBe(document.body)
@@ -160,7 +161,7 @@ describe('Onboarding steps', () => {
 
   it('updates take-home live and reports committed values to onApply', async () => {
     const { user, props } = setup()
-    expect(screen.getByTestId('take-home-live')).toHaveTextContent('Enter your income')
+    expect(screen.getByTestId('take-home-live')).toHaveTextContent(/^-Not calculated yet$/)
     await user.type(screen.getByLabelText(/annual income/i), '90000')
     await waitFor(() => expect(screen.getByTestId('take-home-live')).toHaveTextContent(/\$\d,\d{3} \/ month/))
     expect(props.onApply).toHaveBeenCalledWith({ annualIncome: 90000 })
@@ -174,19 +175,20 @@ describe('Onboarding steps', () => {
     const { user } = setup({ inputs: { ...BASE, annualIncome: 80000 } })
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     expect(screen.getByLabelText('Mortgage interest rate')).toHaveValue(6.5)
-    expect(screen.getByLabelText('Cash for down payment and closing costs')).toBeInTheDocument()
+    expect(screen.getByRole('slider', { name: 'Down payment percent' })).toHaveValue('20')
     expect(screen.getByLabelText(/monthly debt payments/i)).toBeInTheDocument()
     expect(screen.getByLabelText('Rent you pay now')).toBeInTheDocument()
     await user.click(screen.getByRole('radio', { name: 'Rent' }))
     expect(screen.queryByLabelText('Mortgage interest rate')).not.toBeInTheDocument()
   })
 
-  it('keeps the cash exactly as typed', async () => {
+  it('groups the cash with thousands separators as it is typed', async () => {
     const { user, props } = setup({ inputs: { ...BASE, annualIncome: 80000 } })
     await user.click(screen.getByRole('button', { name: 'Continue' }))
+    await user.click(screen.getByRole('button', { name: 'Cash' }))
     const cash = screen.getByLabelText('Cash for down payment and closing costs')
     await user.type(cash, '25000')
-    expect(cash).toHaveValue('25000')
+    expect(cash).toHaveValue('25,000')
     await user.tab()
     expect(props.onApply).toHaveBeenCalledWith({ cashForDownPayment: 25000 })
   })
@@ -302,5 +304,94 @@ describe('Where you stand', () => {
     expect(screen.getByText(/about 7 min/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'See the map' }))
     expect(props.onFinish).toHaveBeenCalledWith('map', expect.objectContaining({ workZip: '10003', rushHour: false }))
+  })
+})
+
+describe('Onboarding first screen', () => {
+  it('asks how to start before anything else, with own numbers focused first', () => {
+    setup({}, { pastStart: false })
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('How do you want to start?')
+    expect(screen.getByRole('button', { name: /^Use your own numbers/ })).toHaveFocus()
+    expect(screen.getByRole('button', { name: /Start with an average American household/ })).toBeInTheDocument()
+    expect(screen.queryByText(/^Step 1 of/)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull()
+    expect(screen.getByTestId('average-source')).toHaveTextContent('U.S. Census Bureau, American Community Survey 2020-2024')
+  })
+
+  it('own numbers leaves the income empty and goes to step one', async () => {
+    const { props } = setup({}, { pastStart: false })
+    fireEvent.click(screen.getByRole('button', { name: /^Use your own numbers/ }))
+    expect(screen.getByText('Step 1 of 4: Your income')).toBeInTheDocument()
+    expect(screen.getByLabelText(/annual income/i)).toHaveValue('')
+    expect(props.onApply).not.toHaveBeenCalled()
+  })
+
+  it('the average household fills the Census median income, skips state tax and can be changed', async () => {
+    const { user, props } = setup({}, { pastStart: false })
+    await user.click(screen.getByRole('button', { name: /Start with an average American household/ }))
+    expect(props.onApply).toHaveBeenCalledWith({ annualIncome: 80734, residenceState: null })
+    expect(screen.getByLabelText(/annual income/i)).toHaveValue('80,734')
+    expect(screen.getByLabelText('State')).toHaveValue('skip')
+    expect(screen.getByTestId('average-note')).toHaveTextContent('American Community Survey 2020-2024')
+    expect(screen.getByTestId('take-home-live')).toHaveTextContent(/\$\d,\d{3} \/ month/)
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(screen.getByText('Step 2 of 4: Rent or buy')).toBeInTheDocument()
+  })
+
+  it('Back returns to the first screen, and choosing own numbers then clears the average income', async () => {
+    const { user, props } = setup({}, { pastStart: false })
+    await user.click(screen.getByRole('button', { name: /Start with an average American household/ }))
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('How do you want to start?')
+    await user.click(screen.getByRole('button', { name: /^Use your own numbers/ }))
+    expect(props.onApply).toHaveBeenLastCalledWith({ annualIncome: null })
+    expect(screen.getByLabelText(/annual income/i)).toHaveValue('')
+    expect(screen.queryByTestId('average-note')).toBeNull()
+  })
+
+  it('skips the first screen for someone who already has an income entered', () => {
+    setup({ inputs: { ...BASE, annualIncome: 90000 } }, { pastStart: false })
+    expect(screen.getByText('Step 1 of 4: Your income')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull()
+  })
+
+  it('Skip works from the first screen', async () => {
+    const { user, props } = setup({}, { pastStart: false })
+    await user.click(screen.getByRole('button', { name: 'Skip' }))
+    expect(props.onSkip).toHaveBeenCalled()
+  })
+})
+
+describe('Onboarding more options', () => {
+  const filled = { ...BASE, annualIncome: 80000 }
+
+  it('keeps HOA dues and loan term collapsed until asked, and only when buying', async () => {
+    const { user } = setup({ inputs: filled })
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    const more = screen.getByRole('button', { name: 'More options' })
+    expect(more).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByLabelText('Monthly HOA dues')).toBeNull()
+    await user.click(more)
+    expect(more).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByLabelText('Monthly HOA dues')).toHaveValue('')
+    await user.click(screen.getByRole('radio', { name: 'Rent' }))
+    expect(screen.queryByRole('button', { name: 'More options' })).toBeNull()
+  })
+
+  it('reports HOA dues and the loan term as they are chosen', async () => {
+    const { user, props } = setup({ inputs: filled })
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    await user.click(screen.getByRole('button', { name: 'More options' }))
+    await user.type(screen.getByLabelText('Monthly HOA dues'), '350')
+    await user.tab()
+    expect(props.onApply).toHaveBeenCalledWith({ hoaMonthly: 350 })
+    await user.click(screen.getByRole('button', { name: '15 yr' }))
+    expect(props.onApply).toHaveBeenCalledWith({ loanTermYears: 15 })
+  })
+
+  it('opens already when a value is off its default', async () => {
+    const { user } = setup({ inputs: { ...filled, hoaMonthly: 200 } })
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(screen.getByLabelText('Monthly HOA dues')).toHaveValue('200')
   })
 })

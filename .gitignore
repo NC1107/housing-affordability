@@ -59,3 +59,4 @@ test-results/
 playwright-report/
 .wrangler/
 dist-shot
+screenshots/

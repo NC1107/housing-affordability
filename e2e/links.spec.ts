@@ -24,7 +24,7 @@ test.describe('Home search link-outs', () => {
     const redfin = section.locator('a[data-site="redfin"]')
     // Inputs touched before hydration are not picked up by the component, so retry until the link reflects them.
     await expect(async () => {
-      await section.getByRole('checkbox', { name: 'House', exact: true }).check()
+      await section.getByLabel('Home type').selectOption('house')
       await expect(redfin).toHaveAttribute('href', /property-type=house/, { timeout: 500 })
     }).toPass()
     await section.getByLabel('Min beds').selectOption('3')
@@ -71,7 +71,7 @@ test.describe('Home search link-outs', () => {
     await expect(section.locator('a[data-site="zillow"]')).toHaveAttribute('href', `https://www.zillow.com/homes/${zip}_rb/`)
   })
 
-  test('multiselect home types, min and max fields, and the More filters feed the links', async ({ page }) => {
+  test('home type, min and max fields, and the More filters feed the links', async ({ page }) => {
     await page.goto('/metro/denver-co')
     const section = page.getByTestId('search-homes')
     const zip = (await section.getByRole('heading').innerText()).replace('Search homes in ', '')
@@ -79,17 +79,15 @@ test.describe('Home search link-outs', () => {
     const realtor = section.locator('a[data-site="realtor"]')
 
     await expect(async () => {
-      await section.getByRole('checkbox', { name: 'House', exact: true }).check()
+      await section.getByLabel('Home type').selectOption('house')
       await expect(redfin).toHaveAttribute('href', /property-type=house/, { timeout: 500 })
     }).toPass()
-    await section.getByRole('checkbox', { name: 'Townhouse' }).check()
-    await section.getByRole('checkbox', { name: 'Manufactured' }).check()
     await section.getByLabel('Min beds').selectOption('2')
     await section.getByLabel('Max beds').selectOption('4')
     await section.getByLabel(/^Min price/).fill('150000')
     await section.getByLabel(/^Max price/).fill('410000')
-    await expect(redfin).toHaveAttribute('href', `https://www.redfin.com/zipcode/${zip}/filter/property-type=house+townhouse+manufactured,min-price=150k,max-price=410k,min-beds=2,max-beds=4`)
-    await expect(realtor).toHaveAttribute('href', `https://www.realtor.com/realestateandhomes-search/${zip}/type-single-family-home,townhome,mfd-mobile-home/beds-2-4/price-150000-410000`)
+    await expect(redfin).toHaveAttribute('href', `https://www.redfin.com/zipcode/${zip}/filter/property-type=house,min-price=150k,max-price=410k,min-beds=2,max-beds=4`)
+    await expect(realtor).toHaveAttribute('href', `https://www.realtor.com/realestateandhomes-search/${zip}/type-single-family-home/beds-2-4/price-150000-410000`)
     await expect(section.locator('[data-testid^="ignored-"]')).toHaveCount(0)
 
     const more = section.getByRole('button', { name: 'More filters' })
@@ -118,7 +116,7 @@ test.describe('Home search link-outs', () => {
     await expect(section.getByTestId('ignored-redfin')).toHaveCount(0)
 
     await section.getByRole('button', { name: 'Reset filters' }).click()
-    await expect(section.getByRole('checkbox', { name: 'House', exact: true })).not.toBeChecked()
+    await expect(section.getByLabel('Home type')).toHaveValue('')
     await expect(redfin).toHaveAttribute('href', `https://www.redfin.com/zipcode/${zip}`)
   })
 
@@ -138,16 +136,19 @@ test.describe('Home search link-outs', () => {
     await expect(section.getByRole('alert')).toHaveText('')
   })
 
-  test('the home type chips work from the keyboard', async ({ page }) => {
+  test('home type is a dropdown that feeds the links and works from the keyboard', async ({ page }) => {
     await page.goto('/metro/denver-co')
     const section = page.getByTestId('search-homes')
     const redfin = section.locator('a[data-site="redfin"]')
+    const type = section.getByLabel('Home type')
+    expect(await type.evaluate((el) => el.tagName)).toBe('SELECT')
+    await expect(type.locator('option')).toHaveText(['Any', 'House', 'Townhouse', 'Condo', 'Multi-family', 'Land', 'Manufactured'])
     await expect(async () => {
-      await section.getByRole('checkbox', { name: 'Condo' }).focus()
-      await page.keyboard.press('Space')
+      await type.selectOption('condo')
       await expect(redfin).toHaveAttribute('href', /property-type=condo/, { timeout: 500 })
     }).toPass()
-    await expect(section.getByRole('group', { name: /Home type/ })).toContainText('1 selected')
+    await type.selectOption('')
+    await expect(redfin).not.toHaveAttribute('href', /property-type/)
   })
 
   test('no page shows an arrow glyph or emoji', async ({ page }) => {

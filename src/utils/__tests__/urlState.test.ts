@@ -222,9 +222,9 @@ describe('share URL state', () => {
   })
 
   it('clamps out-of-range values and rounds hand-edited ones', () => {
-    const decoded = decodeShareState('inc=99999999&dp=1&rate=99&debt=123456&term=15', defaults)
+    const decoded = decodeShareState('inc=99999999&dp=80&rate=99&debt=123456&term=15', defaults)
     expect(decoded.income).toBe(2_000_000)
-    expect(decoded.assumedDownPct).toBe(3)
+    expect(decoded.assumedDownPct).toBe(50)
     expect(decoded.interestRate).toBe(20)
     expect(decoded.monthlyDebts).toBe(50_000)
     expect(decoded.loanTermYears).toBe(15)
@@ -295,7 +295,8 @@ describe('share URL state', () => {
       expect(decode('debt=-5').monthlyDebts).toBe(0)
       expect(Object.is(decode('debt=-5').monthlyDebts, 0)).toBe(true)
       expect(decode('rate=-3').interestRate).toBe(0.1)
-      expect(decode('dp=-10').assumedDownPct).toBe(3)
+      expect(decode('dp=-10').assumedDownPct).toBe(0)
+      expect(decode('dp=0').assumedDownPct).toBe(0)
       expect(decode('cp=1000').comfortPct).toBe(50)
     })
 

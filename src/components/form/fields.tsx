@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from 'react'
+import { formatMoneyLive } from '../../utils/liveMoney'
 import { boundedNumberParser, useCommittedInput } from '../../hooks/useCommittedInput'
 import { formatNumber } from '../../utils/format'
 import { parseMoneyField } from '../../utils/parseMoney'
@@ -38,7 +39,7 @@ interface NumberFieldProps {
   integer?: boolean
   prefix?: string
   suffix?: string
-  hint?: string
+  hint?: ReactNode
   compact?: boolean
   /** An InfoTip shown beside the label. */
   info?: ReactNode
@@ -89,7 +90,7 @@ interface MoneyFieldProps {
   info?: ReactNode
 }
 
-/** Whole dollars the visitor types; what is typed stays exactly as typed until they leave the field. */
+/** Whole dollars the visitor types, grouped with thousands separators as they type; k and m suffixes are read when they leave the field. */
 export function MoneyField({ label, value, onCommit, placeholder, hint, compact, describedBy, info }: MoneyFieldProps) {
   const id = useId()
   const errorId = `${id}-error`
@@ -99,6 +100,7 @@ export function MoneyField({ label, value, onCommit, placeholder, hint, compact,
     format: formatGrouped,
     onCommit,
     delayMs: 700,
+    liveFormat: formatMoneyLive,
   })
   const described = [error ? errorId : null, describedBy].filter(Boolean).join(' ') || undefined
   return (

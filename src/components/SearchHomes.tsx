@@ -117,35 +117,23 @@ function PriceField({ label, value, onChange, placeholder, invalid, describedBy 
   )
 }
 
-function TypeChips({ selected, onToggle }: { selected: ReadonlyArray<HomeType>; onToggle: (id: HomeType) => void }) {
+function TypeSelect({ selected, onPick }: { selected: ReadonlyArray<HomeType>; onPick: (type: HomeType | null) => void }) {
   return (
-    <fieldset className="m-0 min-w-0 border-0 p-0">
-      <legend className="p-0 text-xs text-gray-700">
-        Home type <span className="text-gray-600">({selected.length === 0 ? 'any' : `${selected.length} selected`})</span>
-      </legend>
-      <div className="mt-1 flex flex-wrap gap-1.5">
-        {HOME_TYPES.map((type) => {
-          const on = selected.includes(type.id)
-          return (
-            <label key={type.id} className="relative">
-              <input
-                type="checkbox"
-                checked={on}
-                onChange={() => onToggle(type.id)}
-                className="peer absolute inset-0 size-full cursor-pointer opacity-0"
-              />
-              <span
-                className={`flex min-h-8 items-center rounded-full border px-2.5 text-xs font-medium peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-600 pointer-coarse:min-h-11 ${
-                  on ? 'border-accent-hover bg-accent-hover text-on-accent' : 'border-edge bg-white text-gray-800 hover:bg-gray-50'
-                }`}
-              >
-                {type.label}
-              </span>
-            </label>
-          )
-        })}
-      </div>
-    </fieldset>
+    <label className="block min-w-0 text-xs text-gray-700">
+      Home type
+      <select
+        value={selected[0] ?? ''}
+        onChange={(e) => onPick((e.target.value || null) as HomeType | null)}
+        className={`${fieldClass} mt-0.5`}
+      >
+        <option value="">Any</option>
+        {HOME_TYPES.map((type) => (
+          <option key={type.id} value={type.id}>
+            {type.label}
+          </option>
+        ))}
+      </select>
+    </label>
   )
 }
 
@@ -178,10 +166,7 @@ export default function SearchHomes({ zip, comfortablePrice = null }: SearchHome
     setDrafts((current) => ({ ...current, [key]: unreadable ? text : null }))
     if (!unreadable) updateSearch(key === 'min' ? { minPriceText: text } : { maxPriceText: text })
   }
-  const toggleType = (type: HomeType) =>
-    updateCriteria({
-      homeTypes: criteria.homeTypes.includes(type) ? criteria.homeTypes.filter((t) => t !== type) : [...criteria.homeTypes, type],
-    })
+  const pickType = (type: HomeType | null) => updateCriteria({ homeTypes: type ? [type] : [] })
 
   return (
     <section aria-labelledby={`${id}-title`} data-testid="search-homes" className="@container text-left">
@@ -189,7 +174,7 @@ export default function SearchHomes({ zip, comfortablePrice = null }: SearchHome
         Search homes in {zip}
       </h3>
       <div className="mt-2">
-        <TypeChips selected={criteria.homeTypes} onToggle={toggleType} />
+        <TypeSelect selected={criteria.homeTypes} onPick={pickType} />
       </div>
       <div className="mt-2 grid grid-cols-2 gap-2 @md:grid-cols-4">
         <PriceField

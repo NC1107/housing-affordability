@@ -181,12 +181,12 @@ describe('Onboarding steps', () => {
     expect(screen.queryByLabelText('Mortgage interest rate')).not.toBeInTheDocument()
   })
 
-  it('keeps the cash exactly as typed', async () => {
+  it('groups the cash with thousands separators as it is typed', async () => {
     const { user, props } = setup({ inputs: { ...BASE, annualIncome: 80000 } })
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     const cash = screen.getByLabelText('Cash for down payment and closing costs')
     await user.type(cash, '25000')
-    expect(cash).toHaveValue('25000')
+    expect(cash).toHaveValue('25,000')
     await user.tab()
     expect(props.onApply).toHaveBeenCalledWith({ cashForDownPayment: 25000 })
   })

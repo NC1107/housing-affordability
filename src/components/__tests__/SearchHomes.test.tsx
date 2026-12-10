@@ -17,12 +17,12 @@ describe('SearchHomes', () => {
     const { rerender } = render(<SearchHomes key="20722" zip="20722" comfortablePrice={412_000} />)
     expect(screen.getByLabelText(/^Max price/)).toHaveValue('410,000')
 
-    await user.click(screen.getByRole('checkbox', { name: 'Townhouse' }))
+    await user.selectOptions(screen.getByLabelText('Home type'), 'Townhouse')
     await user.selectOptions(screen.getByLabelText('Min beds'), '2')
     expect(link('redfin')).toBe('https://www.redfin.com/zipcode/20722/filter/property-type=townhouse,max-price=410k,min-beds=2')
 
     rerender(<SearchHomes key="20707" zip="20707" comfortablePrice={300_000} />)
-    expect(screen.getByRole('checkbox', { name: 'Townhouse' })).toBeChecked()
+    expect(screen.getByLabelText('Home type')).toHaveValue('townhome')
     expect(screen.getByLabelText('Min beds')).toHaveValue('2')
     expect(screen.getByLabelText(/^Max price/)).toHaveValue('300,000')
     expect(link('redfin')).toBe('https://www.redfin.com/zipcode/20707/filter/property-type=townhouse,max-price=300k,min-beds=2')

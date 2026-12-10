@@ -90,7 +90,7 @@ interface MoneyFieldProps {
   info?: ReactNode
 }
 
-/** Whole dollars the visitor types; what is typed stays exactly as typed until they leave the field. */
+/** Whole dollars the visitor types, grouped with thousands separators as they type; k and m suffixes are read when they leave the field. */
 export function MoneyField({ label, value, onCommit, placeholder, hint, compact, describedBy, info }: MoneyFieldProps) {
   const id = useId()
   const errorId = `${id}-error`

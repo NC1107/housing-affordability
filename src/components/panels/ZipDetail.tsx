@@ -3,11 +3,12 @@ import type { AffordabilityInputs, HousingDataEntry } from '../../types'
 import { isAgeRestrictedZip, isLowConfidence, isOlderPopulationZip, isReliable, isTaxRateEstimated, isTaxRateLowerBound, isTopCoded } from '../../shared/dataContract'
 import { AGE_RESTRICTED_ZIPS } from '../../shared/ageRestricted'
 import { calculateComfortablePrice, getAffordabilityTier, getRentTier } from '../../services/mortgage'
-import { breakEvenLine, estimateBreakEven, type BreakEven } from '../../services/breakEven'
+import { estimateBreakEven } from '../../services/breakEven'
 import { compareRentVsBuy, type RentComparison } from '../../services/rentVsBuy'
 import { appreciationLabel, hpiNote, showsAppreciation } from '../../utils/hpiNote'
 import { formatBounded, formatCurrency, formatTaxRate } from '../../utils/format'
 import type { DriveEstimates } from '../../services/rushHour'
+import BreakEvenLine from '../BreakEvenLine'
 import InfoTip from '../InfoTip'
 import SearchHomes from '../SearchHomes'
 import SponsorCard from '../SponsorCard'
@@ -59,15 +60,6 @@ function DataRow({ label, value, suffix, info, wrapAtSuffix = false }: { label: 
   )
 }
 
-function breakEvenTip(result: BreakEven): string {
-  if (result.kind !== 'months' && result.kind !== 'not-within-horizon') return 'The ZIP median rent is the rent of a comparable home, so the comparison needs it, a home value and enough cash to close.'
-  const { used } = result
-  const appreciation = used.appreciationIsDefault
-    ? `${used.defaultAppreciationPct}% a year because this ZIP has no 5-year price change of its own`
-    : `${used.appreciationPct.toFixed(1)}% a year from the ZIP's 5-year change${used.appreciationWasCapped ? `, held between ${used.minAppreciationPct}% and ${used.maxAppreciationPct}%` : ''}`
-  return `Rent at the ZIP median, growing ${used.rentGrowthPct}% a year, against buying and selling: down payment, closing costs, loan payments, tax, insurance, upkeep (${used.maintenancePct}% of value), ${used.sellingCostPct}% selling costs and ${used.opportunityRatePct}% a year the cash could have earned elsewhere. Home value grows ${appreciation}. Tax deductions are left out and years are rounded up. It compares the median rent of all rentals in the ZIP, not of homes like this one, with the median home value, and assumes the renter does not invest the monthly difference, so it is a rough guide.`
-}
-
 function RentVsBuyBlock({ entry, inputs }: { entry: HousingDataEntry; inputs: AffordabilityInputs }) {
   const result = compareRentVsBuy(entry.medianHomeValue ?? 0, inputs, entry, entry.medianRent)
   const { buy } = result
@@ -113,10 +105,7 @@ function RentVsBuyBlock({ entry, inputs }: { entry: HousingDataEntry; inputs: Af
       <div className="space-y-1 font-medium text-gray-900">
         {result.vsCurrentRent && <div data-testid="vs-current-rent">{comparisonText('your current rent', result.vsCurrentRent)}</div>}
         {result.vsZipRent && <div data-testid="vs-zip-rent">{comparisonText('the ZIP median rent', result.vsZipRent)}</div>}
-        <div data-testid="break-even" className="flex items-center gap-1">
-          {breakEvenLine(breakEven)}{result.priceIsLowerBound && (breakEven.kind === 'months' || breakEven.kind === 'not-within-horizon') ? ' (price is a floor)' : ''}
-          <InfoTip label="About the break-even estimate">{breakEvenTip(breakEven)}</InfoTip>
-        </div>
+        <BreakEvenLine result={breakEven} floor={result.priceIsLowerBound} />
       </div>
       {!result.withinCash && (
         <div data-testid="cash-short" className="text-amber-800">

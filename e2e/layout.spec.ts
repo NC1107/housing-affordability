@@ -105,12 +105,25 @@ test.describe('Rent vs buy and current ZIP', () => {
     await expect(page.getByTestId('vs-zip-rent')).toContainText('ZIP median rent')
   })
 
-  test('the ZIP card says when buying beats renting and explains the model', async ({ page }) => {
+  test('the ZIP card says when buying beats renting and lists the assumptions with a link to the methodology', async ({ page }) => {
     await page.goto('/?inc=150000&rent=1800&view=zip&state=CO&zip=80202')
     const line = page.getByTestId('break-even')
-    await expect(line).toContainText(/Buying beats renting here after about \d+ (?:months?|years)|Buying does not beat renting here within 15 years/, { timeout: 20000 })
+    await expect(line).toContainText(/Buying beats renting after about \d+ (?:months?|years)|Renting stays cheaper for 15\+ years/, { timeout: 20000 })
     await line.getByRole('button', { name: 'About the break-even estimate' }).click()
-    await expect(page.getByRole('tooltip')).toContainText(/growing 3.5% a year.*selling costs/)
+    const tip = page.getByRole('tooltip')
+    await expect(tip).toContainText('Assumptions')
+    await expect(tip).toContainText(/rent \+3.5%.*selling costs 7%/)
+    await expect(tip.getByRole('link', { name: /How it works/ })).toHaveAttribute('href', '/methodology#break-even')
+  })
+
+  test('the summary says when buying beats renting, without needing a current rent', async ({ page }) => {
+    await page.goto('/?inc=150000')
+    await expect(page.getByTestId('summary-break-even')).toContainText(/Buying beats renting after about \d+ (?:months?|years)|Renting stays cheaper for 15\+ years/, { timeout: 20000 })
+  })
+
+  test('the break-even line shows a dash when the cash cannot close the purchase', async ({ page }) => {
+    await page.goto('/?inc=150000&view=zip&state=CO&zip=80202&cash=1000')
+    await expect(page.getByTestId('break-even')).toContainText('Buying vs renting: -', { timeout: 20000 })
   })
 
   test('the summary compares the comfortable price with the current rent', async ({ page }) => {

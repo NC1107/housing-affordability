@@ -94,7 +94,8 @@ const compound = (pct: number, months: number) => (1 + pct / 100) ** (months / 1
 
 /**
  * First month in which selling the home leaves the buyer ahead of a renter in a comparable home.
- * Buying costs the cash up front, every monthly cost and the cash's forgone return, less what the sale returns after the loan and selling costs.
+ * The owner ends with the sale proceeds after the loan and selling costs; the renter ends with the same starting cash invested at the
+ * opportunity rate, plus the monthly gap between owning and renting (or minus it when rent is higher), invested the same way.
  * Mortgage interest and property tax deductions are left out, so the answer leans slightly against buying for itemizers.
  */
 export function estimateBreakEven(input: BreakEvenInput): BreakEven {
@@ -112,20 +113,22 @@ export function estimateBreakEven(input: BreakEvenInput): BreakEven {
   const taxRate = (buy.tax * 12) / price
   const hasPmi = buy.pmi > 0
 
-  let rentPaid = 0
-  let ownerPaid = 0
+  // Both sides start with the same cash. The renter keeps it invested and adds whatever owning costs beyond the rent each month
+  // (or draws it down when rent is higher), so the comparison is fair whichever way the monthly gap runs.
+  const monthlyReturn = compound(a.opportunityRatePct, 1) - 1
+  let renterPortfolio = upfront
   for (let month = 1; month <= a.horizonYears * 12; month++) {
     const yearIndex = Math.floor((month - 1) / 12)
-    rentPaid += monthlyRent * (1 + a.rentGrowthPct / 100) ** yearIndex
+    const rent = monthlyRent * (1 + a.rentGrowthPct / 100) ** yearIndex
 
     const value = price * compound(appreciation.pct, month - 1)
     const pmi = hasPmi && balanceAfter(buy.loan, inputs.interestRate, termMonths, month - 1) > price * PMI_DROP_LTV ? buy.pmi : 0
     const fixed = (buy.insurance + buy.hoa) * compound(a.otherCostGrowthPct, yearIndex * 12)
-    ownerPaid += (month <= termMonths ? buy.principal : 0) + pmi + fixed + (value * (taxRate + a.maintenancePct / 100)) / 12
+    const ownerOutflow = (month <= termMonths ? buy.principal : 0) + pmi + fixed + (value * (taxRate + a.maintenancePct / 100)) / 12
+    renterPortfolio = renterPortfolio * (1 + monthlyReturn) + (ownerOutflow - rent)
 
     const proceeds = price * compound(appreciation.pct, month) * (1 - a.sellingCostPct / 100) - balanceAfter(buy.loan, inputs.interestRate, termMonths, month)
-    const forgoneReturn = upfront * (compound(a.opportunityRatePct, month) - 1)
-    if (upfront + ownerPaid + forgoneReturn - proceeds <= rentPaid) {
+    if (proceeds >= renterPortfolio) {
       return { kind: 'months', months: month, used }
     }
   }
@@ -138,17 +141,25 @@ export function formatBreakEvenSpan(months: number): string {
   return `${Math.ceil(months / 12)} years`
 }
 
+/** One short line; a dash stands in when the inputs for an estimate are missing, and the tip says which. */
 export function breakEvenLine(result: BreakEven): string {
   switch (result.kind) {
     case 'months':
-      return `Buying beats renting here after about ${formatBreakEvenSpan(result.months)}`
+      return `Buying beats renting after about ${formatBreakEvenSpan(result.months)}`
     case 'not-within-horizon':
-      return `Buying does not beat renting here within ${result.horizonYears} years`
+      return `Renting stays cheaper for ${result.horizonYears}+ years`
+    default:
+      return 'Buying vs renting: -'
+  }
+}
+
+export function breakEvenMissingReason(kind: 'no-rent' | 'no-price' | 'short-cash'): string {
+  switch (kind) {
     case 'no-rent':
-      return 'Break-even needs a median rent, which this ZIP does not have'
+      return 'This area has no median rent to compare with.'
     case 'no-price':
-      return 'Break-even needs a median home value, which this ZIP does not have'
+      return 'This area has no median home value to compare with.'
     case 'short-cash':
-      return `Break-even waits until your cash covers closing costs and a ${MIN_DOWN_PCT}% down payment`
+      return `Your cash does not yet cover closing costs and a ${MIN_DOWN_PCT}% down payment.`
   }
 }

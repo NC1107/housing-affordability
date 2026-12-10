@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { formatMoneyLive } from '../../utils/liveMoney'
 import { useCommittedInput } from '../../hooks/useCommittedInput'
 import { describeDebtImpact, getHousingBudget } from '../../services/budget'
@@ -8,12 +8,15 @@ import DriveTimeChoice from '../DriveTimeChoice'
 import { STATE_CODES, type FilingStatus, type StateCode } from '../../services/tax'
 import type { Standing } from '../../services/onboarding'
 import type { AffordabilityInputs, Tenure } from '../../types'
+import { DEFAULT_AFFORDABILITY } from '../../services/defaults'
 import { AVERAGE_HOUSEHOLD } from '../../services/averageHousehold'
 import { formatCurrency } from '../../utils/format'
 import { stateName } from '../../utils/stateNames'
 import InfoTip from '../InfoTip'
 import WorkLocationField from '../WorkLocationField'
+import Chevron from '../Chevron'
 import DownPaymentField from '../form/DownPaymentField'
+import LoanTermChoice from '../form/LoanTermChoice'
 import MortgageRateField from '../form/MortgageRateField'
 import { AffixInput, FIELD_CLASS, MoneyField, formatGrouped } from '../form/fields'
 import { parseIncome } from '../../utils/parseMoney'
@@ -167,7 +170,10 @@ function TenureChoice({ value, current, label, onPick }: { value: Tenure; curren
 }
 
 export function HousingStep({ inputs, onPatch }: HousingStepProps) {
+  const id = useId()
   const buying = inputs.tenure === 'buy'
+  // Open from the start when either value is already off its default, so a returning visitor sees what is set.
+  const [moreOpen, setMoreOpen] = useState(inputs.hoaMonthly > 0 || inputs.loanTermYears !== DEFAULT_AFFORDABILITY.loanTermYears)
   const debtNote = inputs.monthlyDebts > 0 ? describeDebtImpact(inputs) : null
   return (
     <div className={FIELDS_CLASS}>
@@ -183,6 +189,33 @@ export function HousingStep({ inputs, onPatch }: HousingStepProps) {
           <DownPaymentField inputs={inputs} onChange={onPatch} />
           <MortgageRateField rate={inputs.interestRate} termYears={inputs.loanTermYears} onChange={(interestRate) => onPatch({ interestRate })} />
         </>
+      )}
+      {buying && (
+        <div>
+          <button
+            type="button"
+            onClick={() => setMoreOpen(!moreOpen)}
+            aria-expanded={moreOpen}
+            aria-controls={`${id}-more`}
+            className="touch-target inline-flex items-center gap-1 rounded text-sm font-medium text-blue-700 hover:text-blue-900"
+          >
+            More options
+            <Chevron direction={moreOpen ? 'up' : 'down'} />
+          </button>
+          {moreOpen && (
+            <div id={`${id}-more`} className="mt-2 grid gap-4 rounded-lg border border-gray-200 p-3">
+              <LoanTermChoice value={inputs.loanTermYears} onChange={(loanTermYears) => onPatch({ loanTermYears })} />
+              <MoneyField
+                label="Monthly HOA dues"
+                value={inputs.hoaMonthly > 0 ? inputs.hoaMonthly : null}
+                onCommit={(hoa) => onPatch({ hoaMonthly: hoa ?? 0 })}
+                placeholder="0"
+                hint="Condos and some neighborhoods. Leave empty if none."
+                info={<InfoTip term="hoa" />}
+              />
+            </div>
+          )}
+        </div>
       )}
       <fieldset className="grid gap-4 rounded-lg border border-gray-200 p-3">
         <legend className="px-1 text-xs font-medium text-gray-700">Optional</legend>

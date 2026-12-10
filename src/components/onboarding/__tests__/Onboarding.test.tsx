@@ -361,3 +361,37 @@ describe('Onboarding first screen', () => {
     expect(props.onSkip).toHaveBeenCalled()
   })
 })
+
+describe('Onboarding more options', () => {
+  const filled = { ...BASE, annualIncome: 80000 }
+
+  it('keeps HOA dues and loan term collapsed until asked, and only when buying', async () => {
+    const { user } = setup({ inputs: filled })
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    const more = screen.getByRole('button', { name: 'More options' })
+    expect(more).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByLabelText('Monthly HOA dues')).toBeNull()
+    await user.click(more)
+    expect(more).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByLabelText('Monthly HOA dues')).toHaveValue('')
+    await user.click(screen.getByRole('radio', { name: 'Rent' }))
+    expect(screen.queryByRole('button', { name: 'More options' })).toBeNull()
+  })
+
+  it('reports HOA dues and the loan term as they are chosen', async () => {
+    const { user, props } = setup({ inputs: filled })
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    await user.click(screen.getByRole('button', { name: 'More options' }))
+    await user.type(screen.getByLabelText('Monthly HOA dues'), '350')
+    await user.tab()
+    expect(props.onApply).toHaveBeenCalledWith({ hoaMonthly: 350 })
+    await user.click(screen.getByRole('button', { name: '15 yr' }))
+    expect(props.onApply).toHaveBeenCalledWith({ loanTermYears: 15 })
+  })
+
+  it('opens already when a value is off its default', async () => {
+    const { user } = setup({ inputs: { ...filled, hoaMonthly: 200 } })
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(screen.getByLabelText('Monthly HOA dues')).toHaveValue('200')
+  })
+})

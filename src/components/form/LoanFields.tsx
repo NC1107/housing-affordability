@@ -1,9 +1,9 @@
-import { useId } from 'react'
 import type { AffordabilityInputs } from '../../types'
 import { financePurchase } from '../../services/mortgage'
 import { formatCurrency } from '../../utils/format'
 import InfoTip from '../InfoTip'
 import DownPaymentField from './DownPaymentField'
+import LoanTermChoice from './LoanTermChoice'
 import MortgageRateField from './MortgageRateField'
 
 interface LoanFieldsProps {
@@ -28,8 +28,6 @@ function DownPaymentSummary({ inputs, referencePrice }: Pick<LoanFieldsProps, 'i
 }
 
 export default function LoanFields({ inputs, referencePrice, onChange }: LoanFieldsProps) {
-  const termId = useId()
-
   return (
     <>
       <div>
@@ -48,23 +46,7 @@ export default function LoanFields({ inputs, referencePrice, onChange }: LoanFie
 
       <MortgageRateField rate={inputs.interestRate} termYears={inputs.loanTermYears} onChange={(interestRate) => onChange({ interestRate })} />
 
-      <div>
-        <span id={termId} className="mb-1 block text-xs font-medium text-gray-700">Loan term</span>
-        <div className="flex overflow-hidden rounded-lg border border-edge" role="group" aria-labelledby={termId}>
-          {([30, 15] as const).map((years, i) => (
-            <button
-              key={years}
-              type="button"
-              onClick={() => onChange({ loanTermYears: years })}
-              aria-pressed={inputs.loanTermYears === years}
-              className={`ctl flex-1 px-3 text-sm font-medium transition-colors ${i > 0 ? 'border-l border-edge' : ''}
-                ${inputs.loanTermYears === years ? 'bg-blue-600 text-on-accent' : 'bg-white text-gray-800 hover:bg-gray-50'}`}
-            >
-              {years} yr
-            </button>
-          ))}
-        </div>
-      </div>
+      <LoanTermChoice value={inputs.loanTermYears} onChange={(loanTermYears) => onChange({ loanTermYears })} />
     </>
   )
 }
